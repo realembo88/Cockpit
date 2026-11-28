@@ -445,7 +445,7 @@ function autoPull(areas,onChange){
 
 /* ---------- Kacheln der Startseite: Reihenfolge je Gerät ----------
    cockpit:kacheln {mode:"fest"|"nutzung", order:[id…], n:{id:Aufrufe}, decay:ts}. Nutzung halbiert sich alle 30 Tage. */
-var KACHEL_KEY="cockpit:kacheln",KACHEL_STANDARD=["dokumente","finanzen","ferienwohnung","vertraege","haus","energie","auto","steuer","edelmetall","trend","turtle","training","zaehler"];
+var KACHEL_KEY="cockpit:kacheln",KACHEL_STANDARD=["dokumente","finanzen","ferienwohnung","vertraege","haus","energie","auto","steuer","edelmetall","trend","leitplanken","turtle","training","zaehler"];
 /* Kacheln, die ausgeblendet sind, solange auf dem Gerät nichts anderes eingestellt wurde */
 var KACHEL_AUS_STANDARD=["turtle"];
 function kachelCfg(){var c=lsGet(KACHEL_KEY);c=c&&typeof c==="object"?c:{};if(c.mode!=="nutzung")c.mode="fest";if(!Array.isArray(c.order))c.order=[];if(!c.n||typeof c.n!=="object")c.n={};if(!Array.isArray(c.aus))c.aus=KACHEL_AUS_STANDARD.slice();return c;}

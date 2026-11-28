@@ -52,6 +52,7 @@
 <script src="dokumente/logic.js"></script>
 <script src="memo/logic.js"></script>
 <script src="vorsorge/logic.js"></script>
+<script src="leitplanken/logic.js"></script>
 <script>
 (function(){
 "use strict";
@@ -71,6 +72,7 @@ var AREAS=[
   {id:"edelmetall",name:"Edelmetalle",icon:"🪙",color:"var(--c-edelmetall)",href:"edelmetall/index.html"},
   {id:"turtle",name:"Turtle-Trading",icon:"🐢",color:"#22c55e",href:"turtle/index.html"},
   {id:"trend",name:"Trendfilter",icon:"📅",color:"#a3e635",href:"trend/index.html"},
+  {id:"leitplanken",name:"Leitplanken",icon:"🛡️",color:"#60a5fa",href:"leitplanken/index.html"},
   {id:"training",name:"Training",icon:"🏋️",color:"#f43f5e",href:"training/index.html"},
   {id:"vorsorge",name:"Notvorrat",icon:"🎒",color:"#f97316",href:"vorsorge/index.html"},
   {id:"zaehler",name:"ThingCounter",icon:"🎯",color:"#14b8a6",href:"zaehler/index.html"}
@@ -83,6 +85,7 @@ function summary(area){
   if(area.id==="vertraege"&&d&&window.VERTR)return VERTR.summary(d,C.getLocal("haus",null),C.getLocal("auto",null));
   if(area.id==="memo"&&d&&window.MEMO)return MEMO.summary(d);
   if(area.id==="vorsorge"&&d&&window.VORS)return VORS.summary(d);
+  if(area.id==="leitplanken"&&window.LEIT){try{return LEIT.summary(d||LEIT.blank(),LEIT.kontext(C));}catch(x){}}
   if(area.id==="zaehler"&&d&&window.ZAEHLER)return ZAEHLER.summary(d,Date.now()); /* bewusst ohne Namen */
   if(d&&d._summary)return d._summary;
   return {k:"—",s:d?"Daten vorhanden":"Noch keine Daten"};
@@ -112,6 +115,10 @@ function heuteListe(){
   if(window.VORS){try{var vo2=C.getLocal("vorsorge",null),vab=vo2?VORS.ablauf(vo2,t,30):[];if(vab.length){var v0=vab[0],vn=vab.map(function(x){return x.p.name;});
     add("🎒",vab.length===1?"Notvorrat: "+v0.p.name+(v0.tage<0?" ist abgelaufen":v0.tage===0?" läuft heute ab":" läuft in "+v0.tage+(v0.tage===1?" Tag":" Tagen")+" ab"):"Notvorrat: "+vab.length+" Produkte laufen ab",
       vab.length===1?"MHD "+V.de(v0.p.mhd)+" · aufbrauchen und nachkaufen":vn.slice(0,3).join(", ")+(vn.length>3?" …":""),v0.tage<0?30:v0.tage<=7?22:14,"vorsorge/index.html");}}catch(x){}}
+  /* Leitplanken (Anlage-Regelwerk): rote Ampeln und der jährliche Januar-Check */
+  if(window.LEIT){try{var lp=C.getLocal("leitplanken",null);if(lp){var lr=LEIT.auswerten(lp,LEIT.kontext(C)),jc=LEIT.januar(LEIT.norm(lp),t);
+    if(jc.faellig)add("🛡️","Januar-Check Anlage-Regelwerk",jc.txt+" · Reserve, Aufteilung, Satellit prüfen",jc.txt.indexOf("Überfällig")===0?9.5:11,"leitplanken/index.html",jc.txt.indexOf("Überfällig")===0);
+    lr.pruef.filter(function(p){return p.f==="rot"&&p.titel!=="Januar-Check";}).forEach(function(p){add("🛡️","Leitplanke: "+p.titel,(p.tun||p.info),10.5,"leitplanken/index.html",true);});}}catch(x){}}
   /* Fristen, Kündigungstermine, Nebenkostenabrechnungen */
   var vt=C.getLocal("vertraege",null),fin=C.getLocal("finanzen",null),fixL=null,belegt={};
   /* Preiserhöhungen bei Verträgen festhalten (Termin „Sonderkündigung prüfen“, auch für die Wochenvorschau) */

@@ -354,7 +354,9 @@ def trend_liste():
                     warn("Kein Yahoo-Kürzel für", isin or x); continue
                 if isin:
                     _AUFL[isin] = sym
-                out.append({"id": sym, "name": x.get("name") or sym, "produkt": x.get("produkt") or x.get("name") or sym, "isin": isin})
+                rolle = (x.get("rolle") or "satellit").strip().lower()
+                out.append({"id": sym, "name": x.get("name") or sym, "produkt": x.get("produkt") or x.get("name") or sym, "isin": isin,
+                            "rolle": rolle if rolle in ("kern", "satellit", "beobachten") else "satellit"})
             if out:
                 return out
         except Exception as e:
@@ -365,7 +367,7 @@ def trend_liste():
         if "=" in teil:
             sym, name = [x.strip() for x in teil.split("=", 1)]
             if sym:
-                out.append({"id": sym, "name": name or sym, "produkt": name or sym, "isin": ""})
+                out.append({"id": sym, "name": name or sym, "produkt": name or sym, "isin": "", "rolle": "satellit"})
     return out or TREND
 
 
@@ -393,17 +395,20 @@ def trend_daten(alt, jetzt):
     """Höchstens alle 6 Stunden neu laden – Monatsdaten ändern sich langsam."""
     a = alt.get("trend") or {}
     _AUFL.update(a.get("aufloesung") or {})
-    if a.get("ts") and jetzt.timestamp() * 1000 - a["ts"] < 6 * 3600e3 and set(a.get("werte", {})) == {x["id"] for x in trend_liste()}:
+    liste = trend_liste()
+    if a.get("ts") and jetzt.timestamp() * 1000 - a["ts"] < 6 * 3600e3 and set(a.get("werte", {})) == {x["id"] for x in liste}:
+        for x in liste:
+            a["werte"][x["id"]]["rolle"] = x.get("rolle", "satellit")
         return a
     werte = {}
-    for x in trend_liste():
+    for x in liste:
         bars, meta = yahoo(x["id"], "1mo", "10y")
         if not bars:
             if (a.get("werte") or {}).get(x["id"]):
-                werte[x["id"]] = dict(a["werte"][x["id"]], veraltet=True)
+                werte[x["id"]] = dict(a["werte"][x["id"]], veraltet=True, rolle=x.get("rolle", "satellit"))
             continue
         fertig, lauf = monatsschluesse(bars, jetzt)
-        werte[x["id"]] = rnd_obj({"name": x["name"], "produkt": x["produkt"], "isin": x["isin"], "monate": fertig, "lauf": lauf,
+        werte[x["id"]] = rnd_obj({"name": x["name"], "produkt": x["produkt"], "isin": x["isin"], "rolle": x.get("rolle", "satellit"), "monate": fertig, "lauf": lauf,
                                   "price": meta.get("regularMarketPrice") or (lauf or fertig[-1])[1], "waehrung": meta.get("currency") or "EUR"})
     return {"ts": int(jetzt.timestamp() * 1000), "n": TREND_N, "werte": werte, "aufloesung": dict(_AUFL)}
 
@@ -421,12 +426,19 @@ def trend_check(trend, jetzt):
         monat = max(monat or "", sig["monat"])
         abst = (sig["schluss"] / sig["schnitt"] - 1) * 100
         wechsel = sig["vorher"] is not None and sig["vorher"] != sig["drin"]
+        rolle = x.get("rolle", "satellit")
+        if rolle == "kern":
+            zusatz = " · KERN: Signal ignorieren, halten"
+        elif rolle == "beobachten":
+            zusatz = " · nur beobachten"
+        else:
+            zusatz = " ← WECHSEL (Satellit): jetzt " + ("kaufen" if sig["drin"] else "verkaufen") if wechsel else ""
         zeilen.append("%s: %s (%s%s %% zum 10-Monats-Schnitt)%s" % (
-            x["name"], "INVESTIERT SEIN" if sig["drin"] else "RAUS / Cash", "+" if abst >= 0 else "−", de(abs(abst), 1),
-            " ← WECHSEL: jetzt " + ("kaufen" if sig["drin"] else "verkaufen") if wechsel else ""))
+            x["name"], ("investiert" if sig["drin"] else "Cash") if rolle != "satellit" else ("INVESTIERT SEIN" if sig["drin"] else "RAUS / Cash"),
+            "+" if abst >= 0 else "−", de(abs(abst), 1), zusatz))
     if not monat:
         return None
-    zeilen.append("Ohne Wechsel: nichts tun. Sparplan nur in ETFs mit Signal „investiert“.")
+    zeilen.append("Regelwerk: Aktionen nur im Satelliten. Kern läuft per Sparplan weiter, egal welches Signal. Ohne Wechsel: nichts tun.")
     return {"title": "Trendfilter · Monats-Check %s" % MONATE[int(monat[5:7]) - 1], "message": "\n".join(zeilen),
             "tags": ["calendar"], "key": "trend:" + monat, "click": TREND_SEITE}
 

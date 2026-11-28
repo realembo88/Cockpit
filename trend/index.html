@@ -21,6 +21,9 @@
 .badge{font-size:12px;border-radius:20px;padding:4px 11px;border:1px solid var(--border);color:var(--muted);white-space:nowrap;font-weight:700;}
 .badge.in{color:#69f0ae;border-color:#22c55e88;background:#22c55e1a;} .badge.hold{color:#fde047;border-color:#eab308;background:#eab3081f;} .badge.go{color:#b9f6ca;border-color:#22c55e;background:#22c55e33;}
 .badge.warn{color:#ffcc80;border-color:#ff9800;background:#ff98001f;} .badge.off{color:#8fa3c7;}
+.badge.kern{color:#93c5fd;border-color:#60a5fa88;background:#60a5fa1a;}
+.rolle{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;border-radius:6px;padding:1px 6px;margin-right:6px;vertical-align:1px;}
+.rolle.kern{color:#93c5fd;background:#60a5fa22;} .rolle.satellit{color:#bef264;background:#a3e63522;} .rolle.beobachten{color:#8fa3c7;background:#8fa3c722;}
 .lv{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-top:10px;font-size:12px;}
 .lv div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #152038;padding:3px 0;}
 .lv span:first-child{color:var(--muted);} .lv b{color:#fff;font-variant-numeric:tabular-nums;}
@@ -83,18 +86,25 @@ function flash(t,warn){st.flash={t:t,warn:!!warn};render();clearTimeout(flash.tm
 function werte(){return st.j&&st.j.trend&&st.j.trend.werte||{};}
 function n(){return st.j&&st.j.trend&&st.j.trend.n||10;}
 function liste(){var w=werte();return Object.keys(w).map(function(k){return Object.assign({id:k},w[k]);});}
+function rolle(x){return x&&(x.rolle==="kern"||x.rolle==="beobachten")?x.rolle:"satellit";}
+var ROLLE={kern:"Kern",satellit:"Satellit",beobachten:"Beobachten"};
 function mname(ym){return ym?MON[+ym.slice(5,7)-1]+" "+ym.slice(0,4):"–";}
 function naechsterCheck(){var d=new Date();return new Date(d.getFullYear(),d.getMonth()+1,1).toLocaleDateString("de-DE",{day:"numeric",month:"long"});}
 function px(v){return v==null||isNaN(v)?"–":C.num(v,v>=1000?0:2);}
 function pct(v,d){return v==null||isNaN(v)?"–":(v>=0?"+":"−")+C.num(Math.abs(v),d==null?1:d)+" %";}
 function summaryFor(d){var l=liste();if(!l.length)return {k:"—",s:"Noch keine Kursdaten"};
   var drin=l.filter(function(x){var s=R.signal(x.monate,n());return s&&s.drin;}).length,
-      tun=l.filter(function(x){var a=R.aktion(R.signal(x.monate,n()),halte(x.id,d));return a&&(a.k==="kaufen"||a.k==="verkaufen");}).length;
+      tun=l.filter(function(x){var a=R.aktion(R.signal(x.monate,n()),halte(x.id,d),rolle(x));return a&&(a.k==="kaufen"||a.k==="verkaufen");}).length;
   return {k:drin+" von "+l.length+" investiert",s:tun?"⚠ "+tun+(tun===1?" Aktion":" Aktionen")+" offen":"Nächster Check "+naechsterCheck()};}
 
+/* Rollen (Kern/Satellit/Beobachten) aus trend/etfs.json – falls die Kursdaten sie noch nicht mitliefern */
+var ROLLEN={};
+function rollenEin(j){if(!j||!j.trend||!j.trend.werte)return;Object.keys(j.trend.werte).forEach(function(id){var w=j.trend.werte[id];if(!w.rolle&&ROLLEN[id])w.rolle=ROLLEN[id];});}
 function load(){if(st.loading)return;st.loading=true;render();
-  fetch(DATA_URL+"?t="+Math.floor(Date.now()/60e3),{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;}).then(function(j){
-    st.loading=false;if(j&&j.trend){st.j={ts:j.ts,trend:j.trend};st.err=false;try{localStorage.setItem(CACHE_KEY,JSON.stringify(st.j));}catch(e){}
+  var rl=fetch("etfs.json",{cache:"no-store"}).then(function(r){return r.ok?r.json():[];}).catch(function(){return [];}).then(function(l){
+    (Array.isArray(l)?l:[]).forEach(function(x){if(x&&x.yahoo&&x.rolle)ROLLEN[x.yahoo]=x.rolle;});});
+  Promise.all([rl,fetch(DATA_URL+"?t="+Math.floor(Date.now()/60e3),{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;})]).then(function(a){var j=a[1];
+    st.loading=false;if(j&&j.trend){rollenEin(j);st.j={ts:j.ts,trend:j.trend};st.err=false;try{localStorage.setItem(CACHE_KEY,JSON.stringify(st.j));}catch(e){}
       var s=summaryFor(data);if(JSON.stringify(s)!==JSON.stringify(data._summary))persist();}else st.err=true;render();});}
 
 function render(){
@@ -106,19 +116,23 @@ function render(){
   document.getElementById("main").innerHTML=h;
 }
 function vSignale(){
-  var l=liste().sort(function(a,b){return (halte(b.id)?1:0)-(halte(a.id)?1:0);});
+  var RO={satellit:0,kern:1,beobachten:2};
+  var l=liste().sort(function(a,b){return (RO[rolle(a)]-RO[rolle(b)])||((halte(b.id)?1:0)-(halte(a.id)?1:0));});
   if(!l.length)return st.loading?'<div class="empty">Kurse werden geladen …</div>':'<div class="empty"><div class="big">📅</div>Noch keine Trenddaten.<br><span class="small">Die GitHub-Aufgabe „Turtle“ lädt sie beim nächsten Lauf mit (Actions → Turtle → Run workflow).</span></div>';
   var s0=null;l.forEach(function(x){var s=R.signal(x.monate,n());if(s&&(!s0||s.monat>s0))s0=s.monat;});
-  var tun=l.filter(function(x){var a=R.aktion(R.signal(x.monate,n()),halte(x.id));return a&&(a.k==="kaufen"||a.k==="verkaufen");});
+  var tun=l.filter(function(x){var a=R.aktion(R.signal(x.monate,n()),halte(x.id),rolle(x));return a&&(a.k==="kaufen"||a.k==="verkaufen");});
   var h='<div class="hero2"><div class="lab">Monats-Check · Stand Ende '+mname(s0)+'</div><div class="big">'+(tun.length?tun.length+(tun.length===1?" Aktion":" Aktionen")+" offen":"Nichts zu tun")+'</div>'+
     '<div class="small muted">Nächster Check am '+naechsterCheck()+" – dann kommt ein Push. Entschieden wird nur einmal im Monat.</div>"+
+    '<div class="small" style="margin-top:6px;color:#93c5fd">🛡️ Laut <a href="../leitplanken/index.html" style="color:#93c5fd">Regelwerk</a> gelten die Signale nur für den <b>Satelliten</b>. Kern-ETFs laufen per Sparplan weiter, egal welches Signal.</div>'+
     (function(){var ds=depotSumme();if(!ds)return "";var gv=ds.wert-ds.einstand;return '<div class="small" style="margin-top:6px">Dein ETF-Depot: <b style="color:#fff">'+C.eur(ds.wert,0)+"</b>"+(ds.einstand?' · <span class="'+(gv>=0?"pos":"neg")+'">'+(C.priv()?"":(gv>=0?"+":"−"))+C.eur(Math.abs(gv),0)+" ("+pct(gv/ds.einstand*100)+")</span>":"")+"</div>";})()+
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap"><span class="small muted">'+(st.j?"Daten vom "+new Date(st.j.trend.ts||st.j.ts).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"")+'</span><button class="chip" onclick="TF.load()">↻ Aktualisieren</button></div></div>';
-  l.forEach(function(x){var s=R.signal(x.monate,n()),hl=halte(x.id),a=R.aktion(s,hl),lv=R.live(x.monate,x.price,n());
-    h+='<div class="acard '+(a&&(a.k==="kaufen")?"go":a&&a.k==="verkaufen"?"warn":"")+'"><div class="h"><div><div class="n">'+C.esc(x.name)+'</div><div class="sub">'+C.esc(x.produkt)+(x.isin?" · ISIN "+C.esc(x.isin):"")+" · "+C.esc(x.id)+"</div></div>"+(a?'<span class="badge '+a.cls+'">'+a.txt+"</span>":"")+"</div>";
+  l.forEach(function(x){var s=R.signal(x.monate,n()),hl=halte(x.id),ro=rolle(x),a=R.aktion(s,hl,ro),lv=R.live(x.monate,x.price,n());
+    h+='<div class="acard '+(a&&(a.k==="kaufen")?"go":a&&a.k==="verkaufen"?"warn":"")+'"><div class="h"><div><div class="n"><span class="rolle '+ro+'">'+ROLLE[ro]+"</span>"+C.esc(x.name)+'</div><div class="sub">'+C.esc(x.produkt)+(x.isin?" · ISIN "+C.esc(x.isin):"")+" · "+C.esc(x.id)+"</div></div>"+(a?'<span class="badge '+a.cls+'">'+a.txt+"</span>":"")+"</div>";
     if(!s){h+='<div class="note" style="margin-top:8px">Zu wenige Monate für den 10-Monats-Schnitt.</div></div>';return;}
     h+='<div class="lv"><div><span>Signal Ende '+MON[+s.monat.slice(5,7)-1]+'</span><b class="'+(s.drin?"pos":"neg")+'">'+(s.drin?"investiert":"Cash")+'</b></div><div><span>Abstand zum Schnitt</span><b>'+pct(s.abstand)+"</b></div>"+
       "<div><span>Monatsschluss</span><b>"+px(s.schluss)+"</b></div><div><span>10-Monats-Schnitt</span><b>"+px(s.schnitt)+"</b></div></div>";
+    if(ro==="kern")h+='<div class="box" style="border-left:3px solid #60a5fa">Kerndepot: Das Signal wird laut Regelwerk <b>ignoriert</b>. Kaufen nur per Sparplan, verkaufen nur beim Rebalancing nach den 🛡️ Leitplanken.</div>';
+    else if(ro==="beobachten")h+='<div class="box">Nur zur Beobachtung – laut Regelwerk wird hier nicht gehandelt.</div>';
     if(lv)h+='<div class="box">Heute ('+px(x.price)+'): '+(lv.drin===s.drin?"Signal unverändert":"<b>würde drehen</b> auf "+(lv.drin?"investiert":"Cash"))+" ("+pct(lv.abstand)+"). Nur zur Info – zählt erst der Monatsschluss.</div>";
     h+=bestandBox(x)+chart(x)+"</div>";});
   h+='<div class="panel"><h3>＋ Weiteren ETF aufnehmen</h3><div class="note">Die Liste der beobachteten ETFs liegt im Repo in <code>trend/etfs.json</code>. Zum Ergänzen <a href="'+ETF_EDIT+'" target="_blank" rel="noopener">Datei auf GitHub bearbeiten</a> und eine Zeile nach diesem Muster einfügen (ISIN genügt, das Kürzel sucht die Aufgabe selbst):<br><code>{"isin": "IE00BK5BQT80", "name": "FTSE All-World"},</code><br>Dann „Commit changes“ – nach etwa einer Minute holt die Aufgabe die Kurse, danach erscheint der ETF hier.</div></div>';
@@ -235,8 +249,9 @@ function vAnl(){
   var h=sec("1 · So liest du den Trendfilter",lesehilfe(),true);
   h+=sec("2 · Die Regel","<p>Einmal im Monat, nach Monatsende, wird für jeden ETF verglichen:</p><ul><li><b>Monatsschluss über dem 10-Monats-Schnitt</b> → investiert sein (kaufen bzw. halten).</li><li><b>Monatsschluss darunter</b> → verkaufen bzw. draußen bleiben; das Geld liegt auf dem Tagesgeld.</li></ul><p>Das ist alles. Zwischen den Checks wird nichts getan – auch wenn es mitten im Monat kracht. Die Regel schützt vor langen, tiefen Abschwüngen (wie 2008 oder 2022), nicht vor kurzen Rücksetzern.</p>");
   h+=sec("3 · Wann und wie handeln","<ol><li>Am ersten Tag des Monats ab 8 Uhr kommt der Push <b>„Trendfilter · Monats-Check“</b>.</li><li>Steht bei einem ETF <b>„← WECHSEL“</b>: am selben Tag (oder am nächsten Börsentag) kaufen bzw. verkaufen. Sonst: nichts tun.</li><li>Hier unter 📅 Signale das Häkchen „Ich halte diesen ETF“ anpassen – dann zeigt die Karte immer die richtige Aktion.</li></ol><p><b>„Einstieg möglich“</b> heißt: Das Signal steht schon länger auf investiert. Wer neu startet, darf jederzeit einsteigen – am saubersten zum nächsten Monats-Check.</p>"+
-    "<p><b>Kaufen bei kleinen Beträgen:</b> bei einem Neobroker als <i>Betragsorder</i> (z. B. 250 €) – dann gibt es Bruchstücke, die Gebühr ist meist 1 €. Bei der ING geht das nur über den Sparplan.</p><p><b>Sparplan:</b> nur in ETFs mit Signal „investiert“ besparen. Dreht ein ETF auf „Cash“, Sparplan pausieren und die Rate aufs Tagesgeld lenken, beim Wechsel zurück wieder starten.</p>"+
+    "<p><b>Kaufen bei kleinen Beträgen:</b> bei einem Neobroker als <i>Betragsorder</i> (z. B. 250 €) – dann gibt es Bruchstücke, die Gebühr ist meist 1 €. Bei der ING geht das nur über den Sparplan.</p><p><b>Sparplan:</b> Kern-ETFs immer besparen, egal welches Signal. Für Satellit-ETFs gilt: nur bei Signal „investiert“; dreht einer auf „Cash“, diese Rate aufs Tagesgeld lenken, beim Wechsel zurück wieder starten.</p>"+
     "<p><b>Deine Bestände:</b> auf der ETF-Karte „＋ Bestand eintragen“ – Anteile und Kaufwert gesamt. Dann rechnet das Cockpit Wert, Gewinn/Verlust und die Summe für den Kapitalaufbau selbst.</p><p><b>Weitere ETFs:</b> unten unter 📅 Signale „Weiteren ETF aufnehmen“ – die ISIN in <code>trend/etfs.json</code> eintragen, fertig.</p>");
+  h+=sec("Kern, Satellit, Beobachten","<p>Jede Karte trägt oben links ihre Rolle laut Anlage-Regelwerk:</p><ul><li><b>Satellit</b> – nur hier gelten die Signale. Kaufen und verkaufen nach dem Monats-Check, im Rahmen des Satelliten-Limits.</li><li><b>Kern</b> – langfristiges Kerndepot. Das Signal wird angezeigt, aber <b>ignoriert</b>: Sparplan läuft weiter, verkauft wird nur beim Rebalancing.</li><li><b>Beobachten</b> – nur zur Information, es wird nicht gehandelt.</li></ul><p>Die Rolle steht in <code>trend/etfs.json</code> (Feld <code>\"rolle\"</code>). Der Monats-Push richtet sich danach: „← WECHSEL“ gibt es nur noch für Satellit-ETFs. Limit und Ampel stehen unter 🛡️ Leitplanken.</p>");
   h+=sec("4 · Was „Rückblick“ zeigt","<p>Wie Trendfilter und einfaches Halten in den letzten Jahren abgeschnitten hätten. Achte auf den <b>größten Rückgang</b> – da liegt der Vorteil. Die Rendite ist oft ähnlich oder etwas niedriger als beim Halten, weil man nach Abschwüngen etwas später wieder einsteigt.</p>");
   h+=sec("5 · Kürzelverzeichnis",'<dl class="gl">'+[["10-Monats-Schnitt","Durchschnitt der letzten 10 Monatsschlusskurse (gleitender Durchschnitt, engl. SMA)."],["Monatsschluss","Letzter Kurs eines Monats."],["Signal „investiert“ / „Cash“","Ergebnis der Regel für den kommenden Monat."],["ETF","Börsengehandelter Indexfonds, z. B. auf den MSCI World."],["ETC","Börsengehandelte Rohstoff-Wertpapiere, z. B. Xetra-Gold."],["ETN","Schuldverschreibung, die einen Kurs abbildet – z. B. Bitcoin-ETNs."],["ISIN","Zwölfstellige Wertpapierkennnummer; damit findest du den ETF bei jedem Broker."],["Xetra","Elektronischer Handelsplatz der Deutschen Börse (9–17:30 Uhr); die Kurse hier kommen von dort."],["Bruchstücke","Teile eines ETF-Anteils, z. B. 0,4 Stück – ideal für kleine Beträge."],["Betragsorder","Kauf über einen Euro-Betrag statt einer Stückzahl."],["Kaufen & Halten","Einmal kaufen und liegen lassen – der Vergleichsmaßstab."],["Rendite pro Jahr","Durchschnittlicher jährlicher Zuwachs (CAGR)."],["Größter Rückgang","Tiefster Verlust vom bisherigen Höchststand (Drawdown)."],["Fehlsignal","Wechsel, der sich kurz danach als unnötig herausstellt – gehört dazu."]].map(function(x){return "<dt>"+x[0]+"</dt><dd>"+x[1]+"</dd>";}).join("")+"</dl>");
   return '<div class="panel"><h3>📖 Anleitung Trendfilter</h3><div class="note">Die ruhige Monats-Strategie für kleine Beträge – und der Weg zum Turtle-Echtgeld-Start.</div></div>'+h;

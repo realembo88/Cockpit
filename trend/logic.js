@@ -20,7 +20,10 @@ function rueckblick(m,n){n=n||10;if(!m||m.length<n+2)return null;
   var jahre=(m.length-n)/12;
   return {von:m[n-1][0],bis:m[m.length-1][0],jahre:jahre,trend:{ende:t,cagr:Math.pow(t/100,1/jahre)-1,dd:ddT},
     halten:{ende:b,cagr:Math.pow(b/100,1/jahre)-1,dd:ddB},wechsel:wechsel,kurve:kurve};}
-function aktion(sig,halte){if(!sig)return null;
+/* Rolle laut Anlage-Regelwerk: "kern" (Signal ignorieren, per Sparplan halten), "beobachten" (nie handeln), sonst Satellit */
+function aktion(sig,halte,rolle){if(!sig)return null;
+  if(rolle==="kern")return {k:"kern",txt:"Kern · Signal ignorieren",cls:"kern"};
+  if(rolle==="beobachten")return {k:"beobachten",txt:"Nur beobachten",cls:"off"};
   var neu=sig.vorher!==null&&sig.vorher!==sig.drin;   /* Signal hat zu diesem Monat gewechselt */
   if(sig.drin)return halte?{k:"halten",txt:"Halten",cls:"hold"}:neu?{k:"kaufen",txt:"Kaufen (neues Signal)",cls:"go"}:{k:"moeglich",txt:"Einstieg möglich",cls:"off"};
   return halte?{k:"verkaufen",txt:"Verkaufen",cls:"warn"}:{k:"draussen",txt:"Draußen bleiben",cls:"off"};}
