@@ -45,16 +45,21 @@ function ausgabenVorschlag(C){var f=C.getLocal("finanzen",null),F=root.FIN;if(!f
       var c=F.category(t,R);if(F.isNeutral(c,R))return;s+=-t.b;ms[ym]=1;});
     var nm=Object.keys(ms).length;return nm>=3?{wert:s/nm,monate:nm}:null;}catch(e){return null;}}
 
+/* Monatsausgaben: standardmäßig automatisch aus Finanzen; von Hand nur, wenn „automatisch“ ausgeschaltet ist */
+function monatsausgaben(w,k){var auto=w.ausgabenAuto!==false,vs=k&&k.ausgabenVorschlag;
+  if(auto)return {auto:true,wert:vs?vs.wert:0,monate:vs?vs.monate:0};return {auto:false,wert:n(w.monatsausgaben),monate:0};}
+
 /* ---------- Auswertung gegen das Regelwerk ---------- */
 function stufe(farbe,titel,info,tun,wert){return {f:farbe,titel:titel,info:info,tun:tun||"",wert:wert};}
 function auswerten(d,k,t){d=norm(d);t=t||heute();var g=d.regel,w=d.werte,out=[];
   var risiko=k.kernEtf+n(w.kernSonst)+n(w.krypto),kern=risiko+n(w.risikoarm),sat=k.satEtf+n(w.satCash),wp=kern+sat;
   /* 1 Cash-Reserve */
   var geplant=0,b2=[];d.ausgaben.forEach(function(x){if(!x.datum||x.datum<t)return;var m=monate(t,x.datum);if(m<=g.horizont)geplant+=n(x.betrag);else b2.push({x:x,m:m});});
-  var soll=g.reserveFaktor*n(w.monatsausgaben)+geplant,ist=n(w.reserve);
-  if(!(n(w.monatsausgaben)>0))out.push(stufe("gelb","Cash-Reserve","Monatsausgaben noch nicht eingetragen","Unter ✏️ Bestand eintragen – ein Vorschlag aus Finanzen steht dort."));
+  var ma=monatsausgaben(w,k),soll=g.reserveFaktor*ma.wert+geplant,ist=n(w.reserve);
+  if(!(ma.wert>0))out.push(stufe("gelb","Cash-Reserve",ma.auto?"Monatsausgaben: noch keine Finanzdaten (mind. 3 Monate Kontoauszüge)":"Monatsausgaben noch nicht eingetragen",
+    ma.auto?"In 💶 Finanzen Kontoauszüge importieren oder unter ✏️ Bestand von Hand eintragen.":"Unter ✏️ Bestand eintragen oder auf „automatisch aus Finanzen“ stellen."));
   else{var q=soll>0?ist/soll*100:100;out.push(stufe(q>=100?"gruen":q>=75?"gelb":"rot","Cash-Reserve",Math.round(q)+" % vom Soll",
-    q>=100?"":"Sparrate zuerst hierher lenken, bis die Reserve voll ist.",{ist:ist,soll:soll,geplant:geplant}));}
+    q>=100?"":"Sparrate zuerst hierher lenken, bis die Reserve voll ist.",{ist:ist,soll:soll,geplant:geplant,ma:ma}));}
   /* 2 Risikoteil im Kerndepot */
   if(!(kern>0))out.push(stufe("gelb","Kerndepot-Aufteilung","Noch keine Werte für das Kerndepot","Unter ✏️ Bestand das Tagesgeld/den Anleihen-ETF des Kerns eintragen und im Trendfilter den Bestand des Kern-ETFs."));
   else{var rq=risiko/kern*100,lo=g.risiko*(1-g.band/100),hi=g.risiko*(1+g.band/100),f=rq<lo||rq>hi?"rot":(rq<lo+2||rq>hi-2)?"gelb":"gruen";
@@ -78,7 +83,7 @@ function auswerten(d,k,t){d=norm(d);t=t||heute();var g=d.regel,w=d.werte,out=[];
     stufe("gruen","Edelmetalle","Keine Zukäufe – Altbestand wird gehalten","",{wert:k.edel}));
   /* 7 Januar-Check */
   var jc=januar(d,t);out.push(stufe(jc.f,"Januar-Check",jc.txt,jc.f==="gruen"?"":"Unter 📅 Januar-Check durchgehen."));
-  var r={pruef:out,risiko:risiko,kern:kern,sat:sat,wp:wp,lim:lim,soll:soll,geplant:geplant,spaeter:b2,edel:k.edel,
+  var r={pruef:out,risiko:risiko,kern:kern,sat:sat,wp:wp,lim:lim,soll:soll,geplant:geplant,ma:ma,spaeter:b2,edel:k.edel,
     rot:out.filter(function(x){return x.f==="rot";}).length,gelb:out.filter(function(x){return x.f==="gelb";}).length};
   return r;}
 function januar(d,t){var y=+t.slice(0,4),mo=+t.slice(5,7),c=d.checks[y];
@@ -90,6 +95,6 @@ function januar(d,t){var y=+t.slice(0,4),mo=+t.slice(5,7),c=d.checks[y];
 function summary(d,k,t){var r=auswerten(d,k,t);
   return {k:r.rot?"🔴 "+r.rot+" rot":r.gelb?"🟡 "+r.gelb+" gelb":"🟢 alles im Rahmen",s:r.rot?r.pruef.filter(function(x){return x.f==="rot";})[0].titel:r.gelb?r.pruef.filter(function(x){return x.f==="gelb";})[0].titel:"Nächster Check "+januar(norm(d),t||heute()).txt.replace(/^(Nächster|Erster) am /,"")};}
 
-var API={STD:STD,STICHTAG:STICHTAG,blank:blank,norm:norm,merge:merge,kontext:kontext,auswerten:auswerten,januar:januar,summary:summary,monate:monate,heute:heute};
+var API={monatsausgaben:monatsausgaben,STD:STD,STICHTAG:STICHTAG,blank:blank,norm:norm,merge:merge,kontext:kontext,auswerten:auswerten,januar:januar,summary:summary,monate:monate,heute:heute};
 if(typeof module!=="undefined"&&module.exports)module.exports=API;else root.LEIT=API;
 })(this);
