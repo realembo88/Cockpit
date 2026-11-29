@@ -35,7 +35,16 @@ function kontext(C){var tr=C.getLocal("trend",null)||{},tj=lsJ("cockpit:trend:js
       if(p.datum&&p.datum>STICHTAG&&+p.einkauf>0)zukauf.push({metall:m,datum:p.datum,titel:p.titel});
       if(pr&&pr.usd&&pr.usd[m]&&pr.fx){v+=(+p.gramm||0)/T*pr.usd[m]*pr.fx;ok=true;}});});
     if(ok)ev=v;}
-  return {kernEtf:kern,satEtf:sat,pos:pos,fehlt:fehlt,edel:ev,edelZukauf:zukauf,ausgabenVorschlag:ausgabenVorschlag(C)};}
+  /* Bitcoin: Menge aus dem Trendfilter (Bestand „BTC-EUR“) × Kurs. Kurs aus dem Trendfilter-Speicher oder – wenn jünger –
+     aus dem eigenen Abruf der Leitplanken (cockpit:leitplanken:btc). */
+  var btc=null,bb=(tr.bestand||{})["BTC-EUR"];
+  if(bb&&+bb.anteile>0){var bw=werte["BTC-EUR"],kurs=bw&&+bw.price>0?+bw.price:null,ts=kurs?(tj.trend.ts||tj.ts||null):null,fr=lsJ("cockpit:leitplanken:btc");
+    if(fr&&+fr.price>0&&(!kurs||(+fr.ts||0)>(+ts||0))){kurs=+fr.price;ts=+fr.ts||null;}
+    btc={menge:+bb.anteile,einstand:+bb.einstand||0,kurs:kurs,ts:ts,wert:kurs?+bb.anteile*kurs:null};}
+  return {kernEtf:kern,satEtf:sat,pos:pos,fehlt:fehlt,edel:ev,edelZukauf:zukauf,btc:btc,ausgabenVorschlag:ausgabenVorschlag(C)};}
+
+/* Krypto im Kern: aus der Bitcoin-Menge berechnet, sonst der von Hand eingetragene Euro-Wert */
+function krypto(w,k){var b=k&&k.btc;if(b&&b.wert!=null)return {auto:true,wert:b.wert,btc:b};return {auto:false,wert:n(w.krypto),btc:b||null};}
 
 /* Durchschnittliche private Ausgaben der letzten 12 vollen Monate aus Finanzen (ohne Umbuchungen/neutrale Kategorien) */
 function ausgabenVorschlag(C){var f=C.getLocal("finanzen",null),F=root.FIN;if(!f||!Array.isArray(f.tx)||!f.tx.length||!F)return null;
@@ -52,7 +61,7 @@ function monatsausgaben(w,k){var auto=w.ausgabenAuto!==false,vs=k&&k.ausgabenVor
 /* ---------- Auswertung gegen das Regelwerk ---------- */
 function stufe(farbe,titel,info,tun,wert){return {f:farbe,titel:titel,info:info,tun:tun||"",wert:wert};}
 function auswerten(d,k,t){d=norm(d);t=t||heute();var g=d.regel,w=d.werte,out=[];
-  var risiko=k.kernEtf+n(w.kernSonst)+n(w.krypto),kern=risiko+n(w.risikoarm),sat=k.satEtf+n(w.satCash),wp=kern+sat;
+  var kr=krypto(w,k),risiko=k.kernEtf+n(w.kernSonst)+kr.wert,kern=risiko+n(w.risikoarm),sat=k.satEtf+n(w.satCash),wp=kern+sat;
   /* 1 Cash-Reserve */
   var geplant=0,b2=[];d.ausgaben.forEach(function(x){if(!x.datum||x.datum<t)return;var m=monate(t,x.datum);if(m<=g.horizont)geplant+=n(x.betrag);else b2.push({x:x,m:m});});
   var ma=monatsausgaben(w,k),soll=g.reserveFaktor*ma.wert+geplant,ist=n(w.reserve);
@@ -66,8 +75,8 @@ function auswerten(d,k,t){d=norm(d);t=t||heute();var g=d.regel,w=d.werte,out=[];
     out.push(stufe(f,"Kerndepot-Aufteilung",Math.round(rq)+" % Risiko (Ziel "+g.risiko+" %, Band "+Math.round(lo)+"–"+Math.round(hi)+" %)",
       f==="gruen"?"":rq>g.risiko?"Neue Sparraten in den risikoarmen Teil lenken."+(f==="rot"?" Kommen Sparraten nicht binnen 24–36 Monaten zurück: umschichten.":""):"Neue Sparraten in den Kern-ETF lenken."+(f==="rot"?" Kommen Sparraten nicht binnen 24–36 Monaten zurück: umschichten.":""),{q:rq}));}
   /* 3 Krypto */
-  if(kern>0){var kq=n(w.krypto)/kern*100,kb=g.kryptoBand;
-    if(!(n(w.krypto)>0))out.push(stufe("gelb","Krypto-Anteil","Noch nicht aufgebaut (Ziel "+g.krypto+" %)","Über die Sparrate schrittweise aufbauen."));
+  if(kern>0){var kq=kr.wert/kern*100,kb=g.kryptoBand;
+    if(!(kr.wert>0))out.push(stufe("gelb","Krypto-Anteil","Noch nicht aufgebaut (Ziel "+g.krypto+" %)","Über die Sparrate schrittweise aufbauen."));
     else{var fk=kq>=g.krypto-kb&&kq<=g.krypto+kb?"gruen":kq>=g.krypto-2*kb&&kq<=g.krypto+2*kb?"gelb":"rot";
       out.push(stufe(fk,"Krypto-Anteil",(Math.round(kq*10)/10).toString().replace(".",",")+" % (Ziel "+g.krypto+" %)",fk==="gruen"?"":kq>g.krypto?"Über "+(g.krypto+kb)+" %: auf "+g.krypto+" % zurück verkaufen.":"Unter "+(g.krypto-kb)+" %: aus der Sparrate auffüllen.",{q:kq}));}}
   /* 4 Satellit gegen Limit */
@@ -83,7 +92,7 @@ function auswerten(d,k,t){d=norm(d);t=t||heute();var g=d.regel,w=d.werte,out=[];
     stufe("gruen","Edelmetalle","Keine Zukäufe – Altbestand wird gehalten","",{wert:k.edel}));
   /* 7 Januar-Check */
   var jc=januar(d,t);out.push(stufe(jc.f,"Januar-Check",jc.txt,jc.f==="gruen"?"":"Unter 📅 Januar-Check durchgehen."));
-  var r={pruef:out,risiko:risiko,kern:kern,sat:sat,wp:wp,lim:lim,soll:soll,geplant:geplant,ma:ma,spaeter:b2,edel:k.edel,
+  var r={pruef:out,krypto:kr,risiko:risiko,kern:kern,sat:sat,wp:wp,lim:lim,soll:soll,geplant:geplant,ma:ma,spaeter:b2,edel:k.edel,
     rot:out.filter(function(x){return x.f==="rot";}).length,gelb:out.filter(function(x){return x.f==="gelb";}).length};
   return r;}
 function januar(d,t){var y=+t.slice(0,4),mo=+t.slice(5,7),c=d.checks[y];
@@ -95,6 +104,6 @@ function januar(d,t){var y=+t.slice(0,4),mo=+t.slice(5,7),c=d.checks[y];
 function summary(d,k,t){var r=auswerten(d,k,t);
   return {k:r.rot?"🔴 "+r.rot+" rot":r.gelb?"🟡 "+r.gelb+" gelb":"🟢 alles im Rahmen",s:r.rot?r.pruef.filter(function(x){return x.f==="rot";})[0].titel:r.gelb?r.pruef.filter(function(x){return x.f==="gelb";})[0].titel:"Nächster Check "+januar(norm(d),t||heute()).txt.replace(/^(Nächster|Erster) am /,"")};}
 
-var API={monatsausgaben:monatsausgaben,STD:STD,STICHTAG:STICHTAG,blank:blank,norm:norm,merge:merge,kontext:kontext,auswerten:auswerten,januar:januar,summary:summary,monate:monate,heute:heute};
+var API={monatsausgaben:monatsausgaben,STD:STD,STICHTAG:STICHTAG,blank:blank,norm:norm,merge:merge,kontext:kontext,krypto:krypto,auswerten:auswerten,januar:januar,summary:summary,monate:monate,heute:heute};
 if(typeof module!=="undefined"&&module.exports)module.exports=API;else root.LEIT=API;
 })(this);

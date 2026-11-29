@@ -77,7 +77,7 @@ function render(){
 function vAmpel(){var k=L.kontext(C),r=L.auswerten(data,k),g=data.regel;
   var h='<div class="hero2"><div class="lab">Stand heute · Regelwerk</div><div class="big">'+(r.rot?r.rot+" rot":r.gelb?r.gelb+" gelb, nichts rot":"Alles im Rahmen")+'</div><div class="small muted">Rot heißt: eine Regel ist verletzt. Gelb heißt: bald handeln oder Angaben fehlen. Gehandelt wird nie aus Panik – nur nach diesen Regeln.</div></div>';
   h+=r.pruef.map(function(p){return '<div class="chk '+p.f+'"><div class="dot '+p.f+'"></div><div><b>'+C.esc(p.titel)+'</b><div class="i">'+C.esc(C.maskText(p.info))+"</div>"+(p.tun?'<div class="tun">→ '+C.esc(p.tun)+"</div>":"")+"</div></div>";}).join("");
-  var w=data.werte,rows=[["A · Cash-Reserve",+w.reserve||0,r.soll>0?"Soll "+C.eur(r.soll,0)+" = "+data.regel.reserveFaktor+" × "+C.eur(r.ma.wert,0)+(r.ma.auto?" (aus Finanzen)":"")+(r.geplant?" + "+C.eur(r.geplant,0)+" geplant":""):""],["C · Kern, Risikoteil (ohne Krypto)",r.risiko-(+w.krypto||0),""],["C · Kern, Krypto",+w.krypto||0,""],["C · Kern, risikoarm",+w.risikoarm||0,""],
+  var w=data.werte,rows=[["A · Cash-Reserve",+w.reserve||0,r.soll>0?"Soll "+C.eur(r.soll,0)+" = "+data.regel.reserveFaktor+" × "+C.eur(r.ma.wert,0)+(r.ma.auto?" (aus Finanzen)":"")+(r.geplant?" + "+C.eur(r.geplant,0)+" geplant":""):""],["C · Kern, Risikoteil (ohne Krypto)",r.risiko-r.krypto.wert,""],["C · Kern, Krypto"+(r.krypto.btc?" (Bitcoin)":""),r.krypto.wert,btcTxt(r.krypto)],["C · Kern, risikoarm",+w.risikoarm||0,""],
     ["D · Satellit",r.sat,"Limit "+C.eur(r.lim,0)],["E · Edelmetalle (Altbestand)",r.edel,r.edel==null?"Kurse im Bereich Edelmetalle laden":""]];
   h+='<div class="panel"><h3>Die Töpfe</h3><table class="t"><tbody>'+rows.map(function(x){return "<tr><td>"+x[0]+(x[2]?'<br><span class="note">'+C.esc(C.maskText(x[2]))+"</span>":"")+"</td><td><b>"+(x[1]==null?"–":C.eur(x[1],0))+"</b></td></tr>";}).join("")+"</tbody></table>";
   if(k.pos.length)h+='<div class="note" style="margin-top:8px">Aus dem Trendfilter übernommen: '+k.pos.map(function(p){return C.esc(p.name)+" ("+(p.rolle==="kern"?"Kern":"Satellit")+")";}).join(", ")+".</div>";
@@ -87,12 +87,20 @@ function vAmpel(){var k=L.kontext(C),r=L.auswerten(data,k),g=data.regel;
     return '<div class="aus"><div>'+C.esc(s.x.name)+'<div class="m">'+de(s.x.datum)+" · in "+(Math.round(j*10)/10).toString().replace(".",",")+" Jahren</div></div><div>"+(j<=5?"risikoarm halten":"darf im Kern mitlaufen")+"</div></div>";}).join("")+
     '<div class="note" style="margin-top:6px">2–5 Jahre vorher: Betrag in den risikoarmen Teil (Tagesgeld, kurze Staatsanleihen). Mehr als 5 Jahre: darf im Kern laufen, 5 Jahre vorher schrittweise umschichten.</div></div>';
   return h;}
+/* Bitcoin-Zeile: Menge × Kurs, Stand, Gewinn/Verlust gegen den Kaufwert */
+function btcMenge(m){var d=Math.min(8,(String(m).split(".")[1]||"").length);return C.priv()?"•••":C.num(m,d);}
+function btcTxt(kr){var b=kr.btc;if(!b)return "";
+  if(b.kurs==null)return btcMenge(b.menge)+" BTC – Kurs fehlt, einmal den 📅 Trendfilter öffnen"+(kr.auto?"":"; bis dahin gilt der eingetragene Euro-Wert");
+  var gv=b.einstand>0?b.wert-b.einstand:null;
+  return btcMenge(b.menge)+" BTC × "+C.eur(b.kurs,0)+(b.ts?" (Kurs vom "+new Date(b.ts).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+")":"")+
+    (gv!=null?" · Kaufwert "+C.eur(b.einstand,0)+" · "+(gv>=0?"+":"−")+C.eur(Math.abs(gv),0)+" ("+(gv>=0?"+":"−")+Math.abs(Math.round(gv/b.einstand*100))+" %)":"");}
 function feld(id,lab,v,hint){return '<div class="field"><label>'+lab+'</label><input id="'+id+'" inputmode="decimal" value="'+(v?String(v).replace(".",","):"")+'">'+(hint?'<div class="note">'+hint+"</div>":"")+"</div>";}
 function vBestand(){var w=data.werte,k=L.kontext(C),vs=k.ausgabenVorschlag,g=data.regel;
   var h='<div class="panel"><h3>Werte eintragen</h3><div class="note" style="margin-bottom:10px">Die ETF-Bestände kommen automatisch aus dem 📅 Trendfilter (Rolle Kern oder Satellit), die Edelmetalle aus 🪙 Edelmetalle. Hier nur, was dort nicht steht.</div>'+
     feld("w-reserve","A · Cash-Reserve: Tagesgeld/Girokonto (€)",w.reserve)+
     feld("w-risikoarm","C · Kern, risikoarmer Teil: Tagesgeld oder Anleihen-ETF (€)",w.risikoarm,"Getrennt von der Cash-Reserve – Geld, das langfristig angelegt ist.")+
-    '<div class="row2">'+feld("w-krypto","C · Kern, Krypto (€)",w.krypto)+feld("w-kernsonst","C · Kern, weitere ETFs (€)",w.kernSonst,"Nur, was nicht im Trendfilter steht.")+"</div>"+
+    (k.btc?'<div class="field"><label>C · Kern, Krypto</label><div class="sugg" style="margin:0">₿ Wird aus deiner Bitcoin-Menge berechnet: '+C.esc(btcTxt(L.krypto(w,k)))+'. Menge und Kaufwert änderst du im <a href="../trend/index.html#BTC-EUR">📅 Trendfilter beim Bitcoin</a>.</div></div>'+feld("w-kernsonst","C · Kern, weitere ETFs (€)",w.kernSonst,"Nur, was nicht im Trendfilter steht."):
+      '<div class="row2">'+feld("w-krypto","C · Kern, Krypto (€)",w.krypto,"Einfacher: Bitcoin-Menge im 📅 Trendfilter eintragen – dann rechnet das Cockpit den Wert selbst.")+feld("w-kernsonst","C · Kern, weitere ETFs (€)",w.kernSonst,"Nur, was nicht im Trendfilter steht.")+"</div>")+
     '<div class="row2">'+feld("w-satcash","D · Satellit, Cash (€)",w.satCash)+feld("w-satja","D · Satellit am 1. Januar (€)",w.satJahresanfang)+"</div>"+
     '<label class="tog"><input type="checkbox" id="w-auto" '+(w.ausgabenAuto!==false?"checked":"")+' onchange="LP.auto(this.checked)"><span>Monatsausgaben automatisch aus 💶 Finanzen</span></label>'+
     (w.ausgabenAuto!==false?'<div class="sugg" style="margin:0 0 12px">'+(vs?"Aktuell "+C.eur(vs.wert,0)+" pro Monat · Schnitt der letzten "+vs.monate+" Monate, privat, ohne Umbuchungen und Geschäftskonten. Rechnet bei jedem Öffnen neu.":"Noch keine Finanzdaten auf diesem Gerät – mindestens 3 Monate Kontoauszüge in 💶 Finanzen importieren.")+"</div>":
@@ -151,6 +159,12 @@ render();
 /* Kachel-Zusammenfassung bei jedem Öffnen auffrischen; Daten der anderen Bereiche mitziehen */
 if(JSON.stringify(L.summary(data,L.kontext(C)))!==JSON.stringify(data._summary)&&(data.werte.stand||data.ausgaben.length))persist();
 C.autoPull([AREA,"trend","edelmetall"],function(a,d){if(a===AREA)data=L.norm(d);render();});
+/* Bitcoin-Kurs frisch holen, wenn der gespeicherte älter als 2 Stunden ist (gleiche Quelle wie der Trendfilter, stündlich aktualisiert) */
+(function(){var k=L.kontext(C);if(!k.btc||(k.btc.ts&&Date.now()-k.btc.ts<2*3600e3))return;
+  fetch("https://raw.githubusercontent.com/realembo88/Cockpit/turtle/turtle.json?t="+Math.floor(Date.now()/60e3),{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    var w=j&&j.trend&&j.trend.werte&&j.trend.werte["BTC-EUR"];if(!w||!(+w.price>0))return;
+    try{localStorage.setItem("cockpit:leitplanken:btc",JSON.stringify({price:+w.price,ts:j.trend.ts||j.ts||Date.now()}));}catch(e){}
+    render();if(JSON.stringify(L.summary(data,L.kontext(C)))!==JSON.stringify(data._summary)&&(data.werte.stand||data.ausgaben.length))persist();}).catch(function(){});})();
 })();
 </script>
 </body>

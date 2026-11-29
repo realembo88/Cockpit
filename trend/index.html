@@ -78,7 +78,7 @@ var ETF_EDIT="https://github.com/realembo88/Cockpit/edit/main/trend/etfs.json";
 function best(id,d){var b=(d||data).bestand[id];return b&&+b.anteile>0?b:null;}
 function halte(id,d){return !!best(id,d)||!!(d||data).halte[id];}
 function wert(x,d){var b=best(x.id,d);return b&&x.price>0?b.anteile*x.price:null;}
-function depotSumme(d){var v=0,e=0,ok=false;liste().forEach(function(x){var w=wert(x,d),b=best(x.id,d);if(w!=null){v+=w;e+=+b.einstand||0;ok=true;}});return ok?{wert:v,einstand:e}:null;}
+function depotSumme(d,ohneBtc){var v=0,e=0,ok=false;liste().forEach(function(x){if(ohneBtc&&x.id==="BTC-EUR")return;var w=wert(x,d),b=best(x.id,d);if(w!=null){v+=w;e+=+b.einstand||0;ok=true;}});return ok?{wert:v,einstand:e}:null;}
 try{st.j=JSON.parse(localStorage.getItem(CACHE_KEY));}catch(e){}
 
 function persist(){data._summary=summaryFor(data);C.save(AREA,data);}
@@ -114,6 +114,9 @@ function render(){
   var h=st.flash?'<div class="flash'+(st.flash.warn?" warn":"")+'">'+C.esc(st.flash.t)+"</div>":"";
   h+=({signale:vSignale,rueckblick:vRueck,ziel:vZiel,anleitung:vAnl}[st.tab])();
   document.getElementById("main").innerHTML=h;
+  /* Sprung aus den Leitplanken (#BTC-EUR): einmal zur Karte scrollen */
+  if(!render.sprung&&!st.loading&&location.hash.length>1){var sid="c-"+decodeURIComponent(location.hash.slice(1));if(document.getElementById(sid)){render.sprung=true;
+    setTimeout(function(){var el=document.getElementById(sid);if(el)el.scrollIntoView({block:"start"});},300);}}
 }
 function vSignale(){
   var RO={satellit:0,kern:1,beobachten:2};
@@ -124,10 +127,10 @@ function vSignale(){
   var h='<div class="hero2"><div class="lab">Monats-Check · Stand Ende '+mname(s0)+'</div><div class="big">'+(tun.length?tun.length+(tun.length===1?" Aktion":" Aktionen")+" offen":"Nichts zu tun")+'</div>'+
     '<div class="small muted">Nächster Check am '+naechsterCheck()+" – dann kommt ein Push. Entschieden wird nur einmal im Monat.</div>"+
     '<div class="small" style="margin-top:6px;color:#93c5fd">🛡️ Laut <a href="../leitplanken/index.html" style="color:#93c5fd">Regelwerk</a> gelten die Signale nur für den <b>Satelliten</b>. Kern-ETFs laufen per Sparplan weiter, egal welches Signal.</div>'+
-    (function(){var ds=depotSumme();if(!ds)return "";var gv=ds.wert-ds.einstand;return '<div class="small" style="margin-top:6px">Dein ETF-Depot: <b style="color:#fff">'+C.eur(ds.wert,0)+"</b>"+(ds.einstand?' · <span class="'+(gv>=0?"pos":"neg")+'">'+(C.priv()?"":(gv>=0?"+":"−"))+C.eur(Math.abs(gv),0)+" ("+pct(gv/ds.einstand*100)+")</span>":"")+"</div>";})()+
+    (function(){var ds=depotSumme(null,true);if(!ds)return "";var gv=ds.wert-ds.einstand;return '<div class="small" style="margin-top:6px">Dein ETF-Depot: <b style="color:#fff">'+C.eur(ds.wert,0)+"</b>"+(ds.einstand?' · <span class="'+(gv>=0?"pos":"neg")+'">'+(C.priv()?"":(gv>=0?"+":"−"))+C.eur(Math.abs(gv),0)+" ("+pct(gv/ds.einstand*100)+")</span>":"")+"</div>";})()+
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap"><span class="small muted">'+(st.j?"Daten vom "+new Date(st.j.trend.ts||st.j.ts).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"")+'</span><button class="chip" onclick="TF.load()">↻ Aktualisieren</button></div></div>';
   l.forEach(function(x){var s=R.signal(x.monate,n()),hl=halte(x.id),ro=rolle(x),a=R.aktion(s,hl,ro),lv=R.live(x.monate,x.price,n());
-    h+='<div class="acard '+(a&&(a.k==="kaufen")?"go":a&&a.k==="verkaufen"?"warn":"")+'"><div class="h"><div><div class="n"><span class="rolle '+ro+'">'+ROLLE[ro]+"</span>"+C.esc(x.name)+'</div><div class="sub">'+C.esc(x.produkt)+(x.isin?" · ISIN "+C.esc(x.isin):"")+" · "+C.esc(x.id)+"</div></div>"+(a?'<span class="badge '+a.cls+'">'+a.txt+"</span>":"")+"</div>";
+    h+='<div class="acard '+(a&&(a.k==="kaufen")?"go":a&&a.k==="verkaufen"?"warn":"")+'" id="c-'+C.esc(x.id)+'"><div class="h"><div><div class="n"><span class="rolle '+ro+'">'+ROLLE[ro]+"</span>"+C.esc(x.name)+'</div><div class="sub">'+C.esc(x.produkt)+(x.isin?" · ISIN "+C.esc(x.isin):"")+" · "+C.esc(x.id)+"</div></div>"+(a?'<span class="badge '+a.cls+'">'+a.txt+"</span>":"")+"</div>";
     if(!s){h+='<div class="note" style="margin-top:8px">Zu wenige Monate für den 10-Monats-Schnitt.</div></div>';return;}
     h+='<div class="lv"><div><span>Signal Ende '+MON[+s.monat.slice(5,7)-1]+'</span><b class="'+(s.drin?"pos":"neg")+'">'+(s.drin?"investiert":"Cash")+'</b></div><div><span>Abstand zum Schnitt</span><b>'+pct(s.abstand)+"</b></div>"+
       "<div><span>Monatsschluss</span><b>"+px(s.schluss)+"</b></div><div><span>10-Monats-Schnitt</span><b>"+px(s.schnitt)+"</b></div></div>";
@@ -139,14 +142,18 @@ function vSignale(){
   h+='<div class="note">Regel: investiert sein, solange der Monatsschluss über dem Schnitt der letzten '+n()+" Monatsschlüsse liegt – sonst verkaufen und das Geld aufs Tagesgeld. Kurse: Yahoo Finance (Xetra, in Euro). Keine Anlageberatung.</div>";
   return h;
 }
-function bestandBox(x){var b=best(x.id),w=wert(x);
-  if(st.edit===x.id)return '<div class="box"><b>Bestand '+C.esc(x.name)+'</b><div class="row2" style="margin-top:8px"><div class="field"><label>Anteile</label><input id="b-anz" inputmode="decimal" value="'+(b?String(b.anteile).replace(".",","):"")+'"></div>'+
+/* Bitcoin wird in BTC mit bis zu 8 Nachkommastellen geführt, ETFs in Anteilen */
+function istBtc(x){return x.id==="BTC-EUR";}
+function anzTxt(a){var d=a%1?Math.min(8,Math.max(3,(String(a).split(".")[1]||"").length)):0;return C.num(a,d);}
+function bestandBox(x){var b=best(x.id),w=wert(x),btc=istBtc(x),einh=btc?"BTC":"Anteile";
+  if(st.edit===x.id)return '<div class="box"><b>Bestand '+C.esc(x.name)+'</b><div class="row2" style="margin-top:8px"><div class="field"><label>'+(btc?"Menge (BTC)":"Anteile")+'</label><input id="b-anz" inputmode="decimal" value="'+(b?String(b.anteile).replace(".",","):"")+'"'+(btc?' placeholder="z. B. 0,00756794"':"")+'></div>'+
     '<div class="field"><label>Kaufwert gesamt (€)</label><input id="b-ek" inputmode="decimal" value="'+(b&&b.einstand?String(b.einstand).replace(".",","):"")+'"></div></div>'+
     '<div class="field"><label>Erster Kauf am (optional)</label><input id="b-dat" type="date" value="'+(b&&b.datum?b.datum:"")+'"></div>'+
+    (btc?'<div class="note" style="margin-bottom:8px">Menge und investierten Betrag (eingezahlt minus ausgezahlt) zeigt deine Bitcoin-App. Die 🛡️ Leitplanken rechnen den Krypto-Anteil aus Menge × aktuellem Kurs.</div>':"")+
     '<div style="display:flex;gap:8px"><button class="btn full" onclick="TF.saveBest(\''+x.id+'\')">Speichern</button><button class="btn ghost" onclick="TF.edit(null)">Abbrechen</button></div>'+
     '<div class="note" style="margin-top:6px">Anteile und Kaufwert stehen in der Depotübersicht deines Brokers (bei der ING: „Stück“ und „Einstandswert“). Das Kaufdatum ist nur zur Übersicht – den genauen Stand je Kauf führt die ING. 0 Anteile = verkauft.</div></div>';
   if(b){var gv=w!=null&&b.einstand?w-b.einstand:null;
-    return '<div class="box" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div>Mein Bestand: <b>'+(C.priv()?"•••":C.num(b.anteile,b.anteile%1?3:0))+" Anteile</b>"+(w!=null?" · Wert <b>"+C.eur(w,0)+"</b>":"")+
+    return '<div class="box" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div>Mein Bestand: <b>'+(C.priv()?"•••":anzTxt(b.anteile))+" "+einh+"</b>"+(w!=null?" · Wert <b>"+C.eur(w,0)+"</b>":"")+
       (gv!=null?' · <span class="'+(gv>=0?"pos":"neg")+'">'+(C.priv()?"":(gv>=0?"+":"−"))+C.eur(Math.abs(gv),0)+" ("+pct(gv/b.einstand*100)+")</span>":"")+haltedauer(x,b)+'</div><button class="chip" onclick="TF.edit(\''+x.id+'\')">ändern</button></div>';}
   return '<div class="tog" style="justify-content:space-between"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" '+(data.halte[x.id]?"checked":"")+' onchange="TF.halte(\''+x.id+'\',this.checked)"> Ich halte diesen ETF</label><button class="chip" onclick="TF.edit(\''+x.id+'\')">＋ Bestand eintragen</button></div>';}
 /* Haltedauer seit dem ersten Kauf; bei Xetra-Gold zusätzlich die Ein-Jahres-Frist */
