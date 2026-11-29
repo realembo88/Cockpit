@@ -130,7 +130,7 @@ code{background:var(--field);padding:1px 5px;border-radius:4px;font-size:11px;}
 var C=window.Cockpit,F=window.FIN,AREA="finanzen";
 
 function blank(){return {konten:{},rules:null,pmap:{},tmap:{},tx:[],deleted:[],imports:[]};}
-function norm(d){d=d&&typeof d==="object"?d:blank();if(!d.konten)d.konten={};if(!Array.isArray(d.tx))d.tx=[];if(!Array.isArray(d.deleted))d.deleted=[];if(!Array.isArray(d.imports))d.imports=[];if(!Array.isArray(d.rules))d.rules=null;if(!d.pmap||typeof d.pmap!=="object")d.pmap={};if(!d.tmap||typeof d.tmap!=="object")d.tmap={};if(!d.zmap||typeof d.zmap!=="object"||Array.isArray(d.zmap))d.zmap={};if(!d.pruef||typeof d.pruef!=="object"||Array.isArray(d.pruef))d.pruef={};if(!d.abo||typeof d.abo!=="object"||Array.isArray(d.abo))d.abo={};return d;}
+function norm(d){d=d&&typeof d==="object"?d:blank();if(!d.konten)d.konten={};if(!Array.isArray(d.tx))d.tx=[];if(!Array.isArray(d.deleted))d.deleted=[];if(!Array.isArray(d.imports))d.imports=[];if(!Array.isArray(d.rules))d.rules=null;if(!d.pmap||typeof d.pmap!=="object")d.pmap={};if(!d.tmap||typeof d.tmap!=="object")d.tmap={};if(!d.zmap||typeof d.zmap!=="object"||Array.isArray(d.zmap))d.zmap={};if(!d.pruef||typeof d.pruef!=="object"||Array.isArray(d.pruef))d.pruef={};if(!d.abo||typeof d.abo!=="object"||Array.isArray(d.abo))d.abo={};if(!d.reisen||typeof d.reisen!=="object"||Array.isArray(d.reisen))d.reisen={};return d;}
 function rules(){return data.rules||F.DEFAULT_RULES;}
 function clone(x){return JSON.parse(JSON.stringify(x));}
 
@@ -141,19 +141,19 @@ function merge(l,r,lU,rU){
   l.deleted.concat(r.deleted).forEach(function(id){del[id]=1;});
   r.tx.concat(l.tx).forEach(function(t){if(del[t.id])return;if(!by[t.id]){order.push(t.id);by[t.id]=t;return;}
     var a=by[t.id],o=Object.assign({},a);
-    if((t.ct||0)>=(a.ct||0)){if(t.cat)o.cat=t.cat;else delete o.cat;if(t.ct)o.ct=t.ct;if(t.cg)o.cg=1;else delete o.cg;}
+    if((t.ct||0)>=(a.ct||0)){if(t.cat)o.cat=t.cat;else delete o.cat;if(t.ct)o.ct=t.ct;if(t.cg)o.cg=1;else delete o.cg;if(t.cr)o.cr=t.cr;else delete o.cr;}
     if((t.nt||0)>=(a.nt||0)){if(t.note)o.note=t.note;else delete o.note;if(t.nt)o.nt=t.nt;}
     by[t.id]=o;});
   var imp={};r.imports.concat(l.imports).forEach(function(i){imp[i.ts+"|"+i.file]=i;});
   var out={konten:Object.assign({},lU>=rU?r.konten:l.konten,newer.konten),rules:newer.rules,pmap:Object.assign({},lU>=rU?r.pmap:l.pmap,newer.pmap),tmap:Object.assign({},lU>=rU?r.tmap:l.tmap,newer.tmap),zmap:byT(l.zmap,r.zmap),
-    eur:newer.eur||(lU>=rU?r.eur:l.eur),tx:order.map(function(id){return by[id];}),deleted:Object.keys(del),fix:byT(l.fix,r.fix),fixMan:byT(l.fixMan,r.fixMan),pruef:byT(l.pruef,r.pruef),abo:byT(l.abo,r.abo),kontoEingang:((l.kontoEingang||{}).ts||0)>=((r.kontoEingang||{}).ts||0)?l.kontoEingang:r.kontoEingang,imports:Object.keys(imp).map(function(k){return imp[k];}).sort(function(a,b){return a.ts-b.ts;}).slice(-50)};
+    eur:newer.eur||(lU>=rU?r.eur:l.eur),tx:order.map(function(id){return by[id];}),deleted:Object.keys(del),fix:byT(l.fix,r.fix),fixMan:byT(l.fixMan,r.fixMan),pruef:byT(l.pruef,r.pruef),abo:byT(l.abo,r.abo),reisen:byT(l.reisen,r.reisen),kontoEingang:((l.kontoEingang||{}).ts||0)>=((r.kontoEingang||{}).ts||0)?l.kontoEingang:r.kontoEingang,imports:Object.keys(imp).map(function(k){return imp[k];}).sort(function(a,b){return a.ts-b.ts;}).slice(-50)};
   out._summary=summaryFor(out);return out;
 }
 C.registerMerge(AREA,merge);
 
 var data=norm(C.getLocal(AREA,blank));
 var thisYear=new Date().getFullYear();
-var st={sp:/^#(pruef|abo)$/.test(location.hash)?location.hash.slice(1):"wohin",spZr:"12m",spBer:"privat",spOpen:null,spAlle:{},prF:"aus",prLim:30,prOpen:null,prList:[],aboF:"alle",aboList:[],rev:0,ek:{mon:"",za:"alle",kat:null,art:"sum",open:null,limit:30},tab:(function(){var h=(location.hash||"").slice(1);return ["uebersicht","sparen","monate","tage","fix","einkauf","buchungen","import","regeln"].indexOf(h)>-1?h:h==="pruef"||h==="abo"?"sparen":h==="unkat"?"buchungen":"uebersicht";})(),dm:null,dty:{aus:true,ein:false,neu:false},year:thisYear,ber:"alle",flash:null,q:"",fcat:"",fmon:"",sort:"datum",limit:80,edit:null,pending:null,pendingInfo:[]};
+var st={rf:null,sp:/^#(pruef|abo|reisen)$/.test(location.hash)?location.hash.slice(1):"wohin",spZr:"12m",spBer:"privat",spOpen:null,spAlle:{},prF:"aus",prLim:30,prOpen:null,prList:[],aboF:"alle",aboList:[],rev:0,ek:{mon:"",za:"alle",kat:null,art:"sum",open:null,limit:30},tab:(function(){var h=(location.hash||"").slice(1);return ["uebersicht","sparen","monate","tage","fix","einkauf","buchungen","import","regeln"].indexOf(h)>-1?h:h==="pruef"||h==="abo"||h==="reisen"?"sparen":h==="unkat"?"buchungen":"uebersicht";})(),dm:null,dty:{aus:true,ein:false,neu:false},year:thisYear,ber:"alle",flash:null,q:"",fcat:"",fmon:"",sort:"datum",limit:80,edit:null,pending:null,pendingInfo:[]};
 (function(){var ys=years();if(ys.length&&ys.indexOf(thisYear)<0)st.year=ys[ys.length-1];})();
 if(location.hash==="#unkat"){st.fcat=F.UNKAT;st.sort="datum";}
 
@@ -886,8 +886,8 @@ function dlt(mon,vor,klein){if(vor==null)return "";var d=mon-vor;if(Math.abs(d)<
   return '<span class="small" style="color:'+c+';white-space:nowrap">'+(up?"▲ +":"▼ −")+(pct!=null&&Math.abs(pct)<1000?Math.abs(pct)+" %":C.eur(Math.abs(d),0))+"</span>";}
 function ymTxt(d){return new Date(d.slice(0,7)+"-15T12:00:00").toLocaleDateString("de-DE",{month:"short",year:"numeric"});}
 function spPills(){
-  var P=spPruef(),A=spAbo(),o=P.offen.length;
-  return '<div class="filt">'+[["wohin","🧭 Wohin geht das Geld"],["pruef","🔍 Prüfliste"+(o?" ("+o+")":" ✓")],["abo","✂️ Abo-Check"+(A.offen?" ("+A.offen+")":"")]].map(function(x){
+  var P=spPruef(),A=spAbo(),o=P.offen.length,rv=spReiseV().length;
+  return '<div class="filt">'+[["wohin","🧭 Wohin geht das Geld"],["pruef","🔍 Prüfliste"+(o?" ("+o+")":" ✓")],["abo","✂️ Abo-Check"+(A.offen?" ("+A.offen+")":"")],["reisen","✈️ Reisen"+(rv?" ("+rv+" Vorschl.)":"")]].map(function(x){
     return '<button class="pill'+(st.sp===x[0]?" on":"")+'" onclick="F2.sp(\''+x[0]+'\')">'+x[1]+"</button>";}).join("")+"</div>";}
 function spBerBar(){return [["privat","Privat"],["geschaeft","Geschäft"],["alle","Alle"]].map(function(b){return '<button class="pill'+(st.spBer===b[0]?" on":"")+'" onclick="F2.spBer(\''+b[0]+'\')">'+b[1]+"</button>";}).join("");}
 var spMemo={};
@@ -896,8 +896,10 @@ function spPruef(){var k="p|"+spRev();if(spMemo.pk!==k){var zr=FANA.zeitraum(dat
   spMemo.p=FANA.pruefliste(data,{von:zr?FANA.ymPlus(zr.ref,-23)+"-01":"0000",konten:spKonten()});}return spMemo.p;}
 function spAbo(){var k="a|"+spRev()+"|"+JSON.stringify(C.getLocal("vertraege",null)||{}).length;if(spMemo.ak!==k){spMemo.ak=k;
   spMemo.a=FANA.aboListe(data,{vertraege:C.getLocal("vertraege",null),ber:st.spBer});}return spMemo.a;}
+function spReiseV(){var k="r|"+spRev()+"|"+JSON.stringify(data.reisen).length;if(spMemo.rk!==k){spMemo.rk=k;spMemo.r=FANA.reiseVorschlaege(data,{konten:spKonten()});}return spMemo.r;}
 function vSparen(){
   var h=spPills();
+  if(st.sp==="reisen")return h+vReisen();
   if(st.sp==="pruef")return h+vPruef();
   if(st.sp==="abo")return h+vAbo();
   return h+vWohin();
@@ -954,7 +956,7 @@ function vPruef(){
   var all=P.offen.length+done.length,f=st.prF;
   var list=f==="spar"?spar:f==="done"?done:aus;st.prList=list;
   var h='<div class="filt">'+spBerBar()+"</div>";
-  h+='<div class="panel"><div class="note" style="margin-bottom:8px">Ausgaben ab '+FANA.GRENZE+' € der letzten 24 Monate, zusammengefasst je Empfänger und Verwendungszweck. Prüfe die Kategorie und ob es <b>fix</b> (Vertrag, Rate), <b>laufend</b> oder <b>einmalig</b> ist. Eine Änderung gilt für alle Buchungen der Gruppe – auch für künftige.</div>'+
+  h+='<div class="panel"><div class="note" style="margin-bottom:8px">Ausgaben ab '+FANA.GRENZE+' € der letzten 24 Monate, zusammengefasst je Empfänger und Verwendungszweck. Prüfe die Kategorie und ob es <b>fix</b> (Vertrag, Rate), <b>laufend</b> oder <b>einmalig</b> ist. Eine Änderung gilt für alle Buchungen der Gruppe – auch für künftige. Bestätigte Fixkosten und Gruppen, die du schon komplett von Hand kategorisiert hast, sind automatisch erledigt.</div>'+
     '<div style="display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--field)"><i style="display:block;width:'+(all?100*done.length/all:0)+'%;background:#69f0ae"></i></div><div class="small muted" style="margin-top:5px">'+done.length+" von "+all+" geprüft</div></div>";
   h+='<div class="filt">'+[["aus","Ausgaben ("+aus.length+")"],["spar","Sparen & Umbuchungen ("+spar.length+")"],["done","Erledigt ("+done.length+")"]].map(function(x){return '<button class="pill'+(f===x[0]?" on":"")+'" onclick="F2.prF(\''+x[0]+'\')">'+x[1]+"</button>";}).join("")+"</div>";
   if(f==="spar")h+='<div class="note" style="margin:-4px 0 10px">Diese Beträge zählen bisher nicht als Ausgabe. Steckt eine echte Ausgabe dahinter (z. B. eine Anschaffung), hier die passende Kategorie wählen.</div>';
@@ -964,14 +966,36 @@ function vPruef(){
     var r='<div class="panel" style="padding:12px 14px"><div style="display:flex;justify-content:space-between;gap:10px"><div style="min-width:0"><div class="p" style="color:#fff;font-weight:600;overflow-wrap:anywhere">'+C.esc(o.name)+'</div><div class="z small muted" style="overflow-wrap:anywhere">'+C.esc(o.z.slice(0,90))+'</div></div><div class="a neg" style="white-space:nowrap;font-weight:700">'+C.eur(o.summe,0)+"</div></div>"+
       '<div class="small muted" style="margin:6px 0 8px">'+o.n+"× "+(o.n>1?(Math.abs(o.max-o.min)<0.5?"je "+C.eur(o.max):C.eur(o.min,0)+" – "+C.eur(o.max,0)):"")+" · "+dt(o.von)+(o.n>1?" – "+dt(o.bis):"")+" · "+o.konten.map(function(k){return C.esc((data.konten[k]||{}).name||k);}).join(", ")+(o.gemischt?' · <span style="color:#ffb74d">gemischte Kategorien</span>':"")+"</div>"+
       '<div class="row2" style="gap:8px"><select class="inl" onchange="F2.prKat('+i+',this.value)">'+c.map(function(n){return "<option"+(n===o.kat?" selected":"")+">"+C.esc(n)+"</option>";}).join("")+"</select>"+
-      '<select class="inl" onchange="F2.prArt('+i+',this.value)">'+ART_OPT.map(function(a){return '<option value="'+a[0]+'"'+(a[0]===o.art?" selected":"")+">"+(a[0]?a[1]:"automatisch ("+o.auto+")")+"</option>";}).join("")+"</select></div>"+
+      '<select class="inl" onchange="F2.prArt('+i+',this.value)">'+ART_OPT.map(function(a){return '<option value="'+a[0]+'"'+(a[0]===o.art?" selected":"")+">"+(a[0]?a[1]:"automatisch ("+o.vorschlag+")")+"</option>";}).join("")+"</select></div>"+
       ((o.art==="fix"||o.nameAus)?'<input class="rem" placeholder="Name in der Auswertung (z. B. Hauskredit)" value="'+C.esc(o.nameAus)+'" onchange="F2.prName('+i+',this.value)">':"")+
+      (o.autoOk?'<div class="small" style="margin-top:8px;color:#69f0ae">✓ automatisch erledigt – '+(o.autoOk==="fix"?"bestätigte Fixkosten":"schon von Hand kategorisiert")+"</div>":"")+
       '<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">'+(o.ok?'<button class="pill" onclick="F2.prOk('+i+',false)">↺ wieder öffnen</button>':'<button class="pill" style="border-color:#69f0ae;color:#69f0ae" onclick="F2.prOk('+i+',true)">✓ Passt</button>')+
       '<button class="pill" onclick="F2.prOpen('+i+')">'+(open?"Buchungen ausblenden":"Buchungen zeigen")+"</button></div>";
     if(open){var ids={};o.ids.forEach(function(x){ids[x]=1;});r+='<div style="margin-top:8px">'+data.tx.filter(function(t){return ids[t.id];}).sort(function(a,b){return b.d.localeCompare(a.d);}).slice(0,24).map(function(t){
       return '<div class="kv small"><span>'+dt(t.d)+' <span class="muted">'+C.esc((t.z||"").slice(0,60))+"</span></span><span class=\"neg\">"+C.eur(-t.b)+"</span></div>";}).join("")+"</div>";}
     return r+"</div>";}).join("");
   if(list.length>st.prLim)h+='<button class="btn ghost full" onclick="F2.prMehr()">Weitere '+Math.min(30,list.length-st.prLim)+" zeigen ("+(list.length-st.prLim)+" übrig)</button>";
+  return h;
+}
+function reiseTxt(r){return dt(r.von)+" – "+dt(r.bis);}
+function vReisen(){
+  var V=spReiseV(),ziel=FANA.reiseKat(rules()),rs=Object.keys(data.reisen).map(function(k){return data.reisen[k];}).filter(function(r){return r&&!r.del;}).sort(function(a,b){return b.von.localeCompare(a.von);});
+  var h='<div class="panel"><div class="note">Für Urlaube und Ausflüge: Zeitraum angeben, und alle Kartenzahlungen darin landen unter „'+C.esc(ziel)+'“. Maßgeblich ist das Kaufdatum (bei Kartenzahlungen steht es im Verwendungszweck). „Nur ohne Kategorie“ lässt bereits zugeordnete Buchungen (z. B. Tanken, Restaurant) wie sie sind; „Alle Kartenzahlungen“ zählt auch diese zur Reise. Fixkosten, Sparen und von Hand gesetzte Kategorien bleiben immer unverändert. Löschen nimmt die Zuordnung zurück.</div></div>';
+  var f=st.rf;
+  if(f){var pv=FANA.reiseBuchungen(data,{id:f.id||"__neu",von:f.von,bis:f.bis,umfang:f.umfang}),sum=pv.reduce(function(s,t){return s-t.b;},0);
+    h+='<div class="panel" id="rf"><h3>'+(f.id?"✎ Reise bearbeiten":"＋ Reise anlegen")+'</h3><div class="field"><label>Name</label><input id="rfN" value="'+C.esc(f.name||"")+'" placeholder="z. B. Toskana Ostern" onchange="F2.rf(\'name\',this.value)"></div>'+
+      '<div class="row2"><div class="field"><label>Von (Kaufdatum)</label><input type="date" value="'+C.esc(f.von||"")+'" onchange="F2.rf(\'von\',this.value)"></div><div class="field"><label>Bis</label><input type="date" value="'+C.esc(f.bis||"")+'" onchange="F2.rf(\'bis\',this.value)"></div></div>'+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+[["offen","Nur ohne Kategorie"],["karte","Alle Kartenzahlungen"]].map(function(u){return '<button class="pill'+(f.umfang===u[0]?" on":"")+'" onclick="F2.rf(\'umfang\',\''+u[0]+'\')">'+u[1]+"</button>";}).join("")+"</div>"+
+      '<div class="small" style="margin-bottom:6px">'+(f.von&&f.bis?"<b>"+pv.length+(pv.length===1?" Buchung":" Buchungen")+"</b> · "+C.eur(sum)+" → „"+C.esc(ziel)+"“":"Zeitraum wählen")+"</div>"+
+      (pv.length?'<div style="max-height:220px;overflow:auto;margin-bottom:10px">'+pv.slice().sort(function(a,b){return a.d.localeCompare(b.d);}).map(function(t){var c=F.category(t,rules());
+        return '<div class="kv small"><span>'+dt(FANA.kaufDatum(t))+" "+C.esc((t.p||"").replace(/^VISA\s+/,""))+(c!==F.UNKAT&&c!==ziel?' <span class="muted">· bisher '+C.esc(c)+"</span>":"")+'</span><span class="neg">'+C.eur(-t.b)+"</span></div>";}).join("")+"</div>":"")+
+      '<div class="row2"><button class="btn" onclick="F2.rfSave()">Speichern</button><button class="btn ghost" style="flex:0 0 auto" onclick="F2.rfAbbr()">Abbrechen</button></div></div>';}
+  else h+='<button class="btn ghost full" style="margin-bottom:14px" onclick="F2.rfNeu()">＋ Reise anlegen</button>';
+  if(V.length)h+='<div class="panel" style="border-color:#e040fb66"><h3>✨ Vermutete Reisen ('+V.length+')</h3><div class="sub">Häufungen von Kartenzahlungen im Ausland. Reisen innerhalb Deutschlands bitte von Hand anlegen.</div>'+
+    V.map(function(v,i){return '<div class="tx"><div style="min-width:0"><div class="p">'+v.laender.join(", ")+" · "+dt(v.von)+" – "+dt(v.bis)+'</div><div class="z">'+v.n+" Kartenzahlungen · "+C.eur(v.summe,0)+(v.offen?" · "+v.offen+" ohne Kategorie":"")+'</div></div><button class="pill" style="white-space:nowrap" onclick="F2.rfVon('+i+')">Übernehmen</button></div>';}).join("")+"</div>";
+  if(rs.length)h+='<div class="panel"><h3>Angelegte Reisen</h3>'+rs.map(function(r){var l=data.tx.filter(function(t){return t.cr===r.id;}),s=l.reduce(function(a,t){return a-t.b;},0);
+    return '<div class="tx"><div style="min-width:0"><div class="p">'+C.esc(r.name||"Reise")+'</div><div class="z">'+reiseTxt(r)+" · "+(r.umfang==="karte"?"alle Kartenzahlungen":"nur ohne Kategorie")+" · "+l.length+" Buchungen · "+C.eur(s,0)+'</div></div><div style="white-space:nowrap"><button class="pill" onclick="F2.rfEdit(\''+C.esc(r.id)+'\')">✎</button> <button class="pill" style="color:#ff8a80" onclick="F2.rfDel(\''+C.esc(r.id)+'\')">✕</button></div></div>';}).join("")+"</div>";
+  else if(!V.length&&!f)h+='<div class="empty"><div class="big">✈️</div>Noch keine Reisen angelegt.</div>';
   return h;
 }
 var ABO_S=[["behalten","Behalten"],["kuendigen","Kündigen"],["gekuendigt","Gekündigt ✓"]];
@@ -1022,8 +1046,19 @@ window.F2={
   prKat:function(i,c){var o=st.prList[i];if(!o)return;var n=FANA.gruppeKategorie(data,o.key,c);persist();flash("✓ "+n+(n===1?" Buchung":" Buchungen")+" → "+c+" (auch künftige)");},
   prArt:function(i,a){var o=st.prList[i];if(!o)return;var e=Object.assign({},data.pruef[o.key]);if(a)e.art=a;else delete e.art;e.t=Date.now();data.pruef[o.key]=e;persist();render();},
   prName:function(i,v){var o=st.prList[i];if(!o)return;var e=Object.assign({},data.pruef[o.key]);v=String(v||"").trim();if(v)e.name=v;else delete e.name;e.t=Date.now();data.pruef[o.key]=e;persist();render();},
-  prOk:function(i,ok){var o=st.prList[i];if(!o)return;var e=Object.assign({},data.pruef[o.key]);if(ok)e.s="ok";else delete e.s;e.t=Date.now();data.pruef[o.key]=e;persist();render();},
+  prOk:function(i,ok){var o=st.prList[i];if(!o)return;var e=Object.assign({},data.pruef[o.key]);e.s=ok?"ok":"offen";e.t=Date.now();data.pruef[o.key]=e;persist();render();},
   aboF:function(v){st.aboF=v;render();},
+  rfNeu:function(){st.rf={name:"",von:"",bis:"",umfang:"offen"};render();},
+  rfVon:function(i){var v=spReiseV()[i];if(!v)return;st.rf={name:"Reise "+v.laender.join("/")+" "+v.von.slice(0,4),von:v.von,bis:v.bis,umfang:"offen"};render();var x=document.getElementById("rf");if(x)x.scrollIntoView({block:"start"});},
+  rfEdit:function(id){var r=data.reisen[id];if(!r)return;st.rf={id:id,name:r.name,von:r.von,bis:r.bis,umfang:r.umfang||"offen"};render();var x=document.getElementById("rf");if(x)x.scrollIntoView({block:"start"});},
+  rf:function(k,v){if(!st.rf)return;st.rf[k]=v;if(k!=="name")render();},
+  rfAbbr:function(){st.rf=null;render();},
+  rfSave:function(){var f=st.rf;if(!f)return;var n=document.getElementById("rfN");if(n)f.name=n.value.trim();
+    if(!f.von||!f.bis||f.bis<f.von){flash("⚠ Bitte einen gültigen Zeitraum wählen",true);return;}
+    var id=f.id||("r"+Date.now().toString(36));data.reisen[id]={id:id,name:f.name||"Reise",von:f.von,bis:f.bis,umfang:f.umfang||"offen",t:Date.now()};st.rf=null;persist();
+    var c=data.tx.filter(function(t){return t.cr===id;}).length;flash("✓ "+c+(c===1?" Buchung":" Buchungen")+" → "+FANA.reiseKat(rules()));},
+  rfDel:function(id){var r=data.reisen[id];if(!r||!confirm("Reise „"+(r.name||"")+"“ löschen? Die Buchungen verlieren die Reise-Kategorie wieder."))return;
+    data.reisen[id]=Object.assign({},r,{del:true,t:Date.now()});persist();flash("✓ Reise gelöscht");},
   abo:function(i,s){var x=st.aboList[i];if(!x)return;var e=Object.assign({},data.abo[x.key]);if(s)e.s=s;else delete e.s;if(s==="gekuendigt")e.jahr=x.jahr;else delete e.jahr;e.t=Date.now();data.abo[x.key]=e;persist();
     flash(s==="gekuendigt"?"✓ Gekündigt – "+C.eurRaw(x.jahr,0)+" pro Jahr gespart. Kündigung auch unter Verträge eintragen.":s==="kuendigen"?"✓ Zum Kündigen vorgemerkt":s==="behalten"?"✓ Behalten":"✓ Zurückgesetzt");},
   eingang:function(){kontoEingang(true);},
@@ -1093,7 +1128,7 @@ window.F2={
   cat:function(c){st.fcat=c;st.fmon="";st.q="";st.tab="buchungen";st.sort="betrag";render();window.scrollTo(0,0);},
   showUnk:function(){F2.cat(F.UNKAT);},
   edit:function(id){st.edit=id;render();},
-  setCat:function(id,c){data.tx.forEach(function(t){if(t.id===id){if(c)t.cat=c;else delete t.cat;delete t.cg;t.ct=Date.now();}});persist();render();},
+  setCat:function(id,c){data.tx.forEach(function(t){if(t.id===id){if(c)t.cat=c;else delete t.cat;delete t.cg;delete t.cr;t.ct=Date.now();}});persist();render();},
   learn:function(id){var t=data.tx.filter(function(x){return x.id===id;})[0];if(!t||!t.cat||!t.p)return;
     var k=F.partnerKey(t.p),c=t.cat;data.pmap[k]=c;
     /* manuelle Einzelzuordnungen desselben Empfängers sind jetzt überflüssig */

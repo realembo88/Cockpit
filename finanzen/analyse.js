@@ -5,6 +5,9 @@
    Gespeichert im Datenbereich finanzen (Merge je Eintrag nach t):
      pruef {gruppe: {s:"ok"|undefined, c?: Kategorie für alle Buchungen der Gruppe, art?: "fix"|"laufend"|"einmalig", name?, t}}
      abo   {fixKey: {s:"pruefen"|"kuendigen"|"behalten"|"gekuendigt", jahr?: Jahreskosten beim Kündigen, t}}
+     reisen {id: {id, name, von, bis, umfang:"offen"|"karte", t, del?}}
+   Markierungen an Buchungen: cg=1 Kategorie aus einer Prüflisten-Gruppe, cr=<Reise-ID> Kategorie aus einem Reisezeitraum.
+   Beides zählt nicht als „von Hand“: interne Umbuchungen bleiben außen vor, eine Kategorie von Hand hat Vorrang.
    Eine „Gruppe“ = gleicher Empfänger + gleicher Anfang des Verwendungszwecks (Ziffern zählen nicht),
    z. B. alle Monatsraten „Rate …“ an denselben Empfänger. */
 var FANA=(function(){
@@ -21,6 +24,8 @@ function monEnde(ym){var d=new Date(+ym.slice(0,4),+ym.slice(5,7),0).getDate();r
 function tage(a,b){return Math.round((Date.parse(b+"T12:00:00Z")-Date.parse(a+"T12:00:00Z"))/864e5);}
 function r2(x){return Math.round(x*100)/100;}
 
+/* Kategorie von Hand gesetzt (nicht aus Gruppe oder Reise) */
+function vonHand(t){return !!t.cat&&!t.cg&&!t.cr;}
 /* Gruppenschlüssel einer Buchung */
 function gruppe(t){var z=FIN.partnerKey(t.z).replace(/[0-9]+/g,"#").replace(/[^a-zäöüß#]+/g," ").replace(/\s+/g," ").trim().slice(0,18);
   return "g:"+FIN.partnerKey(t.p||t.t)+"|"+z;}
@@ -46,8 +51,9 @@ function zeitraum(d,art,j){var ref=refMonat(d);if(!ref)return null;
   var v=ymPlus(ref,-11);return {von:v+"-01",bis:monEnde(ref),pvon:ymPlus(v,-12)+"-01",pbis:monEnde(ymPlus(ref,-12)),ref:ref};}
 
 /* Bestehende Gruppen-Kategorien auch auf neue Buchungen anwenden (nach Import/Sync). Gibt die Zahl der geänderten Buchungen zurück. */
-function anwenden(d){var p=d.pruef||{},n=0,now=Date.now();if(!Object.keys(p).length)return 0;
-  (d.tx||[]).forEach(function(t){if(t.cat||!(t.b<0))return;var e=p[gruppe(t)];if(e&&e.c&&!e.del){t.cat=e.c;t.cg=1;t.ct=now;n++;}});return n;}
+function anwenden(d){var p=d.pruef||{},n=0,now=Date.now();
+  if(Object.keys(p).length)(d.tx||[]).forEach(function(t){if(t.cat||!(t.b<0))return;var e=p[gruppe(t)];if(e&&e.c&&!e.del){t.cat=e.c;t.cg=1;t.ct=now;n++;}});
+  return n+reisenAnwenden(d);}
 
 /* Fix-Kennzeichen je Buchung: Buchungen erkannter/bestätigter Fixkosten (nicht abgelehnte) */
 var fxCache={sig:"",v:null};
@@ -56,8 +62,8 @@ function fixSig(d){var tx=d.tx||[],c=0;for(var i=0;i<tx.length;i++)if(tx[i].ct)c
 function fixIds(d){var sig=fixSig(d);if(fxCache.sig===sig)return fxCache.v;var v=fixIds0(d);fxCache={sig:sig,v:v};return v;}
 var ALLTAG=/lebensmittel|drogerie|restaurant|caf|bargeld|tank|shopping|einkauf/i;
 /* Vorschläge (noch nicht bestätigt) bei Alltagskategorien zählen nicht als fix – regelmäßig 200 € abheben ist kein Vertrag */
-function fixIds0(d){var o={},names={};try{FIN.fixkosten(d).list.forEach(function(x){if(x.status==="no"||!x.ids)return;if(x.status!=="ok"&&ALLTAG.test(x.cat||""))return;x.ids.forEach(function(id){o[id]=1;names[id]=x.name;});});}catch(e){}
-  return {ids:o,names:names};}
+function fixIds0(d){var o={},names={},ok={};try{FIN.fixkosten(d).list.forEach(function(x){if(x.status==="no"||!x.ids)return;if(x.status==="ok")x.ids.forEach(function(id){ok[id]=Math.max(+x.amount||0,1);});if(x.status!=="ok"&&ALLTAG.test(x.cat||""))return;x.ids.forEach(function(id){o[id]=1;names[id]=x.name;});});}catch(e){}
+  return {ids:o,names:names,ok:ok};}
 
 /* Art einer Ausgabe: Vorgabe aus der Prüfliste, sonst Fixkosten → fix, Urlaub/große Einzelbeträge → einmalig, sonst laufend */
 function artVon(t,c,pr,F){if(pr&&pr.art&&ART[pr.art])return pr.art;
@@ -75,7 +81,7 @@ function konsum(d,opt){opt=opt||{};var zr=opt.zr;if(!zr)return null;
   (d.tx||[]).forEach(function(t){if(t.d<zr.pvon||t.d>zr.bis)return;if(kf&&!kf[t.k])return;
     var per=t.d>=zr.von?"a":(t.d<=zr.pbis?"p":null);if(!per)return;
     (per==="a"?monA:monP)[t.d.slice(0,7)]=1;
-    if(I[t.id]&&(!t.cat||t.cg)){if(per==="a"&&t.b<0){inter.n++;inter.s-=t.b;}return;}
+    if(I[t.id]&&!vonHand(t)){if(per==="a"&&t.b<0){inter.n++;inter.s-=t.b;}return;}
     var c=FIN.category(t,R);if(FIN.isNeutral(c,R))return;
     (cats[c]=cats[c]||{a:0,p:0})[per]+=t.b;list.push({t:t,c:c,per:per});});
   /* Ausgaben-Kategorien: über beide Zeiträume mehr raus als rein. Erstattungen mindern ihre Kategorie. */
@@ -119,7 +125,7 @@ function konsum(d,opt){opt=opt||{};var zr=opt.zr;if(!zr)return null;
    Interne Umbuchungen (beide Seiten geladen) werden ausgelassen. */
 function pruefliste(d,opt){opt=opt||{};var R=d.rules||FIN.DEFAULT_RULES;FIN.setPartnerMap(d.pmap,d.tmap,d.zmap);
   var I=intern(d),P=d.pruef||{},F=fixIds(d),von=opt.von||"0000",kf=opt.konten,g={},gr=opt.grenze||GRENZE;
-  (d.tx||[]).forEach(function(t){if(!(t.b<0)||t.d<von)return;if(kf&&!kf[t.k])return;if(I[t.id]&&(!t.cat||t.cg))return;
+  (d.tx||[]).forEach(function(t){if(!(t.b<0)||t.d<von)return;if(kf&&!kf[t.k])return;if(I[t.id]&&!vonHand(t))return;
     var k=gruppe(t),x=g[k]=g[k]||{key:k,tx:[],gross:false,unk:false};x.tx.push(t);
     var c=FIN.category(t,R);if(-t.b>=gr)x.gross=true;if(c===FIN.UNKAT)x.unk=true;});
   var offen=[],erledigt=[];
@@ -127,10 +133,13 @@ function pruefliste(d,opt){opt=opt||{};var R=d.rules||FIN.DEFAULT_RULES;FIN.setP
     var l=x.tx.sort(function(a,b){return a.d.localeCompare(b.d);}),last=l[l.length-1],cs={};
     l.forEach(function(t){var c=FIN.category(t,R);cs[c]=(cs[c]||0)+1;});
     var ck=Object.keys(cs).sort(function(a,b){return cs[b]-cs[a];}),pr=P[k]||{};
+    /* automatisch erledigt: alles bestätigte Fixkosten oder alles schon von Hand kategorisiert (außer wieder geöffnet) */
+    /* fix nur, wenn der Betrag zur Serie passt (eine Sonderzahlung an denselben Empfänger bleibt offen) */
+    var auto=pr.s?"":l.every(function(t){return F.ok[t.id]&&-t.b<=F.ok[t.id]*1.5+1;})?"fix":l.every(vonHand)?"hand":"";
     var o={key:k,name:last.p||last.t||"Unbekannt",z:last.z||"",n:l.length,summe:r2(l.reduce(function(s,t){return s-t.b;},0)),
       min:Math.min.apply(null,l.map(function(t){return -t.b;})),max:Math.max.apply(null,l.map(function(t){return -t.b;})),
       von:l[0].d,bis:last.d,konten:Object.keys(l.reduce(function(m,t){m[t.k]=1;return m;},{})),kat:ck[0],gemischt:ck.length>1,
-      art:pr.art||"",auto:artVon(last,ck[0],null,F),nameAus:pr.name||"",ok:pr.s==="ok",unk:x.unk,ids:l.map(function(t){return t.id;})};
+      art:pr.art||"",vorschlag:artVon(last,ck[0],null,F),nameAus:pr.name||"",ok:pr.s==="ok"||!!auto,autoOk:auto,unk:x.unk,ids:l.map(function(t){return t.id;})};
     (o.ok?erledigt:offen).push(o);});
   offen.sort(function(a,b){return (b.unk-a.unk)||(b.summe-a.summe);});erledigt.sort(function(a,b){return b.summe-a.summe;});
   return {offen:offen,erledigt:erledigt};
@@ -138,7 +147,7 @@ function pruefliste(d,opt){opt=opt||{};var R=d.rules||FIN.DEFAULT_RULES;FIN.setP
 /* Kategorie für eine ganze Gruppe setzen (alle Ausgaben, auch frühere; neue über anwenden()).
    cg=1 merkt, dass die Kategorie von der Gruppe kommt: interne Umbuchungen bleiben dann trotzdem außen vor. */
 function gruppeKategorie(d,key,c){var now=Date.now(),n=0;(d.tx||[]).forEach(function(t){if(!(t.b<0)||gruppe(t)!==key)return;
-  if(c){t.cat=c;t.cg=1;}else{delete t.cat;delete t.cg;}t.ct=now;n++;});
+  if(c){t.cat=c;t.cg=1;}else{delete t.cat;delete t.cg;}delete t.cr;t.ct=now;n++;});
   var p=d.pruef=d.pruef||{},e=Object.assign({},p[key]);if(c)e.c=c;else delete e.c;e.t=now;p[key]=e;return n;}
 
 /* ---------- Abo- und Vertrags-Check ----------
@@ -150,7 +159,7 @@ function aboListe(d,opt){opt=opt||{};var A=FIN.fixkosten(d,{today:opt.heute}),R=
   var vByKey={};if(V&&V.vertraege)Object.keys(V.vertraege).forEach(function(id){var v=V.vertraege[id];if(v&&!v.del&&v.fixKey)vByKey[v.fixKey]=v;});
   var bis24=FIN.addMonths(heute,-24),I=intern(d),byId={};(d.tx||[]).forEach(function(t){byId[t.id]=t;});
   /* überwiegend Umbuchungen zwischen eigenen Konten → kein Vertrag */
-  function umbuchung(x){var n=0;(x.ids||[]).forEach(function(id){var t=byId[id];if(I[id]&&t&&(!t.cat||t.cg))n++;});return x.ids&&x.ids.length&&n*2>x.ids.length;}
+  function umbuchung(x){var n=0;(x.ids||[]).forEach(function(id){var t=byId[id];if(I[id]&&t&&!vonHand(t))n++;});return x.ids&&x.ids.length&&n*2>x.ids.length;}
   var l=A.list.filter(function(x){return !umbuchung(x)&&x.status!=="no"&&!(x.status!=="ok"&&ALLTAG.test(x.cat||""))&&(!opt.ber||opt.ber==="alle"||x.ber===opt.ber)&&!FIN.isNeutral(x.cat,R);}).map(function(x){
     var v=vByKey[x.key],s=(S[x.key]||{}).s||"",term=null;
     var VT=typeof VERTR!=="undefined"?VERTR:null;if(v&&VT)try{term=VT.termin(v,heute);}catch(e){}
@@ -170,7 +179,42 @@ function aboListe(d,opt){opt=opt||{};var A=FIN.fixkosten(d,{today:opt.heute}),R=
     gespart:r2(gespart),offen:aktiv.filter(function(x){return !x.status||x.status==="pruefen";}).length};
 }
 
+/* ---------- Reisezeiträume ----------
+   Kartenzahlungen in einem Zeitraum werden zu „Urlaub & Reisen“. Umfang „offen“: nur Buchungen ohne Kategorie;
+   „karte“: alle Kartenzahlungen (VISA) inkl. Bargeld am Automaten, außer Fixkosten, neutralen und von Hand gesetzten.
+   Maßgeblich ist das Kaufdatum aus dem Verwendungszweck („KAUFUMSATZ 20.04“), sonst das Buchungsdatum. */
+function kaufDatum(t){var m=/(?:KAUFUMSATZ|BARGELDAUSZAHLUNG|AUSZAHLUNG)\s+(\d{2})\.(\d{2})/i.exec(t.z||"");if(!m)return t.d;
+  var y=+t.d.slice(0,4),mo=+m[2];if(mo>+t.d.slice(5,7)+1)y--;return y+"-"+m[2]+"-"+m[1];}
+function land(t){var m=/\s([A-Z]{2})\s+(?:KAUFUMSATZ|BARGELDAUSZAHLUNG)/.exec(t.z||"");return m?m[1]:"";}
+function istKarte(t){return /^visa\s/i.test(t.p||"")||/^NR XXXX/.test(t.z||"");}
+function reiseKat(R){for(var i=0;i<R.length;i++)if(/urlaub|reise/i.test(R[i].name)&&!R[i].neutral)return R[i].name;return "Urlaub & Reisen";}
+function reiseTrifft(t,r,R,F,I){if(!(t.b<0)||vonHand(t)||t.cg)return false;if(t.cr&&t.cr!==r.id)return false;
+  var kd=kaufDatum(t);if(kd<r.von||kd>r.bis)return false;if(I[t.id])return false;
+  if(r.umfang==="karte"){if(!istKarte(t)||F.ok[t.id])return false;var c=t.cr?null:FIN.category(t,R);return t.cr===r.id||(c!=null&&!FIN.isNeutral(c,R));}
+  if(t.cr===r.id)return true;return FIN.category(t,R)===FIN.UNKAT;}
+function reiseBuchungen(d,r){var R=d.rules||FIN.DEFAULT_RULES;FIN.setPartnerMap(d.pmap,d.tmap,d.zmap);var F=fixIds(d),I=intern(d);
+  return (d.tx||[]).filter(function(t){return reiseTrifft(t,r,R,F,I);});}
+function reisenAnwenden(d){var rs=d.reisen||{},R=d.rules||FIN.DEFAULT_RULES,ziel=reiseKat(R),now=Date.now(),n=0;
+  var aktiv=Object.keys(rs).map(function(k){return rs[k];}).filter(function(r){return r&&!r.del&&r.von&&r.bis;});
+  var hat=(d.tx||[]).some(function(t){return t.cr;});if(!aktiv.length&&!hat)return 0;
+  FIN.setPartnerMap(d.pmap,d.tmap,d.zmap);var F=fixIds(d),I=intern(d),byR={};aktiv.forEach(function(r){byR[r.id]=r;});
+  /* zuerst zurücknehmen, was nicht mehr passt (Reise gelöscht oder geändert) */
+  (d.tx||[]).forEach(function(t){if(!t.cr)return;var r=byR[t.cr];if(!r||!reiseTrifft(t,r,R,F,I)||t.cat!==ziel){if(t.cat===ziel||!r){delete t.cat;}delete t.cr;t.ct=now;n++;}});
+  aktiv.forEach(function(r){(d.tx||[]).forEach(function(t){if(t.cr===r.id)return;if(reiseTrifft(t,r,R,F,I)){t.cat=ziel;t.cr=r.id;t.ct=now;n++;}});});
+  return n;}
+/* Vorschläge: Häufungen von Kartenzahlungen im Ausland (ohne typische Online-Länder), Abstand höchstens 4 Tage */
+var ONLINE=/^(IE|LU|US|GB|NL|SE|MT|CY)$/;
+function reiseVorschlaege(d,opt){opt=opt||{};var R=d.rules||FIN.DEFAULT_RULES;FIN.setPartnerMap(d.pmap,d.tmap,d.zmap);
+  var rs=d.reisen||{},aktiv=Object.keys(rs).map(function(k){return rs[k];}).filter(function(r){return r&&!r.del;}),kf=opt.konten;
+  var l=(d.tx||[]).filter(function(t){if(!(t.b<0)||!istKarte(t))return false;if(kf&&!kf[t.k])return false;var c=land(t);return c&&c!=="DE"&&!ONLINE.test(c);})
+    .map(function(t){return {t:t,kd:kaufDatum(t),land:land(t)};}).sort(function(a,b){return a.kd.localeCompare(b.kd);});
+  var cl=[];l.forEach(function(x){var c=cl[cl.length-1];if(c&&tage(c.bis,x.kd)<=4){c.l.push(x);c.bis=x.kd;}else cl.push({von:x.kd,bis:x.kd,l:[x]});});
+  return cl.filter(function(c){return c.l.length>=3;}).map(function(c){var ls={};c.l.forEach(function(x){ls[x.land]=(ls[x.land]||0)+1;});
+      var offen=c.l.filter(function(x){return !x.t.cat&&FIN.category(x.t,R)===FIN.UNKAT;}).length;
+      return {von:c.von,bis:c.bis,laender:Object.keys(ls).sort(function(a,b){return ls[b]-ls[a];}),n:c.l.length,summe:r2(c.l.reduce(function(s,x){return s-x.t.b;},0)),offen:offen};})
+    .filter(function(v){return !aktiv.some(function(r){return r.von<=v.bis&&r.bis>=v.von;});}).reverse();}
+
 return {GRENZE:GRENZE,EINMAL:EINMAL,ART:ART,gruppe:gruppe,intern:intern,refMonat:refMonat,zeitraum:zeitraum,anwenden:anwenden,konsum:konsum,
-  pruefliste:pruefliste,gruppeKategorie:gruppeKategorie,aboListe:aboListe,normName:normName,ymPlus:ymPlus};
+  pruefliste:pruefliste,gruppeKategorie:gruppeKategorie,vonHand:vonHand,kaufDatum:kaufDatum,land:land,reiseBuchungen:reiseBuchungen,reisenAnwenden:reisenAnwenden,reiseVorschlaege:reiseVorschlaege,reiseKat:reiseKat,aboListe:aboListe,normName:normName,ymPlus:ymPlus};
 })();
 if(typeof module!=="undefined")module.exports=FANA;
