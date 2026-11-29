@@ -153,7 +153,7 @@ C.registerMerge(AREA,merge);
 
 var data=norm(C.getLocal(AREA,blank));
 var thisYear=new Date().getFullYear();
-var st={rf:null,sp:/^#(pruef|abo|reisen)$/.test(location.hash)?location.hash.slice(1):"wohin",spZr:"12m",spBer:"privat",spOpen:null,spAlle:{},prF:"aus",prLim:30,prOpen:null,prList:[],aboF:"alle",aboList:[],rev:0,ek:{mon:"",za:"alle",kat:null,art:"sum",open:null,limit:30},tab:(function(){var h=(location.hash||"").slice(1);return ["uebersicht","sparen","monate","tage","fix","einkauf","buchungen","import","regeln"].indexOf(h)>-1?h:h==="pruef"||h==="abo"||h==="reisen"?"sparen":h==="unkat"?"buchungen":"uebersicht";})(),dm:null,dty:{aus:true,ein:false,neu:false},year:thisYear,ber:"alle",flash:null,q:"",fcat:"",fmon:"",sort:"datum",limit:80,edit:null,pending:null,pendingInfo:[]};
+var st={spMon:null,rf:null,sp:/^#(pruef|abo|reisen)$/.test(location.hash)?location.hash.slice(1):"wohin",spZr:"12m",spBer:"privat",spOpen:null,spAlle:{},prF:"aus",prLim:30,prOpen:null,prList:[],aboF:"alle",aboList:[],rev:0,ek:{mon:"",za:"alle",kat:null,art:"sum",open:null,limit:30},tab:(function(){var h=(location.hash||"").slice(1);return ["uebersicht","sparen","monate","tage","fix","einkauf","buchungen","import","regeln"].indexOf(h)>-1?h:h==="pruef"||h==="abo"||h==="reisen"?"sparen":h==="unkat"?"buchungen":"uebersicht";})(),dm:null,dty:{aus:true,ein:false,neu:false},year:thisYear,ber:"alle",flash:null,q:"",fcat:"",fmon:"",sort:"datum",limit:80,edit:null,pending:null,pendingInfo:[]};
 (function(){var ys=years();if(ys.length&&ys.indexOf(thisYear)<0)st.year=ys[ys.length-1];})();
 if(location.hash==="#unkat"){st.fcat=F.UNKAT;st.sort="datum";}
 
@@ -884,6 +884,29 @@ function spKonten(){return kontenFilter(st.spBer);}
 function dlt(mon,vor,klein){if(vor==null)return "";var d=mon-vor;if(Math.abs(d)<(klein?1:5))return '<span class="small muted">'+(klein?"=":"≈ wie davor")+"</span>";
   var up=d>0,pct=vor>0.5?Math.round(100*d/vor):null,c=up?"#ff8a80":"#69f0ae";
   return '<span class="small" style="color:'+c+';white-space:nowrap">'+(up?"▲ +":"▼ −")+(pct!=null&&Math.abs(pct)<1000?Math.abs(pct)+" %":C.eur(Math.abs(d),0))+"</span>";}
+/* Monatsansicht: Betrag gegen Ø der 12 Monate davor – farbig nur bei deutlicher Abweichung */
+function dltM(mon,vor){if(vor==null)return "";var d=mon-vor,c="";
+  if(d>=50&&mon>1.5*vor)c="#ff8a80";else if(-d>=50&&mon<0.5*vor)c="#69f0ae";
+  return '<span class="small'+(c?"":" muted")+'" style="white-space:nowrap'+(c?";color:"+c:"")+'">'+(c?(d>0?"▲ ":"▼ "):"")+"Ø "+C.eur(vor,0)+"</span>";}
+var RH_KURZ={"vierteljährlich":"vierteljährl.","halbjährlich":"halbjährl.","jährlich":"jährl.","alle 2 Monate":"alle 2 Mon."};
+function ymLang(ym){return new Date(ym+"-15T12:00:00").toLocaleDateString("de-DE",{month:"long",year:"numeric"});}
+/* Monatsleiste: Balken je Monat (fix unten, laufend, einmalig oben); Antippen öffnet den Monat */
+function spMonate(zr){var lz=FANA.letzterMonat(data),ende=zr.ref;
+  if(st.spZr==="jahr"){ende=String(st.year)+"-12";if(ende>zr.ref)ende=zr.ref;}
+  if(st.spZr==="monat"){if(zr.mon>ende)ende=zr.mon;else if(zr.mon<FANA.ymPlus(ende,-11))ende=FANA.ymPlus(zr.mon,6)>zr.ref?zr.ref:FANA.ymPlus(zr.mon,6);}
+  var k="m|"+spRev()+"|"+ende;if(spMemo.mk!==k){spMemo.mk=k;spMemo.m=FANA.monate(data,{ende:ende,konten:spKonten()});}return spMemo.m;}
+function vMonatsleiste(zr){var L=spMonate(zr);if(L.length<2)return "";
+  var col={fix:"#7c4dff",laufend:"#e040fb",einmalig:"#ffb74d"},mx=Math.max.apply(null,L.map(function(m){return m.summe;}).concat([1]));
+  var voll=L.filter(function(m){return m.ym<=zr.ref;}),avg=voll.length?voll.reduce(function(s,m){return s+m.summe;},0)/voll.length:0;
+  var h='<div class="panel"><h3>📊 Monat für Monat</h3><div class="sub">Antippen zeigt den Monat im Einzelnen. Gestrichelt: Ø '+C.eur(avg,0)+" ("+voll.length+" vollständige Monate)</div>"+
+    '<div style="position:relative;display:flex;align-items:flex-end;gap:4px;height:130px;margin-top:8px">'+
+    '<div style="position:absolute;left:0;right:0;bottom:'+(100*avg/mx*130/130)+'%;border-top:1px dashed var(--muted,#888);opacity:.7;pointer-events:none"></div>'+
+    L.map(function(m){var on=st.spZr==="monat"&&zr.mon===m.ym;
+      var seg=["einmalig","laufend","fix"].map(function(a){var v=Math.max(0,m[a]);return v?'<i style="display:block;height:'+(100*v/mx)+'%;background:'+col[a]+'"></i>':"";}).join("");
+      return '<div onclick="F2.spMonSet(\''+m.ym+'\')" title="'+ymTxt(m.ym)+": "+C.eurRaw(m.summe,0)+'" style="flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;cursor:pointer;border-radius:4px 4px 0 0;overflow:hidden;'+((st.spZr==="monat"&&!on)||m.ym>zr.ref?"opacity:.45;":"")+'">'+seg+"</div>";}).join("")+"</div>"+
+    '<div style="display:flex;gap:4px;margin-top:4px">'+L.map(function(m){var on=st.spZr==="monat"&&zr.mon===m.ym;
+      return '<span class="small'+(on?"":" muted")+'" style="flex:1;text-align:center;font-size:10px'+(on?";font-weight:700":"")+'">'+new Date(m.ym+"-15T12:00:00").toLocaleDateString("de-DE",{month:"narrow"})+(m.ym.slice(5)==="01"?"<br>"+m.ym.slice(2,4):"")+"</span>";}).join("")+"</div></div>";
+  return h;}
 function ymTxt(d){return new Date(d.slice(0,7)+"-15T12:00:00").toLocaleDateString("de-DE",{month:"short",year:"numeric"});}
 function spPills(){
   var P=spPruef(),A=spAbo(),o=P.offen.length,rv=spReiseV().length;
@@ -905,20 +928,26 @@ function vSparen(){
   return h+vWohin();
 }
 function vWohin(){
-  var zr=FANA.zeitraum(data,st.spZr,st.year);
-  var h='<div class="filt"><button class="pill'+(st.spZr==="12m"?" on":"")+'" onclick="F2.spZr(\'12m\')">Letzte 12 Monate</button><button class="pill'+(st.spZr==="jahr"?" on":"")+'" onclick="F2.spZr(\'jahr\')">Kalenderjahr</button>'+
+  var mo=st.spZr==="monat",zr=FANA.zeitraum(data,st.spZr,mo?st.spMon:st.year),pm=mo?"":" / Monat";
+  var h='<div class="filt"><button class="pill'+(st.spZr==="12m"?" on":"")+'" onclick="F2.spZr(\'12m\')">Letzte 12 Monate</button><button class="pill'+(st.spZr==="jahr"?" on":"")+'" onclick="F2.spZr(\'jahr\')">Kalenderjahr</button><button class="pill'+(mo?" on":"")+'" onclick="F2.spZr(\'monat\')">Monat</button>'+
+    (mo&&zr?'<div class="yr"><button onclick="F2.spMon(-1)" aria-label="Vormonat"'+(zr.mon<=FANA.ersterMonat(data)?" disabled":"")+'>‹</button><b>'+ymTxt(zr.mon)+'</b><button onclick="F2.spMon(1)" aria-label="Folgemonat"'+(zr.mon>=FANA.letzterMonat(data)?" disabled":"")+'>›</button></div>':"")+
     (st.spZr==="jahr"?'<div class="yr"><button onclick="F2.yr(-1)" aria-label="Vorjahr">‹</button><b>'+st.year+'</b><button onclick="F2.yr(1)" aria-label="Folgejahr">›</button></div>':"")+"</div>"+
     '<div class="filt">'+spBerBar()+"</div>";
   if(!zr||zr.leer)return h+'<div class="empty">Für diesen Zeitraum gibt es noch keine Buchungen.</div>';
   var K=FANA.konsum(data,{zr:zr,konten:spKonten(),bons:EINK.bons(eink),katName:function(i){return EINK.katName(eink,i);}});
-  var vg=K.mp?ymTxt(zr.pvon)+" – "+ymTxt(zr.pbis)+(K.mp<12&&st.spZr==="12m"?" (nur "+K.mp+" Monate mit Buchungen)":""):"– (keine Buchungen)";
-  h+='<div class="note" style="margin:-4px 0 12px">'+ymTxt(zr.von)+" – "+ymTxt(zr.bis)+" ("+K.ma+(K.ma===1?" Monat":" Monate")+" mit Buchungen) · verglichen mit "+vg+". Alle Werte als Durchschnitt pro Monat.</div>";
+  var vg=K.mp?ymTxt(zr.pvon)+" – "+ymTxt(zr.pbis)+(K.mp<12&&st.spZr!=="jahr"?" (nur "+K.mp+" Monate mit Buchungen)":""):"– (keine Buchungen)";
+  if(mo)h+='<div class="note" style="margin:-4px 0 12px">'+ymLang(zr.mon)+(zr.laeuft?" (läuft noch – noch nicht alle Buchungen da)":"")+" · „Ø“ = Durchschnitt pro Monat der 12 Monate davor ("+vg+").</div>";
+  else h+='<div class="note" style="margin:-4px 0 12px">'+ymTxt(zr.von)+" – "+ymTxt(zr.bis)+" ("+K.ma+(K.ma===1?" Monat":" Monate")+" mit Buchungen) · verglichen mit "+vg+". Alle Werte als Durchschnitt pro Monat.</div>";
   var P=spPruef();
   if(P.offen.length)h+='<div class="note" style="margin-bottom:12px;color:#ffb74d;cursor:pointer" onclick="F2.sp(\'pruef\')">🔍 '+P.offen.length+" große Posten sind noch nicht geprüft – falsch einsortierte Beträge verfälschen diese Seite. Zur Prüfliste ›</div>";
   var po=K.pots;
-  h+='<div class="grid2" style="margin-bottom:14px">'+kpi("📤","Ausgaben pro Monat",'<span class="neg">'+C.eur(K.summe.mon,0)+"</span> "+dlt(K.summe.mon,K.summe.vor))+
-    kpi("🔒","Fix",C.eur(po.fix.mon,0)+" "+dlt(po.fix.mon,po.fix.vor))+kpi("🔄","Laufend",C.eur(po.laufend.mon,0)+" "+dlt(po.laufend.mon,po.laufend.vor))+
-    kpi("🎯","Einmalig",C.eur(po.einmalig.mon,0)+" "+dlt(po.einmalig.mon,po.einmalig.vor))+"</div>";
+  var DL=mo?dltM:dlt;
+  if(mo)h+='<div class="grid2" style="margin-bottom:14px">'+kpi("📤","Ausgaben "+ymTxt(zr.mon),'<span class="neg">'+C.eur(K.summe.mon,0)+"</span> "+dltM(K.summe.mon,K.summe.vor))+
+    kpi("📥","Einnahmen "+ymTxt(zr.mon),'<span class="pos">'+C.eur(K.ein.a,0)+"</span> "+(K.ein.p!=null?'<span class="small muted">Ø '+C.eur(K.ein.p,0)+"</span>":""))+"</div>";
+  h+='<div class="grid2" style="margin-bottom:14px">'+(mo?"":kpi("📤","Ausgaben pro Monat",'<span class="neg">'+C.eur(K.summe.mon,0)+"</span> "+dlt(K.summe.mon,K.summe.vor)))+
+    kpi("🔒","Fix",C.eur(po.fix.mon,0)+" "+DL(po.fix.mon,po.fix.vor))+kpi("🔄","Laufend",C.eur(po.laufend.mon,0)+" "+DL(po.laufend.mon,po.laufend.vor))+
+    kpi("🎯","Einmalig",C.eur(po.einmalig.mon,0)+" "+DL(po.einmalig.mon,po.einmalig.vor))+"</div>";
+  h+=vMonatsleiste(zr);
   /* Aufteilung */
   var tot=Math.max(1,K.summe.mon),col={fix:"#7c4dff",laufend:"#e040fb",einmalig:"#ffb74d"};
   h+='<div class="panel"><h3>Aufteilung</h3><div style="display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--field)">'+
@@ -927,23 +956,28 @@ function vWohin(){
     '<div class="note" style="margin-top:8px">Am leichtesten senken lässt sich meist der laufende Teil; Fixkosten über den Abo-Check (Kündigen, Wechseln).</div></div>';
   /* größte Veränderungen */
   if(K.veraenderung.length){var up=K.veraenderung.filter(function(o){return o.diff>0;}).slice(0,5),dn=K.veraenderung.filter(function(o){return o.diff<0;}).slice(-3).reverse();
-    h+='<div class="panel"><h3>Was sich verändert hat</h3>'+up.concat(dn).map(function(o){
-      return '<div class="kv"><span>'+C.esc(o.kat)+'<br><span class="small muted">'+C.eur(o.vor,0)+" → "+C.eur(o.mon,0)+' pro Monat</span></span><span style="text-align:right;color:'+(o.diff>0?"#ff8a80":"#69f0ae")+'">'+(o.diff>0?"+":"−")+C.eur(Math.abs(o.diff),0)+"</span></div>";}).join("")+"</div>";}
+    h+='<div class="panel"><h3>'+(mo?"Anders als sonst":"Was sich verändert hat")+'</h3>'+up.concat(dn).map(function(o){
+      return '<div class="kv"><span>'+C.esc(o.kat)+'<br><span class="small muted">'+(mo?"Ø "+C.eur(o.vor,0)+" → diesen Monat "+C.eur(o.mon,0):C.eur(o.vor,0)+" → "+C.eur(o.mon,0)+" pro Monat")+'</span></span><span style="text-align:right;color:'+(o.diff>0?"#ff8a80":"#69f0ae")+'">'+(o.diff>0?"+":"−")+C.eur(Math.abs(o.diff),0)+"</span></div>";}).join("")+"</div>";}
   /* Töpfe */
   var icon={fix:"🔒",laufend:"🔄",einmalig:"🎯"},hint={fix:"Erkannte Fixkosten und alles, was in der Prüfliste als „fix“ markiert ist – je Vertrag bzw. Empfänger.",laufend:"Alltagsausgaben, die jeden Monat anfallen, aber in der Höhe schwanken.",einmalig:"Urlaub und einzelne Ausgaben ab "+FANA.EINMAL+" € (außer Lebensmittel, Tanken, Bargeld & Co.)."};
-  Object.keys(po).forEach(function(a){var p=po[a];if(!p.zeilen.length)return;var mx=Math.max.apply(null,p.zeilen.map(function(z){return z.mon;}).concat([1]));
-    h+='<div class="panel"><h3>'+icon[a]+" "+p.name+' <span class="small muted">· '+C.eur(p.mon,0)+" / Monat</span> "+dlt(p.mon,p.vor)+'</h3><div class="sub">'+hint[a]+"</div>"+
-      p.zeilen.slice(0,st.spAlle[a]?999:12).map(function(z,i){var id=a+"|"+i,open=st.spOpen===id;
-        var r='<div class="bar" style="cursor:pointer" onclick="F2.spOpen(\''+id+'\')"><span class="l">'+C.esc(z.name)+(a==="fix"&&z.name!==z.kat?' <span class="muted">· '+C.esc(z.kat)+"</span>":"")+'</span><span class="t"><i style="width:'+Math.max(1,100*Math.max(0,z.mon)/mx)+'%"></i></span><span class="v">'+C.eur(z.mon,0)+" "+dlt(z.mon,z.vor,true)+"</span></div>";
-        if(open)r+='<div style="margin:0 0 10px 8px;padding-left:10px;border-left:2px solid var(--border)">'+(z.emp.length?z.emp.map(function(e){return '<div class="kv small"><span>'+C.esc(e.name)+' <span class="muted">· '+e.n+"×</span></span><span>"+C.eur(e.mon,0)+" / Monat</span></div>";}).join(""):'<div class="small muted">Keine Buchungen in diesem Zeitraum.</div>')+
-          (z.vor!=null?'<div class="small muted">Davor: '+C.eur(z.vor,0)+" pro Monat</div>":"")+"</div>";
+  Object.keys(po).forEach(function(a){var p=po[a],zl=p.zeilen,ohne=[];
+    if(mo){ohne=zl.filter(function(z){return Math.abs(z.mon)<0.5;});zl=zl.filter(function(z){return Math.abs(z.mon)>=0.5;});}
+    if(!zl.length&&!ohne.length)return;var mx=Math.max.apply(null,zl.map(function(z){return z.mon;}).concat([1]));
+    h+='<div class="panel"><h3>'+icon[a]+" "+p.name+' <span class="small muted">· '+C.eur(p.mon,0)+pm+"</span> "+DL(p.mon,p.vor)+'</h3><div class="sub">'+hint[a]+"</div>"+
+      zl.slice(0,st.spAlle[a]?999:12).map(function(z,i){var id=a+"|"+i,open=st.spOpen===id;
+        var r='<div class="bar" style="cursor:pointer" onclick="F2.spOpen(\''+id+'\')"><span class="l">'+(z.rh?'<span class="small" style="color:#ffb74d">'+C.esc(RH_KURZ[z.rh]||z.rh)+" · </span>":"")+C.esc(z.name)+(a==="fix"&&z.name!==z.kat?' <span class="muted">· '+C.esc(z.kat)+"</span>":"")+'</span><span class="t"><i style="width:'+Math.max(1,100*Math.max(0,z.mon)/mx)+'%"></i></span><span class="v">'+C.eur(z.mon,0)+" "+(mo?dltM(z.mon,z.vor):dlt(z.mon,z.vor,true))+"</span></div>";
+        if(open)r+='<div style="margin:0 0 10px 8px;padding-left:10px;border-left:2px solid var(--border)">'+(z.emp.length?z.emp.map(function(e){return '<div class="kv small"><span>'+C.esc(e.name)+' <span class="muted">· '+e.n+"×</span></span><span>"+C.eur(e.mon,0)+pm+"</span></div>";}).join(""):'<div class="small muted">Keine Buchungen in diesem Zeitraum.</div>')+
+          (z.rh?'<div class="small" style="color:#ffb74d">Kommt '+C.esc(z.rh)+" – im Schnitt pro Monat entsprechend weniger.</div>":"")+(z.vor!=null?'<div class="small muted">'+(mo?"Ø der 12 Monate davor: ":"Davor: ")+C.eur(z.vor,0)+" pro Monat</div>":"")+"</div>";
         return r;}).join("")+
-      (p.zeilen.length>12&&!st.spAlle[a]?'<button class="btn ghost full" style="margin-top:6px" onclick="F2.spAlle(\''+a+'\')">Alle '+p.zeilen.length+" zeigen</button>":"")+"</div>";});
+      (zl.length>12&&!st.spAlle[a]?'<button class="btn ghost full" style="margin-top:6px" onclick="F2.spAlle(\''+a+'\')">Alle '+zl.length+" zeigen</button>":"");
+    if(ohne.length){var os=ohne.filter(function(z){return (z.vor||0)>=0.5;}).sort(function(x,y){return y.vor-x.vor;}),ov=os.reduce(function(s,z){return s+z.vor;},0);
+      if(os.length)h+='<div class="note" style="margin-top:8px">Diesen Monat nicht dabei: '+os.length+(os.length===1?" Posten":" Posten")+", sonst im Schnitt "+C.eur(ov,0)+" pro Monat – z. B. "+os.slice(0,4).map(function(z){return C.esc(z.name)+" (Ø "+C.eur(z.vor,0)+")";}).join(", ")+".</div>";}
+    h+="</div>";});
   /* Bargeld */
   if(K.bar){var b=K.bar,q=b.mon>0?Math.min(100,Math.round(100*b.belegt/b.mon)):0;
-    h+='<div class="panel"><h3>💵 Bargeld</h3><div class="kv"><span>Abgehoben</span><span>'+C.eur(b.mon,0)+" / Monat</span></div>"+
-      '<div class="kv"><span>Davon per Kassenbon belegt (Barzahlung)</span><span>'+C.eur(b.belegt,0)+" / Monat · "+q+" %</span></div>"+
-      '<div class="kv"><span>Ohne Beleg</span><span>'+C.eur(Math.max(0,b.mon-b.belegt),0)+" / Monat</span></div>"+
+    h+='<div class="panel"><h3>💵 Bargeld</h3><div class="kv"><span>Abgehoben</span><span>'+C.eur(b.mon,0)+pm+"</span></div>"+
+      '<div class="kv"><span>Davon per Kassenbon belegt (Barzahlung)</span><span>'+C.eur(b.belegt,0)+pm+" · "+q+" %</span></div>"+
+      '<div class="kv"><span>Ohne Beleg</span><span>'+C.eur(Math.max(0,b.mon-b.belegt),0)+pm+"</span></div>"+
       (b.kat.length?'<div class="small muted" style="margin-top:6px">Belegt nach Warengruppe ('+C.eur(b.belegtSumme,0)+" im Zeitraum): "+b.kat.slice(0,6).map(function(k){return C.esc(k.name)+" "+C.eur(k.v,0);}).join(" · ")+"</div>":"")+
       '<div class="note" style="margin-top:6px">'+(b.ab?"Bar bezahlte Kassenbons gibt es seit "+dt(b.ab)+" – der Anteil wird mit jedem erfassten Bon genauer. ":"Noch keine bar bezahlten Kassenbons in diesem Zeitraum. ")+'Erfassen unter <a href="#" onclick="F2.tab(\'einkauf\');return false">🧾 Einkäufe</a> (Scan oder „Bon von Hand“).</div></div>';}
   h+='<div class="note">Nicht mitgezählt: Einnahmen, Sparen, Geldanlage und Umbuchungen'+(K.intern.n?" – darunter "+K.intern.n+" Umbuchungen zwischen deinen eigenen Konten (Ø "+C.eur(K.intern.mon,0)+" pro Monat), automatisch erkannt am gleichen Betrag mit umgekehrtem Vorzeichen innerhalb von 4 Tagen":"")+". Erstattungen mindern ihre Kategorie. Kategorie und Art (fix/laufend/einmalig) lassen sich in der Prüfliste ändern.</div>";
@@ -1037,7 +1071,9 @@ function vAbo(){
 window.F2={
   sp:function(v){st.sp=v;st.spOpen=null;st.prOpen=null;render();window.scrollTo(0,0);},
   spBer:function(v){st.spBer=v;st.spOpen=null;render();},
-  spZr:function(v){st.spZr=v;st.spOpen=null;render();},
+  spZr:function(v){st.spZr=v;st.spOpen=null;st.spAlle={};render();},
+  spMon:function(n){var zr=FANA.zeitraum(data,"monat",st.spMon);if(!zr)return;var ym=FANA.ymPlus(zr.mon,n);if(ym<FANA.ersterMonat(data)||ym>FANA.letzterMonat(data))return;st.spMon=ym;st.spOpen=null;st.spAlle={};render();},
+  spMonSet:function(ym){st.spZr="monat";st.spMon=ym;st.spOpen=null;st.spAlle={};render();},
   spOpen:function(id){st.spOpen=st.spOpen===id?null:id;render();},
   spAlle:function(a){st.spAlle[a]=true;render();},
   prF:function(v){st.prF=v;st.prLim=30;st.prOpen=null;render();},

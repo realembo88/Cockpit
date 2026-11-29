@@ -40,11 +40,15 @@ function intern(d){var tx=d.tx||[],ks=Object.keys(d.konten||{});if(ks.length<2)r
     for(var i=0;i<l.length;i++){var x=l[i];if(m[x.id]||x.k===t.k)continue;var dd=tage(t.d,x.d);if(dd<-1||dd>4)continue;m[t.id]=x.id;m[x.id]=t.id;break;}});
   iCache={sig:sig,m:m};return m;}
 
+function letzterMonat(d){var max=(d.tx||[]).reduce(function(m,t){return t.d>m?t.d:m;},"");return max.slice(0,7);}
+function ersterMonat(d){var min=(d.tx||[]).reduce(function(m,t){return !m||t.d<m?t.d:m;},"");return min.slice(0,7);}
 /* Letzter vollständiger Monat der Daten (läuft der jüngste Monat noch, zählt der davor) */
 function refMonat(d){var max=(d.tx||[]).reduce(function(m,t){return t.d>m?t.d:m;},"");if(!max)return null;
   var ym=max.slice(0,7);if(tage(max,monEnde(ym))>3)ym=ymPlus(ym,-1);return ym;}
-/* Zeitraum: art "12m" (12 Monate bis ref) oder "jahr" (Kalenderjahr j) – jeweils mit dem Zeitraum davor zum Vergleich */
+/* Zeitraum: art "12m" (12 Monate bis ref), "jahr" (Kalenderjahr j) oder "monat" (Monat j = "JJJJ-MM", Vergleich: Ø der 12 Monate davor) – jeweils mit dem Zeitraum davor */
 function zeitraum(d,art,j){var ref=refMonat(d);if(!ref)return null;
+  if(art==="monat"){var ym=j||ref,lz=letzterMonat(d);if(ym>lz)ym=lz;
+    return {von:ym+"-01",bis:monEnde(ym),pvon:ymPlus(ym,-12)+"-01",pbis:monEnde(ymPlus(ym,-1)),ref:ref,mon:ym,laeuft:ym>ref};}
   if(art==="jahr"){var y=String(j||ref.slice(0,4)),bis=y+"-12";if(bis>ref)bis=ref;
     if(bis<y+"-01")return {von:y+"-01-01",bis:y+"-12-31",pvon:(y-1)+"-01-01",pbis:(y-1)+"-12-31",leer:true};
     return {von:y+"-01-01",bis:monEnde(bis),pvon:(y-1)+"-01-01",pbis:monEnde(ymPlus(bis,-12)),ref:ref};}
@@ -62,8 +66,8 @@ function fixSig(d){var tx=d.tx||[],c=0;for(var i=0;i<tx.length;i++)if(tx[i].ct)c
 function fixIds(d){var sig=fixSig(d);if(fxCache.sig===sig)return fxCache.v;var v=fixIds0(d);fxCache={sig:sig,v:v};return v;}
 var ALLTAG=/lebensmittel|drogerie|restaurant|caf|bargeld|tank|shopping|einkauf/i;
 /* Vorschläge (noch nicht bestätigt) bei Alltagskategorien zählen nicht als fix – regelmäßig 200 € abheben ist kein Vertrag */
-function fixIds0(d){var o={},names={},ok={};try{FIN.fixkosten(d).list.forEach(function(x){if(x.status==="no"||!x.ids)return;if(x.status==="ok")x.ids.forEach(function(id){ok[id]=Math.max(+x.amount||0,1);});if(x.status!=="ok"&&ALLTAG.test(x.cat||""))return;x.ids.forEach(function(id){o[id]=1;names[id]=x.name;});});}catch(e){}
-  return {ids:o,names:names,ok:ok};}
+function fixIds0(d){var o={},names={},ok={},rh={};try{FIN.fixkosten(d).list.forEach(function(x){if(x.status==="no"||!x.ids)return;if(x.status==="ok")x.ids.forEach(function(id){ok[id]=Math.max(+x.amount||0,1);});if(x.status!=="ok"&&ALLTAG.test(x.cat||""))return;x.ids.forEach(function(id){o[id]=1;names[id]=x.name;if(x.rh>1)rh[id]=x.rhName;});});}catch(e){}
+  return {ids:o,names:names,ok:ok,rh:rh};}
 
 /* Art einer Ausgabe: Vorgabe aus der Prüfliste, sonst Fixkosten → fix, Urlaub/große Einzelbeträge → einmalig, sonst laufend */
 function artVon(t,c,pr,F){if(pr&&pr.art&&ART[pr.art])return pr.art;
@@ -84,13 +88,14 @@ function konsum(d,opt){opt=opt||{};var zr=opt.zr;if(!zr)return null;
     if(I[t.id]&&!vonHand(t)){if(per==="a"&&t.b<0){inter.n++;inter.s-=t.b;}return;}
     var c=FIN.category(t,R);if(FIN.isNeutral(c,R))return;
     (cats[c]=cats[c]||{a:0,p:0})[per]+=t.b;list.push({t:t,c:c,per:per});});
-  /* Ausgaben-Kategorien: über beide Zeiträume mehr raus als rein. Erstattungen mindern ihre Kategorie. */
-  var ausK={};Object.keys(cats).forEach(function(c){if(cats[c].a+cats[c].p<0)ausK[c]=1;else{ein.a+=cats[c].a;ein.p+=cats[c].p;}});
+  /* Ausgaben-Kategorien: über alle Buchungen (dieser Konten) mehr raus als rein – gleiche Einteilung für jeden Zeitraum,
+     damit die Monate zusammen den 12-Monats-Wert ergeben. Erstattungen mindern ihre Kategorie. */
+  var ges=katSaldo(d,kf,I,R),ausK={};Object.keys(cats).forEach(function(c){if((ges[c]!=null?ges[c]:cats[c].a+cats[c].p)<0)ausK[c]=1;else{ein.a+=cats[c].a;ein.p+=cats[c].p;}});
   var pots={};Object.keys(ART).forEach(function(a){pots[a]={a:0,p:0,zeilen:{}};});
   list.forEach(function(x){if(!ausK[x.c])return;var t=x.t,pr=P[gruppe(t)],art=artVon(t,x.c,pr,F),pot=pots[art],v=-t.b;
     /* Fix: nach Vertrag/Name, sonst nach Kategorie */
     var zk=art==="fix"?((pr&&pr.name)||F.names[t.id]||t.p||t.t||x.c):x.c;
-    var z=pot.zeilen[zk]=pot.zeilen[zk]||{name:zk,kat:x.c,a:0,p:0,emp:{}};
+    var z=pot.zeilen[zk]=pot.zeilen[zk]||{name:zk,kat:x.c,a:0,p:0,emp:{}};if(art==="fix"&&F.rh[t.id])z.rh=F.rh[t.id];
     pot[x.per]+=v;z[x.per]+=v;
     if(x.per==="a"){var en=(pr&&pr.name)||t.p||t.t||"?",e=z.emp[en]=z.emp[en]||{name:en,v:0,n:0};e.v+=v;e.n++;}});
   var ma=Math.max(1,Object.keys(monA).length),mp=Object.keys(monP).length;
@@ -98,7 +103,7 @@ function konsum(d,opt){opt=opt||{};var zr=opt.zr;if(!zr)return null;
   var out={zr:zr,ma:ma,mp:mp,pots:{},summe:{a:0,p:0},ein:{a:ein.a/ma,p:mp?ein.p/mp:null},intern:{n:inter.n,mon:inter.s/ma}};
   Object.keys(pots).forEach(function(a){var p=pots[a];
     var zeilen=Object.keys(p.zeilen).map(function(k){var z=p.zeilen[k];
-      return {name:z.name,kat:z.kat,mon:avg(z.a,"a"),vor:avg(z.p,"p"),
+      return {name:z.name,kat:z.kat,rh:z.rh||null,mon:avg(z.a,"a"),vor:avg(z.p,"p"),
         emp:Object.keys(z.emp).map(function(n){var e=z.emp[n];return {name:e.name,mon:e.v/ma,n:e.n};}).sort(function(x,y){return y.mon-x.mon;}).slice(0,8)};})
       .filter(function(z){return Math.abs(z.mon)>=0.5||(z.vor&&Math.abs(z.vor)>=0.5);}).sort(function(x,y){return y.mon-x.mon;});
     out.pots[a]={name:ART[a],mon:avg(p.a,"a"),vor:avg(p.p,"p"),zeilen:zeilen};
@@ -214,7 +219,17 @@ function reiseVorschlaege(d,opt){opt=opt||{};var R=d.rules||FIN.DEFAULT_RULES;FI
       return {von:c.von,bis:c.bis,laender:Object.keys(ls).sort(function(a,b){return ls[b]-ls[a];}),n:c.l.length,summe:r2(c.l.reduce(function(s,x){return s-x.t.b;},0)),offen:offen};})
     .filter(function(v){return !aktiv.some(function(r){return r.von<=v.bis&&r.bis>=v.von;});}).reverse();}
 
-return {GRENZE:GRENZE,EINMAL:EINMAL,ART:ART,gruppe:gruppe,intern:intern,refMonat:refMonat,zeitraum:zeitraum,anwenden:anwenden,konsum:konsum,
+var ksCache={sig:"",v:null};
+function katSaldo(d,kf,I,R){var sig=fixSig(d)+"|"+JSON.stringify(kf||0);if(ksCache.sig===sig)return ksCache.v;var o={};
+  (d.tx||[]).forEach(function(t){if(kf&&!kf[t.k])return;if(I[t.id]&&!vonHand(t))return;var c=FIN.category(t,R);if(FIN.isNeutral(c,R))return;o[c]=(o[c]||0)+t.b;});
+  ksCache={sig:sig,v:o};return o;}
+/* Monatsreihe für die Leiste: je Monat (bis ende, n Monate) Ausgaben nach Topf – gleiche Rechnung wie der Zeitraum „monat“ */
+function monate(d,opt){opt=opt||{};var ende=opt.ende||refMonat(d);if(!ende)return [];var n=opt.n||12,erst=ersterMonat(d),out=[];
+  for(var i=n-1;i>=0;i--){var ym=ymPlus(ende,-i);if(ym<erst)continue;var k=konsum(d,{zr:zeitraum(d,"monat",ym),konten:opt.konten});
+    out.push({ym:ym,fix:k.pots.fix.mon,laufend:k.pots.laufend.mon,einmalig:k.pots.einmalig.mon,summe:k.summe.mon,ein:k.ein.a});}
+  return out;}
+
+return {GRENZE:GRENZE,monate:monate,letzterMonat:letzterMonat,ersterMonat:ersterMonat,EINMAL:EINMAL,ART:ART,gruppe:gruppe,intern:intern,refMonat:refMonat,zeitraum:zeitraum,anwenden:anwenden,konsum:konsum,
   pruefliste:pruefliste,gruppeKategorie:gruppeKategorie,vonHand:vonHand,kaufDatum:kaufDatum,land:land,reiseBuchungen:reiseBuchungen,reisenAnwenden:reisenAnwenden,reiseVorschlaege:reiseVorschlaege,reiseKat:reiseKat,aboListe:aboListe,normName:normName,ymPlus:ymPlus};
 })();
 if(typeof module!=="undefined")module.exports=FANA;
