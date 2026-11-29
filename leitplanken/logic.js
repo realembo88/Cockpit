@@ -9,12 +9,15 @@ var STD={risiko:60,risikoZiel:70,band:20,krypto:5,kryptoBand:1,satProz:10,satMin
 function blank(){return {regel:Object.assign({},STD),werte:{},ausgaben:[],checks:{},status:{}};}
 function norm(d){d=d&&typeof d==="object"?d:blank();d.regel=Object.assign({},STD,d.regel||{});
   if(!d.werte||typeof d.werte!=="object")d.werte={};if(!Array.isArray(d.ausgaben))d.ausgaben=[];
-  if(!d.checks||typeof d.checks!=="object")d.checks={};if(!d.status||typeof d.status!=="object")d.status={};return d;}
+  if(!d.checks||typeof d.checks!=="object")d.checks={};if(!d.status||typeof d.status!=="object")d.status={};
+  if(!Array.isArray(d.aktien))d.aktien=[];return d;}
 /* Zusammenführen zweier Geräte: neuere Version gewinnt, geplante Ausgaben werden vereinigt (gelöschte bleiben gelöscht) */
 function merge(l,r,lU,rU){var a=norm(JSON.parse(JSON.stringify(lU>=rU?l:r))),b=norm(lU>=rU?r:l),ids={},weg={};
   (a.geloescht||[]).concat(b.geloescht||[]).forEach(function(id){weg[id]=1;});a.geloescht=Object.keys(weg);
   a.ausgaben=a.ausgaben.filter(function(x){return !weg[x.id];});a.ausgaben.forEach(function(x){ids[x.id]=1;});
   b.ausgaben.forEach(function(x){if(!ids[x.id]&&!weg[x.id])a.ausgaben.push(x);});
+  var ai={};a.aktien=a.aktien.filter(function(x){return !weg[x.id];});a.aktien.forEach(function(x){ai[x.id]=1;});
+  b.aktien.forEach(function(x){if(!ai[x.id]&&!weg[x.id])a.aktien.push(x);});
   Object.keys(b.checks).forEach(function(y){if(!a.checks[y])a.checks[y]=b.checks[y];});return a;}
 
 function n(v){v=+v;return isFinite(v)?v:0;}
@@ -46,7 +49,7 @@ function kontext(C){var tr=C.getLocal("trend",null)||{},tj=lsJ("cockpit:trend:js
   if(bb&&+bb.anteile>0){var bw=werte["BTC-EUR"],kurs=bw&&+bw.price>0?+bw.price:null,ts=kurs?(tj.trend.ts||tj.ts||null):null,fr=lsJ("cockpit:leitplanken:btc");
     if(fr&&+fr.price>0&&(!kurs||(+fr.ts||0)>(+ts||0))){kurs=+fr.price;ts=+fr.ts||null;}
     btc={menge:+bb.anteile,einstand:+bb.einstand||0,kurs:kurs,ts:ts,wert:kurs?+bb.anteile*kurs:null};}
-  return {kernEtf:kern,satEtf:sat,pos:pos,fehlt:fehlt,edel:ev,edelInfo:edel,edelZukauf:zukauf,btc:btc,ausgabenVorschlag:ausgabenVorschlag(C)};}
+  return {kernEtf:kern,satEtf:sat,pos:pos,fehlt:fehlt,edel:ev,edelInfo:edel,kurse:lsJ("cockpit:leitplanken:kurse"),edelZukauf:zukauf,btc:btc,ausgabenVorschlag:ausgabenVorschlag(C)};}
 
 var METALLNAME={gold:"Gold",silver:"Silber",platinum:"Platin",palladium:"Palladium"};
 function edelKurs(em){var l=[],a=lsJ("cockpit:edelmetall:prices"),b=lsJ("cockpit:leitplanken:edel");
@@ -58,6 +61,16 @@ function edelKurs(em){var l=[],a=lsJ("cockpit:edelmetall:prices"),b=lsJ("cockpit
 function vermoegen(d,r){var w=norm(d).werte,t=[["A","Cash-Reserve",n(w.reserve)],["C1","Kern, Risikoteil",r.risiko-r.krypto.wert],["C2","Kern, Krypto",r.krypto.wert],["C3","Kern, risikoarm",n(w.risikoarm)],["D","Satellit",r.sat],["E","Edelmetalle",r.edel]];
   var sum=0,fehlt=[];t.forEach(function(x){if(x[2]==null)fehlt.push(x[1]);else sum+=x[2];});
   return {summe:sum,fehlt:fehlt,teile:t.filter(function(x){return x[2]!=null&&x[2]>0;}).map(function(x){return {k:x[0],name:x[1],wert:x[2],anteil:sum>0?x[2]/sum*100:0};})};}
+/* Einzelaktien (Satellit): Stück × Kurs aus kurse.json (GitHub-Aufgabe, Fremdwährung über die Euro-Kurse in "fx"),
+   sonst ein von Hand eingetragener Kurs in Euro. GBp = Pence. */
+function aktienKursEur(q,fx){if(!q||!(+q.price>0))return null;var p=+q.price,c=q.cur||"USD";
+  if(c==="GBp"||c==="GBX"){p=p/100;c="GBP";}if(c==="EUR")return p;var r=fx&&+fx[c];return r>0?p/r:null;}
+function aktien(d,k){var kj=k&&k.kurse,j=kj&&kj.j,fx=j&&j.fx,l=[],wert=0,kauf=0,fehlt=[];
+  (norm(d).aktien||[]).forEach(function(a){if(!a||a.del)return;var q=a.sym&&j?j[a.sym]:null,eur=aktienKursEur(q,fx),hand=false,ts=null;
+    if(eur!=null)ts=(q.t?q.t*1000:q.abruf)||null;else if(+a.kurs>0){eur=+a.kurs;hand=true;ts=a.kursT||null;}
+    var w=eur!=null?n(a.stueck)*eur:null;if(w==null)fehlt.push(a.name||a.wkn||"Aktie");else wert+=w;kauf+=n(a.einkauf);
+    l.push({id:a.id,name:a.name,wkn:a.wkn,sym:a.sym,stueck:n(a.stueck),einkauf:n(a.einkauf),kurs:eur,kursOrig:q?+q.price:null,cur:q?q.cur:null,hand:hand,ts:ts,wert:w});});
+  return {liste:l,wert:wert,kauf:kauf,fehlt:fehlt,abruf:kj?kj.ts:null};}
 /* Krypto im Kern: aus der Bitcoin-Menge berechnet, sonst der von Hand eingetragene Euro-Wert */
 function krypto(w,k){var b=k&&k.btc;if(b&&b.wert!=null)return {auto:true,wert:b.wert,btc:b};return {auto:false,wert:n(w.krypto),btc:b||null};}
 
@@ -76,7 +89,7 @@ function monatsausgaben(w,k){var auto=w.ausgabenAuto!==false,vs=k&&k.ausgabenVor
 /* ---------- Auswertung gegen das Regelwerk ---------- */
 function stufe(farbe,titel,info,tun,wert){return {f:farbe,titel:titel,info:info,tun:tun||"",wert:wert};}
 function auswerten(d,k,t){d=norm(d);t=t||heute();var g=d.regel,w=d.werte,out=[];
-  var kr=krypto(w,k),risiko=k.kernEtf+n(w.kernSonst)+kr.wert,kern=risiko+n(w.risikoarm),sat=k.satEtf+n(w.satCash),wp=kern+sat;
+  var kr=krypto(w,k),ak=aktien(d,k),risiko=k.kernEtf+n(w.kernSonst)+kr.wert,kern=risiko+n(w.risikoarm),sat=k.satEtf+n(w.satCash)+ak.wert,wp=kern+sat;
   /* 1 Cash-Reserve */
   var geplant=0,b2=[];d.ausgaben.forEach(function(x){if(!x.datum||x.datum<t)return;var m=monate(t,x.datum);if(m<=g.horizont)geplant+=n(x.betrag);else b2.push({x:x,m:m});});
   var ma=monatsausgaben(w,k),soll=g.reserveFaktor*ma.wert+geplant,ist=n(w.reserve);
@@ -107,7 +120,7 @@ function auswerten(d,k,t){d=norm(d);t=t||heute();var g=d.regel,w=d.werte,out=[];
     stufe("gruen","Edelmetalle","Keine Zukäufe – Altbestand wird gehalten","",{wert:k.edel}));
   /* 7 Januar-Check */
   var jc=januar(d,t);out.push(stufe(jc.f,"Januar-Check",jc.txt,jc.f==="gruen"?"":"Unter 📅 Januar-Check durchgehen."));
-  var r={pruef:out,krypto:kr,risiko:risiko,kern:kern,sat:sat,wp:wp,lim:lim,soll:soll,geplant:geplant,ma:ma,spaeter:b2,edel:k.edel,
+  var r={pruef:out,krypto:kr,aktien:ak,risiko:risiko,kern:kern,sat:sat,wp:wp,lim:lim,soll:soll,geplant:geplant,ma:ma,spaeter:b2,edel:k.edel,
     rot:out.filter(function(x){return x.f==="rot";}).length,gelb:out.filter(function(x){return x.f==="gelb";}).length};
   return r;}
 function januar(d,t){var y=+t.slice(0,4),mo=+t.slice(5,7),c=d.checks[y];
@@ -119,6 +132,6 @@ function januar(d,t){var y=+t.slice(0,4),mo=+t.slice(5,7),c=d.checks[y];
 function summary(d,k,t){var r=auswerten(d,k,t);
   return {k:r.rot?"🔴 "+r.rot+" rot":r.gelb?"🟡 "+r.gelb+" gelb":"🟢 alles im Rahmen",s:r.rot?r.pruef.filter(function(x){return x.f==="rot";})[0].titel:r.gelb?r.pruef.filter(function(x){return x.f==="gelb";})[0].titel:"Nächster Check "+januar(norm(d),t||heute()).txt.replace(/^(Nächster|Erster) am /,"")};}
 
-var API={monatsausgaben:monatsausgaben,STD:STD,STICHTAG:STICHTAG,blank:blank,norm:norm,merge:merge,kontext:kontext,krypto:krypto,vermoegen:vermoegen,edelKurs:edelKurs,auswerten:auswerten,januar:januar,summary:summary,monate:monate,heute:heute};
+var API={monatsausgaben:monatsausgaben,STD:STD,STICHTAG:STICHTAG,blank:blank,norm:norm,merge:merge,kontext:kontext,krypto:krypto,aktien:aktien,aktienKursEur:aktienKursEur,vermoegen:vermoegen,edelKurs:edelKurs,auswerten:auswerten,januar:januar,summary:summary,monate:monate,heute:heute};
 if(typeof module!=="undefined"&&module.exports)module.exports=API;else root.LEIT=API;
 })(this);

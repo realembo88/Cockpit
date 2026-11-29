@@ -49,7 +49,7 @@ details.anl[open] summary::before{transform:rotate(90deg);}
 "use strict";
 var C=window.Cockpit,L=window.LEIT,AREA="leitplanken";
 C.registerMerge(AREA,function(l,r,lU,rU){var o=L.merge(l,r,lU,rU);o._summary=L.summary(o,L.kontext(C));return o;});
-var data=L.norm(C.getLocal(AREA,L.blank)),st={tab:"ampel",flash:null};
+var data=L.norm(C.getLocal(AREA,L.blank)),st={tab:"ampel",flash:null,ak:null};
 function persist(){data._summary=L.summary(data,L.kontext(C));C.save(AREA,data);}
 function flash(t,warn){st.flash={t:t,warn:!!warn};render();clearTimeout(flash.tm);flash.tm=setTimeout(function(){st.flash=null;render();},warn?4500:2600);}
 function pz(v){return (Math.round(v*10)/10).toString().replace(".",",")+" %";}
@@ -78,7 +78,7 @@ function vAmpel(){var k=L.kontext(C),r=L.auswerten(data,k),g=data.regel;
   var h='<div class="hero2"><div class="lab">Stand heute · Regelwerk</div><div class="big">'+(r.rot?r.rot+" rot":r.gelb?r.gelb+" gelb, nichts rot":"Alles im Rahmen")+'</div><div class="small muted">Rot heißt: eine Regel ist verletzt. Gelb heißt: bald handeln oder Angaben fehlen. Gehandelt wird nie aus Panik – nur nach diesen Regeln.</div></div>';
   h+=r.pruef.map(function(p){return '<div class="chk '+p.f+'"><div class="dot '+p.f+'"></div><div><b>'+C.esc(p.titel)+'</b><div class="i">'+C.esc(C.maskText(p.info))+"</div>"+(p.tun?'<div class="tun">→ '+C.esc(p.tun)+"</div>":"")+"</div></div>";}).join("");
   var w=data.werte,rows=[["A · Cash-Reserve",+w.reserve||0,r.soll>0?"Soll "+C.eur(r.soll,0)+" = "+data.regel.reserveFaktor+" × "+C.eur(r.ma.wert,0)+(r.ma.auto?" (aus Finanzen)":"")+(r.geplant?" + "+C.eur(r.geplant,0)+" geplant":""):""],["C · Kern, Risikoteil (ohne Krypto)",r.risiko-r.krypto.wert,""],["C · Kern, Krypto"+(r.krypto.btc?" (Bitcoin)":""),r.krypto.wert,btcTxt(r.krypto)],["C · Kern, risikoarm",+w.risikoarm||0,""],
-    ["D · Satellit",r.sat,"Limit "+C.eur(r.lim,0)],["E · Edelmetalle (Altbestand)",r.edel,edelTxt(k.edelInfo)]];
+    ["D · Satellit",r.sat,"Limit "+C.eur(r.lim,0)+aktTopf(r.aktien)],["E · Edelmetalle (Altbestand)",r.edel,edelTxt(k.edelInfo)]];
   h+='<div class="panel"><h3>Die Töpfe</h3><table class="t"><tbody>'+rows.map(function(x){return "<tr><td>"+x[0]+(x[2]?'<br><span class="note">'+C.esc(C.maskText(x[2]))+"</span>":"")+"</td><td><b>"+(x[1]==null?"–":C.eur(x[1],0))+"</b></td></tr>";}).join("")+"</tbody></table>";
   if(k.pos.length)h+='<div class="note" style="margin-top:8px">Aus dem Trendfilter übernommen: '+k.pos.map(function(p){return C.esc(p.name)+" ("+(p.rolle==="kern"?"Kern":"Satellit")+")";}).join(", ")+".</div>";
   if(k.fehlt.length)h+='<div class="note" style="margin-top:4px;color:#fdba74">Für '+k.fehlt.length+' Bestand(e) fehlt der Kurs – einmal den 📅 Trendfilter öffnen.</div>';
@@ -87,6 +87,26 @@ function vAmpel(){var k=L.kontext(C),r=L.auswerten(data,k),g=data.regel;
     return '<div class="aus"><div>'+C.esc(s.x.name)+'<div class="m">'+de(s.x.datum)+" · in "+(Math.round(j*10)/10).toString().replace(".",",")+" Jahren</div></div><div>"+(j<=5?"risikoarm halten":"darf im Kern mitlaufen")+"</div></div>";}).join("")+
     '<div class="note" style="margin-top:6px">2–5 Jahre vorher: Betrag in den risikoarmen Teil (Tagesgeld, kurze Staatsanleihen). Mehr als 5 Jahre: darf im Kern laufen, 5 Jahre vorher schrittweise umschichten.</div></div>';
   return h;}
+/* Einzelaktien: Zusatz in der Satellit-Zeile und Liste im Reiter Bestand */
+function gvTxt(w,kauf){if(!(kauf>0)||w==null)return "";var gv=w-kauf;return (gv>=0?"+":"−")+C.eur(Math.abs(gv),0)+" ("+(gv>=0?"+":"−")+Math.abs(Math.round(gv/kauf*100))+" %)";}
+function aktTopf(a){if(!a||!a.liste.length)return "";
+  return " · darin Einzelaktien "+C.eur(a.wert,0)+(a.kauf>0?" (Kaufwert "+C.eur(a.kauf,0)+" · "+gvTxt(a.wert,a.kauf)+")":"")+(a.fehlt.length?" – ohne Kurs: "+a.fehlt.join(", "):"");}
+function stkTxt(x){return C.priv()?"•••":C.num(x,x%1?3:0);}
+var AK_OHNE=/^(ts|fx|GME|DJI)$/;
+function vAktien(k){var A=L.aktien(data,k),kj=k.kurse&&k.kurse.j,syms=kj?Object.keys(kj).filter(function(x){return !AK_OHNE.test(x)&&kj[x]&&kj[x].price;}):[];
+  var h='<div class="panel"><h3>D · Einzelaktien (Satellit)</h3><div class="note" style="margin-bottom:8px">Stück und Kaufwert eintragen. Der Kurs kommt über die Kurs-Aufgabe auf GitHub (Kürzel), Fremdwährung wird mit dem EZB-Kurs in Euro umgerechnet. Ohne Kürzel kannst du einen Kurs in Euro von Hand eintragen.</div>';
+  h+=A.liste.map(function(x){return '<div class="aus"><div>'+C.esc(x.name||x.wkn||"Aktie")+'<div class="m">'+(x.wkn?C.esc(x.wkn)+" · ":"")+stkTxt(x.stueck)+" Stück"+(x.kurs!=null?" × "+(x.kurs<1?C.num(x.kurs,4)+" €":C.eur(x.kurs))+(x.hand?" (von Hand)":x.cur&&x.cur!=="EUR"?" ("+C.esc(x.cur==="GBp"?"aus Pence":"aus "+x.cur)+")":""):" · kein Kurs")+(x.einkauf>0?" · Kauf "+C.eur(x.einkauf,0)+(x.wert!=null?" · "+gvTxt(x.wert,x.einkauf):""):"")+
+    '</div></div><div style="display:flex;align-items:center;gap:8px"><b style="white-space:nowrap">'+(x.wert==null?"–":C.eur(x.wert,0))+'</b><button class="del" style="color:var(--muted)" onclick="LP.akEdit(\''+x.id+'\')" aria-label="Bearbeiten">✎</button><button class="del" onclick="LP.akDel(\''+x.id+'\')" aria-label="Löschen">✕</button></div></div>';}).join("");
+  if(A.liste.length)h+='<div class="note" style="margin:6px 0 10px">Zusammen '+C.eur(A.wert,0)+(A.kauf>0?" · Kaufwert "+C.eur(A.kauf,0)+" · "+gvTxt(A.wert,A.kauf):"")+(A.abruf?" · Kurse vom "+new Date(A.abruf).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"")+"</div>";
+  var f=st.ak||{};
+  h+='<div class="row2"><div class="field"><label>Name</label><input id="k-name" value="'+C.esc(f.name||"")+'" placeholder="z. B. Archer Aviation"></div><div class="field"><label>WKN (optional)</label><input id="k-wkn" value="'+C.esc(f.wkn||"")+'"></div></div>'+
+    '<div class="row2"><div class="field"><label>Kürzel für den Kurs</label><input id="k-sym" list="k-syms" value="'+C.esc(f.sym||"")+'" placeholder="'+(syms.length?C.esc(syms.join(", ")):"z. B. ACHR")+'"><datalist id="k-syms">'+syms.map(function(x){return '<option value="'+C.esc(x)+'">';}).join("")+'</datalist></div><div class="field"><label>Stück</label><input id="k-st" inputmode="decimal" value="'+(f.stueck?String(f.stueck).replace(".",","):"")+'"></div></div>'+
+    '<div class="row2"><div class="field"><label>Kaufwert gesamt (€)</label><input id="k-ek" inputmode="decimal" value="'+(f.einkauf?String(f.einkauf).replace(".",","):"")+'"></div><div class="field"><label>Kurs von Hand (€, nur ohne Kürzel)</label><input id="k-kurs" inputmode="decimal" value="'+(f.kurs?String(f.kurs).replace(".",","):"")+'"></div></div>'+
+    '<div class="note" style="margin:-4px 0 8px">Neues Kürzel? Es muss in <code>.github/kurse.py</code> stehen (Yahoo-Symbol), sonst kommt kein Kurs.</div>'+
+    '<div class="row2"><button class="btn" onclick="LP.akSave()">'+(f.id?"Änderung speichern":"＋ Aktie hinzufügen")+"</button>"+(f.id?'<button class="btn ghost" onclick="LP.akAbbr()">Abbrechen</button>':"")+"</div></div>";
+  return h;}
+/* „20.000“ als Zwanzigtausend lesen (Tausenderpunkt ohne Komma) */
+function zahl(id){var e=document.getElementById(id),v=e?String(e.value||"").trim():"";if(/^\d{1,3}(\.\d{3})+$/.test(v))v=v.replace(/\./g,"");return v?C.parseNum(v):0;}
 /* Edelmetall-Zeile: Gramm je Metall, Kursstand, Kaufwert, Gewinn/Verlust */
 function gTxt(g){return C.priv()?"•••":g>=1000?C.num(g/1000,2)+" kg":C.num(g,g%1?1:0)+" g";}
 function edelTxt(e){if(!e)return "";var m=e.metalle.map(function(x){return gTxt(x.gramm)+" "+x.name;}).join(" · ");
@@ -121,6 +141,7 @@ function vBestand(){var w=data.werte,k=L.kontext(C),vs=k.ausgabenVorschlag,g=dat
       feld("w-ausg","Durchschnittliche Monatsausgaben des Haushalts (€)",w.monatsausgaben)+
       (vs?'<div class="sugg">Wert aus Finanzen: '+C.eur(vs.wert,0)+" (Schnitt aus "+vs.monate+' Monaten)<button onclick="LP.vorschlag()">übernehmen</button></div>':""))+
     '<button class="btn full" onclick="LP.saveWerte()">Speichern</button>'+(w.stand?'<div class="note" style="margin-top:6px">Zuletzt aktualisiert am '+de(w.stand)+".</div>":"")+"</div>";
+  h+=vAktien(k);
   h+='<div class="panel"><h3>Geplante größere Ausgaben</h3><div class="note">Instandhaltung, Auto, Möbel, große Anschaffungen. Alles in den nächsten '+g.horizont+' Monaten erhöht das Soll der Cash-Reserve.</div>'+
     data.ausgaben.slice().sort(function(a,b){return (a.datum||"").localeCompare(b.datum||"");}).map(function(x){return '<div class="aus"><div>'+C.esc(x.name)+'<div class="m">'+de(x.datum)+"</div></div><div style=\"display:flex;align-items:center;gap:8px\"><b>"+C.eur(x.betrag,0)+'</b><button class="del" onclick="LP.delAus(\''+x.id+'\')" aria-label="Löschen">✕</button></div></div>';}).join("")+
     '<div class="row2" style="margin-top:10px"><div class="field"><label>Was</label><input id="a-name" placeholder="z. B. Dach Ferienwohnung"></div><div class="field"><label>Betrag (€)</label><input id="a-betrag" inputmode="decimal"></div></div>'+
@@ -161,6 +182,15 @@ window.LP={tab:function(t){st.tab=t;render();window.scrollTo(0,0);},
   addAus:function(){var n=(document.getElementById("a-name").value||"").trim(),b=val("a-betrag"),d=document.getElementById("a-datum").value;
     if(!n||!(b>0)||!d){flash("⚠ Bitte Was, Betrag und Datum angeben",true);return;}
     data.ausgaben.push({id:"a-"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:n,betrag:b,datum:d});persist();flash("✓ Hinzugefügt");},
+  akEdit:function(id){var a=data.aktien.filter(function(x){return x.id===id;})[0];if(!a)return;st.ak=Object.assign({},a);render();var e=document.getElementById("k-name");if(e){e.scrollIntoView({block:"center"});e.focus();}},
+  akAbbr:function(){st.ak=null;render();},
+  akSave:function(){var g=function(id){return (document.getElementById(id).value||"").trim();},name=g("k-name"),sym=g("k-sym").toUpperCase(),stueck=zahl("k-st"),ek=zahl("k-ek"),kurs=zahl("k-kurs");
+    if(!name||!(stueck>0)){flash("⚠ Bitte Name und Stückzahl angeben",true);return;}
+    var alt=st.ak&&st.ak.id?st.ak:null,o={id:alt?alt.id:"k-"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:name,wkn:g("k-wkn").toUpperCase(),sym:sym,stueck:stueck,einkauf:ek>0?ek:0,t:Date.now()};
+    if(kurs>0){o.kurs=kurs;o.kursT=alt&&alt.kurs===kurs&&alt.kursT?alt.kursT:Date.now();}
+    if(alt)data.aktien=data.aktien.map(function(x){return x.id===alt.id?o:x;});else data.aktien.push(o);st.ak=null;persist();ladeKurse(true);flash(alt?"✓ Gespeichert":"✓ Hinzugefügt");},
+  akDel:function(id){var a=data.aktien.filter(function(x){return x.id===id;})[0];if(!a||!confirm("„"+(a.name||"")+"“ aus der Liste löschen?"))return;
+    data.aktien=data.aktien.filter(function(x){return x.id!==id;});data.geloescht=(data.geloescht||[]).concat([id]);persist();render();},
   delAus:function(id){data.ausgaben=data.ausgaben.filter(function(x){return x.id!==id;});data.geloescht=(data.geloescht||[]).concat([id]);persist();render();},
   status:function(k,v){data.status[k]=!!v;persist();},
   saveRegel:function(){var f=[["r-risiko","risiko"],["r-ziel","risikoZiel"],["r-band","band"],["r-krypto","krypto"],["r-satp","satProz"],["r-satmin","satMin"],["r-faktor","reserveFaktor"],["r-horiz","horizont"]],neu={},bad=false;
@@ -173,6 +203,12 @@ render();
 /* Kachel-Zusammenfassung bei jedem Öffnen auffrischen; Daten der anderen Bereiche mitziehen */
 if(JSON.stringify(L.summary(data,L.kontext(C)))!==JSON.stringify(data._summary)&&(data.werte.stand||data.ausgaben.length))persist();
 C.autoPull([AREA,"trend","edelmetall"],function(a,d){if(a===AREA)data=L.norm(d);render();});
+/* Aktienkurse (kurse.json der GitHub-Aufgabe) holen, wenn älter als 30 Minuten oder auf Wunsch */
+function ladeKurse(sofort){var c=L.kontext(C).kurse;if(!data.aktien.length)return;if(!sofort&&c&&Date.now()-c.ts<30*60e3)return;
+  fetch("https://raw.githubusercontent.com/realembo88/Cockpit/kurse/kurse.json?t="+Math.floor(Date.now()/60e3),{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    if(!j||!j.ts)return;try{localStorage.setItem("cockpit:leitplanken:kurse",JSON.stringify({ts:Date.now(),j:j}));}catch(e){}
+    render();if(JSON.stringify(L.summary(data,L.kontext(C)))!==JSON.stringify(data._summary))persist();}).catch(function(){});}
+ladeKurse(false);
 /* Edelmetall-Kurse frisch holen, wenn der jüngste Kurs älter als 24 Stunden ist (gleiche Quellen wie der Bereich Edelmetalle) */
 (function(){var e=L.kontext(C).edelInfo;if(!e||(e.ts&&Date.now()-e.ts<24*3600e3))return;
   var SYM={gold:"XAU",silver:"XAG",platinum:"XPT",palladium:"XPD"},ms=e.metalle.map(function(x){return x.id;}).filter(function(id){return SYM[id];});

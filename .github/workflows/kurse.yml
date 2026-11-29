@@ -1,4 +1,4 @@
-# Holt GME- und Dow-Jones-Kurse und legt sie als kurse.json im Zweig "kurse" ab.
+# Holt GME-, Dow-Jones- und Einzelaktien-Kurse (plus Euro-Wechselkurse) und legt sie als kurse.json im Zweig "kurse" ab.
 # Die App liest sie über raw.githubusercontent.com (CORS erlaubt). Nur öffentliche Marktdaten.
 name: Kurse
 on:

@@ -1,4 +1,5 @@
-"""Holt öffentliche Börsenkurse (GME, Dow Jones) serverseitig und schreibt kurse.json.
+"""Holt öffentliche Börsenkurse (GME, Dow Jones, Einzelaktien für die Leitplanken) serverseitig und schreibt kurse.json.
+Je Kurs steht die Währung in "cur" (USD, GBp = Pence …); "fx" enthält Euro-Wechselkurse (1 EUR = x Fremdwährung).
 Läuft als GitHub Action; der Browser kann Yahoo/Stooq wegen CORS nicht direkt abfragen.
 Enthält nur öffentliche Marktdaten, keine Bestände."""
 import csv, html, io, json, re, sys, time, urllib.request
@@ -6,7 +7,12 @@ import csv, html, io, json, re, sys, time, urllib.request
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36",
       "Accept": "application/json,text/csv,*/*"}
 SYMBOLE = {"GME": {"yahoo": "GME", "stooq": "gme.us", "range": "1mo", "cnbc": "GME", "google": "GME:NYSE"},
-           "DJI": {"yahoo": "%5EDJI", "stooq": "%5Edji", "range": "1mo", "cnbc": ".DJI", "google": ".DJI:INDEXDJX"}}
+           "DJI": {"yahoo": "%5EDJI", "stooq": "%5Edji", "range": "1mo", "cnbc": ".DJI", "google": ".DJI:INDEXDJX"},
+           # Einzelaktien (Satellit in den Leitplanken) – nur Kürzel, keine Bestände
+           "ACHR": {"yahoo": "ACHR", "stooq": "achr.us", "range": "5d", "cnbc": "ACHR", "google": "ACHR:NYSE", "cur": "USD"},
+           "IQMX": {"yahoo": "IQMX", "stooq": "iqmx.us", "range": "5d", "cnbc": "IQMX", "google": "IQMX:NASDAQ", "cur": "USD"},
+           "RMR":  {"yahoo": "RMR.L", "stooq": "rmr.uk", "range": "5d", "google": "RMR:LON", "cur": "GBp"}}
+for _k in ("GME", "DJI"): SYMBOLE[_k].setdefault("cur", "USD")
 
 def warn(*a):
     print("::warning::" + " ".join(str(x) for x in a)[:300])
@@ -25,7 +31,7 @@ def yahoo(sym, rng):
             ts = res.get("timestamp") or []; cl = ((res.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
             hist = [[time.strftime("%Y-%m-%d", time.gmtime(t)), round(c, 3)] for t, c in zip(ts, cl) if isinstance(c, (int, float))]
             return {"price": m["regularMarketPrice"], "prev": m.get("chartPreviousClose") or m.get("previousClose"),
-                    "t": m.get("regularMarketTime"), "hist": hist, "src": "Yahoo Finance"}
+                    "t": m.get("regularMarketTime"), "hist": hist, "src": "Yahoo Finance", "cur": m.get("currency")}
         except Exception as e:
             warn("Yahoo", host, sym, "→", e)
     return None
@@ -70,19 +76,40 @@ def google(sym):
         warn("Google", sym, "→", e)
     return None
 
+def wechselkurse(alt):
+    """Euro-Wechselkurse (EZB über Frankfurter), sonst Yahoo, sonst letzter Stand."""
+    for url in ("https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD,GBP", "https://api.frankfurter.app/latest?from=EUR&to=USD,GBP"):
+        try:
+            r = json.loads(holen(url)).get("rates") or {}
+            if r.get("USD") and r.get("GBP"):
+                return {"USD": r["USD"], "GBP": r["GBP"], "t": int(time.time() * 1000), "src": "EZB (Frankfurter)"}
+        except Exception as e:
+            warn("Frankfurter", url, "→", e)
+    fx = {}
+    for cur, sym in (("USD", "EURUSD%3DX"), ("GBP", "EURGBP%3DX")):
+        q = yahoo(sym, "5d")
+        if q: fx[cur] = q["price"]
+    if len(fx) == 2:
+        fx.update({"t": int(time.time() * 1000), "src": "Yahoo Finance"}); return fx
+    return alt.get("fx")
+
 def main(alt_pfad, neu_pfad):
     try: alt = json.load(open(alt_pfad))
     except Exception: alt = {}
     out = {"ts": int(time.time() * 1000)}; neu = 0
     for k, s in SYMBOLE.items():
-        q = yahoo(s["yahoo"], s["range"]) or cnbc(s["cnbc"]) or google(s["google"]) or stooq(s["stooq"])
+        q = (yahoo(s["yahoo"], s["range"]) or (s.get("cnbc") and cnbc(s["cnbc"])) or (s.get("google") and google(s["google"]))
+             or (s.get("stooq") and stooq(s["stooq"])))
         if q:
+            if not q.get("cur"): q["cur"] = s.get("cur")
             q["abruf"] = out["ts"]
             if not q.get("hist"):   # Quelle ohne Verlauf: eigenen Tagesverlauf fortschreiben (letzter Kurs je Tag, 31 Tage)
                 tag = time.strftime("%Y-%m-%d", time.gmtime()); h = {d: v for d, v in ((alt.get(k) or {}).get("hist") or [])}
                 h[tag] = round(q["price"], 3); q["hist"] = [[d, h[d]] for d in sorted(h)][-31:]
             out[k] = q; neu += 1
         elif k in alt: out[k] = alt[k]          # Ausfall: letzten Stand behalten (mit altem Abrufzeitpunkt)
+    fx = wechselkurse(alt)
+    if fx: out["fx"] = fx
     json.dump(out, open(neu_pfad, "w"), separators=(",", ":"))
     print("Kurse:", {k: (out[k].get("price"), out[k].get("src")) for k in SYMBOLE if k in out})
     return 0 if neu else 1
