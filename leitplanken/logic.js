@@ -29,20 +29,35 @@ function kontext(C){var tr=C.getLocal("trend",null)||{},tj=lsJ("cockpit:trend:js
   Object.keys(tr.bestand||{}).forEach(function(id){var b=tr.bestand[id],w=werte[id];if(!b||!(+b.anteile>0))return;
     if(!w||!(w.price>0)){fehlt.push(id);return;}var rolle=w.rolle||"satellit",v=b.anteile*w.price;
     if(id==="BTC-EUR")return;pos.push({id:id,name:w.name||id,rolle:rolle,wert:v});if(rolle==="kern")kern+=v;else sat+=v;});
-  /* Edelmetalle: Gramm × zwischengespeicherter Kurs; Zukäufe seit dem Stichtag */
-  var em=C.getLocal("edelmetall",null),pr=lsJ("cockpit:edelmetall:prices"),ev=null,zukauf=[];
-  if(em&&em.positions){var T=31.1034768,ok=false,v=0;Object.keys(em.positions).forEach(function(m){(em.positions[m]||[]).forEach(function(p){
-      if(p.datum&&p.datum>STICHTAG&&+p.einkauf>0)zukauf.push({metall:m,datum:p.datum,titel:p.titel});
-      if(pr&&pr.usd&&pr.usd[m]&&pr.fx){v+=(+p.gramm||0)/T*pr.usd[m]*pr.fx;ok=true;}});});
-    if(ok)ev=v;}
+  /* Edelmetalle: Gramm × Kurs; Zukäufe seit dem Stichtag. Kurs = der jüngste aus drei Quellen:
+     Kurs-Speicher des Bereichs Edelmetalle, eigener Abruf der Leitplanken, letzter Tages-Schnappschuss im (synchronisierten) Verlauf. */
+  var em=C.getLocal("edelmetall",null),ev=null,zukauf=[],edel=null;
+  if(em&&em.positions){var T=31.1034768,pr=edelKurs(em),met=[];
+    Object.keys(em.positions).forEach(function(m){var g=0,kauf=0;(em.positions[m]||[]).forEach(function(p){
+      if(p.datum&&p.datum>STICHTAG&&+p.einkauf>0)zukauf.push({metall:m,datum:p.datum,titel:p.titel});g+=+p.gramm||0;kauf+=+p.einkauf||0;});
+      if(!(g>0))return;var kurs=pr&&pr.usd&&pr.usd[m]&&pr.fx?pr.usd[m]*pr.fx:null;
+      met.push({id:m,name:METALLNAME[m]||m,gramm:g,kauf:kauf,kursOz:kurs,wert:kurs!=null?g/T*kurs:null});});
+    if(met.length){var fehlt=met.some(function(x){return x.wert==null;});
+      ev=fehlt?null:met.reduce(function(s,x){return s+x.wert;},0);
+      edel={metalle:met,wert:ev,kauf:met.reduce(function(s,x){return s+x.kauf;},0),ts:pr?pr.ts:null,quelle:pr?pr.quelle:null};}}
   /* Bitcoin: Menge aus dem Trendfilter (Bestand „BTC-EUR“) × Kurs. Kurs aus dem Trendfilter-Speicher oder – wenn jünger –
      aus dem eigenen Abruf der Leitplanken (cockpit:leitplanken:btc). */
   var btc=null,bb=(tr.bestand||{})["BTC-EUR"];
   if(bb&&+bb.anteile>0){var bw=werte["BTC-EUR"],kurs=bw&&+bw.price>0?+bw.price:null,ts=kurs?(tj.trend.ts||tj.ts||null):null,fr=lsJ("cockpit:leitplanken:btc");
     if(fr&&+fr.price>0&&(!kurs||(+fr.ts||0)>(+ts||0))){kurs=+fr.price;ts=+fr.ts||null;}
     btc={menge:+bb.anteile,einstand:+bb.einstand||0,kurs:kurs,ts:ts,wert:kurs?+bb.anteile*kurs:null};}
-  return {kernEtf:kern,satEtf:sat,pos:pos,fehlt:fehlt,edel:ev,edelZukauf:zukauf,btc:btc,ausgabenVorschlag:ausgabenVorschlag(C)};}
+  return {kernEtf:kern,satEtf:sat,pos:pos,fehlt:fehlt,edel:ev,edelInfo:edel,edelZukauf:zukauf,btc:btc,ausgabenVorschlag:ausgabenVorschlag(C)};}
 
+var METALLNAME={gold:"Gold",silver:"Silber",platinum:"Platin",palladium:"Palladium"};
+function edelKurs(em){var l=[],a=lsJ("cockpit:edelmetall:prices"),b=lsJ("cockpit:leitplanken:edel");
+  if(a&&a.usd&&a.fx)l.push({usd:a.usd,fx:a.fx,ts:+a.ts||0,quelle:"Edelmetalle"});
+  if(b&&b.usd&&b.fx)l.push({usd:b.usd,fx:b.fx,ts:+b.ts||0,quelle:"Abruf"});
+  var hs=Object.keys(em.history||{}).sort();for(var i=hs.length-1;i>=0;i--){var h=em.history[hs[i]];if(h&&h.usd&&h.fx){l.push({usd:h.usd,fx:h.fx,ts:Date.parse(hs[i]+"T12:00:00"),quelle:"Verlauf"});break;}}
+  l.sort(function(x,y){return y.ts-x.ts;});return l[0]||null;}
+/* Gesamtvermögen über die Töpfe (nur was im Regelwerk erfasst ist) */
+function vermoegen(d,r){var w=norm(d).werte,t=[["A","Cash-Reserve",n(w.reserve)],["C1","Kern, Risikoteil",r.risiko-r.krypto.wert],["C2","Kern, Krypto",r.krypto.wert],["C3","Kern, risikoarm",n(w.risikoarm)],["D","Satellit",r.sat],["E","Edelmetalle",r.edel]];
+  var sum=0,fehlt=[];t.forEach(function(x){if(x[2]==null)fehlt.push(x[1]);else sum+=x[2];});
+  return {summe:sum,fehlt:fehlt,teile:t.filter(function(x){return x[2]!=null&&x[2]>0;}).map(function(x){return {k:x[0],name:x[1],wert:x[2],anteil:sum>0?x[2]/sum*100:0};})};}
 /* Krypto im Kern: aus der Bitcoin-Menge berechnet, sonst der von Hand eingetragene Euro-Wert */
 function krypto(w,k){var b=k&&k.btc;if(b&&b.wert!=null)return {auto:true,wert:b.wert,btc:b};return {auto:false,wert:n(w.krypto),btc:b||null};}
 
@@ -104,6 +119,6 @@ function januar(d,t){var y=+t.slice(0,4),mo=+t.slice(5,7),c=d.checks[y];
 function summary(d,k,t){var r=auswerten(d,k,t);
   return {k:r.rot?"🔴 "+r.rot+" rot":r.gelb?"🟡 "+r.gelb+" gelb":"🟢 alles im Rahmen",s:r.rot?r.pruef.filter(function(x){return x.f==="rot";})[0].titel:r.gelb?r.pruef.filter(function(x){return x.f==="gelb";})[0].titel:"Nächster Check "+januar(norm(d),t||heute()).txt.replace(/^(Nächster|Erster) am /,"")};}
 
-var API={monatsausgaben:monatsausgaben,STD:STD,STICHTAG:STICHTAG,blank:blank,norm:norm,merge:merge,kontext:kontext,krypto:krypto,auswerten:auswerten,januar:januar,summary:summary,monate:monate,heute:heute};
+var API={monatsausgaben:monatsausgaben,STD:STD,STICHTAG:STICHTAG,blank:blank,norm:norm,merge:merge,kontext:kontext,krypto:krypto,vermoegen:vermoegen,edelKurs:edelKurs,auswerten:auswerten,januar:januar,summary:summary,monate:monate,heute:heute};
 if(typeof module!=="undefined"&&module.exports)module.exports=API;else root.LEIT=API;
 })(this);
