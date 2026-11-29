@@ -11,7 +11,7 @@ SYMBOLE = {"GME": {"yahoo": "GME", "stooq": "gme.us", "range": "1mo", "cnbc": "G
            # Einzelaktien (Satellit in den Leitplanken) – nur Kürzel, keine Bestände
            "ACHR": {"yahoo": "ACHR", "stooq": "achr.us", "range": "5d", "cnbc": "ACHR", "google": "ACHR:NYSE", "cur": "USD"},
            "IQMX": {"yahoo": "IQMX", "stooq": "iqmx.us", "range": "5d", "cnbc": "IQMX", "google": "IQMX:NASDAQ", "cur": "USD"},
-           "RMR":  {"yahoo": "RMR.L", "stooq": "rmr.uk", "range": "5d", "google": "RMR:LON", "cur": "GBp"}}
+           "RMR":  {"yahoo": "RMR.L", "stooq": "rmr.uk", "range": "5d", "cnbc": "RMR-GB", "google": "RMR:LON", "cur": "GBp"}}
 for _k in ("GME", "DJI"): SYMBOLE[_k].setdefault("cur", "USD")
 
 def warn(*a):
@@ -58,7 +58,8 @@ def cnbc(sym):
         q = j["FormattedQuoteResult"]["FormattedQuote"][0]
         c = zahl(q.get("last")); pc = zahl(q.get("previous_day_closing"))
         if c and c > 0:
-            return {"price": c, "prev": pc, "t": None, "hist": [], "src": "CNBC"}
+            cur = {"GBX": "GBp", "GBp": "GBp"}.get(q.get("currencyCode"), q.get("currencyCode") or None)
+            return {"price": c, "prev": pc, "t": None, "hist": [], "src": "CNBC", "cur": cur}
         warn("CNBC", sym, "→ kein Kurs", str(q)[:120])
     except Exception as e:
         warn("CNBC", sym, "→", e)
@@ -111,7 +112,7 @@ def main(alt_pfad, neu_pfad):
     fx = wechselkurse(alt)
     if fx: out["fx"] = fx
     json.dump(out, open(neu_pfad, "w"), separators=(",", ":"))
-    print("Kurse:", {k: (out[k].get("price"), out[k].get("src")) for k in SYMBOLE if k in out})
+    print("Kurse:", {k: (out[k].get("price"), out[k].get("cur"), out[k].get("src")) for k in SYMBOLE if k in out})
     return 0 if neu else 1
 
 if __name__ == "__main__":
