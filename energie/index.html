@@ -106,6 +106,7 @@ input[type=file]{display:none;}
 <script src="../assets/cockpit.js"></script>
 <script src="../assets/wallbox.js"></script>
 <script src="../dokumente/logic.js"></script>
+<script src="../haus/logic.js"></script>
 <script>
 document.getElementById("top").innerHTML=Cockpit.topbar({title:"Energie",icon:"🏠",sub:"Gas · Wasser · Strom · PV",accent:"#00c853",accent2:"#22b8cf"});
 Cockpit.paintStatus();
@@ -763,6 +764,88 @@ function dashData(yr){
     aut:yAut,gesV:tV,
     gV:sm(gc.map(x=>x.v)),wV:sm(wc.map(x=>x.v)),sB:tB,sE:sm(sc.map(x=>x.e))};
 }
+/* ===== Verbrauch je Wohnung =====
+   Strom gemessen: DG/UG über Unterzähler, Wallbox aus den Ladevorgängen, Hauptwohnung = Rest (wie _hw).
+   Gas und Wasser nur am Hauptzähler – aufgeteilt wie in der Nebenkostenabrechnung (Haus → Nebenkosten):
+   Gas (Heizung) nach Wohnfläche × Tage, Wasser nach Personentagen. Ferienwohnung dabei ganzjährig mit fester
+   Personenzahl (fewoFix des Jahres, sonst des letzten Jahres damit, sonst 2) – nicht nach Gästenächten. */
+const WH_COL={EG:'#60A5FA',UG:'#F472B6',DG:'#A78BFA',WB:'#34D399'},WH_ART={eigen:'selbst bewohnt',fewo:'Ferienwohnung',miete:'vermietet',leer:'leer'};
+function whM(){try{return localStorage.getItem('cockpit:energie:whm')==='qm'?'qm':'ges';}catch(e){return 'ges';}}
+function setWhM(m){try{localStorage.setItem('cockpit:energie:whm',m);}catch(e){}updDashboard();}
+function whFewoP(H,y){const J=H.jahre||{};if(J[y]&&J[y].fewoFix!=null&&J[y].fewoFix!=='')return +J[y].fewoFix||0;
+  const ys=Object.keys(J).filter(k=>J[k]&&J[k].fewoFix!=null&&J[k].fewoFix!=='').sort();
+  const vor=ys.filter(k=>+k<=y);const k=vor.length?vor[vor.length-1]:ys[0];return k?+J[k].fewoFix||0:2;}
+function whData(y){
+  const H=Cockpit.getLocal('haus',null);if(!H||!window.HAUS||!(H.einheiten||[]).length)return null;
+  const U=HAUS.units(H,y).filter(u=>u.k);if(!U.length)return null;
+  const rest=U.filter(u=>u.k!=='DG'&&u.k!=='UG');const hk=rest.length===1?rest[0].k:null;   /* Hauptwohnung = einzige Einheit außer UG/DG */
+  const segs=HAUS.segments(H,y),fp=whFewoP(H,y),sc=cS(y),gc=cG(y),wc=cW(y),hasWB=(S.wb.sessions||[]).length>0;
+  const ov=(a,b,c,d)=>{const x=a>c?a:c,z=b<d?b:d;return x>z?0:Math.round((new Date(z+'T12:00:00')-new Date(x+'T12:00:00'))/864e5)+1;};
+  const out={y,units:U,hk,fp,strom:{},gas:{},wasser:{},wb:[],est:{},art:{}};
+  U.forEach(u=>{out.strom[u.k]=[];out.gas[u.k]=[];out.wasser[u.k]=[];out.est[u.k]=[];
+    const cur=segs.filter(sg=>sg.unit===u.k).sort((a,b)=>b.von.localeCompare(a.von))[0];out.art[u.k]=cur?cur.art:'leer';});
+  for(let i=0;i<12;i++){
+    const mv=y+'-'+String(i+1).padStart(2,'0')+'-01',mb=y+'-'+String(i+1).padStart(2,'0')+'-'+String(new Date(y,i+1,0).getDate()).padStart(2,'0');
+    const c=sc[i],wb=hasWB?(c.wb||0):0;out.wb.push(hasWB&&c.totV!==null?wb:null);
+    U.forEach(u=>{let v=null,e=false;
+      if(u.k==='DG'){v=c.dg;e=c.dgEst;}else if(u.k==='UG'){v=c.ug;e=c.ugEst;}
+      else if(u.k===hk&&c.totV!==null&&c.dg!==null&&c.ug!==null){v=c.totV-c.dg-c.ug-wb;e=c.dgEst||c.ugEst||(c.totSrc==='calc'&&(c.bEst||c.eEst));}
+      out.strom[u.k].push(v===null?null:Math.round(v*10)/10);out.est[u.k].push(!!e);});
+    /* Schlüssel des Monats */
+    const ft={},pt={};let FT=0,PT=0;
+    segs.forEach(sg=>{const t=ov(sg.von,sg.bis,mv,mb);if(!t)return;const fl=(U.find(u=>u.k===sg.unit)||{}).flaeche||0;
+      const pers=sg.art==='fewo'?fp:sg.art==='leer'?0:(+sg.personen||0);
+      ft[sg.unit]=(ft[sg.unit]||0)+fl*t;pt[sg.unit]=(pt[sg.unit]||0)+pers*t;FT+=fl*t;PT+=pers*t;});
+    const g=gc[i].v,w=wc[i].v;
+    U.forEach(u=>{out.gas[u.k].push(g!==null&&FT?g*(ft[u.k]||0)/FT:null);out.wasser[u.k].push(w!==null&&PT?w*(pt[u.k]||0)/PT:null);});
+  }
+  return out;
+}
+function whSum(a,idx){let s=0,n=0;a.forEach((v,i)=>{if(v!==null&&(!idx||idx[i])){s+=v;n++;}});return n?s:null;}
+function rWohnungen(){
+  const yr=S.year,a=whData(yr),b=whData(yr-1);
+  if(!a)return `<div class="section"><div class="sec-h">🏠 Verbrauch je Wohnung ${yr}</div><div class="ecard" style="padding:12px;font-size:12px;color:${C.tx}">Wohnungen mit Flächen und Belegung unter <a href="../haus/index.html" style="color:inherit">Haus</a> anlegen – dann erscheinen hier Strom, Gas und Wasser je Wohnung.</div></div>`;
+  const m=whM(),U=a.units;
+  /* Vorjahresvergleich nur über dieselben Monate */
+  const haus=whSum(sc_tot(yr)),
+        lbl=u=>`${u.k} <span style="font-weight:400;color:${C.tx}">· ${WH_ART[a.art[u.k]]||''}</span>`;
+  const tiles=U.map(u=>{const st=a.strom[u.k],idx=st.map(v=>v!==null),cur=whSum(st),prev=b&&b.strom[u.k]?whSum(b.strom[u.k],idx):null,
+      g=whSum(a.gas[u.k]),w=whSum(a.wasser[u.k]),est=a.est[u.k].some(x=>x),qm=u.flaeche?cur/u.flaeche:null,
+      ant=haus&&cur!==null?cur/haus*100:null;
+    return `<div class="esc"><div class="esc-l">${dot(WH_COL[u.k]||C.cur)} ${lbl(u)}</div>
+      <div class="esc-v">${fK(cur)}${est?' <span title="enthält geschätzte Monate" style="font-size:11px;color:'+C.tx+'">≈</span>':''}</div>
+      <div class="esc-s">${qm!==null?fN(qm,1)+' kWh/m²':'–'} · ${ant!==null?fN(ant,0)+' % vom Haus':'–'} ${bdg(cur,prev)}</div>
+      <div class="esc-s" style="margin-top:2px">Gas ≈ ${fK(g)} · Wasser ≈ ${w===null?'–':fN(w,1)+' m³'} <span style="color:${C.tx}">(geschätzt)</span></div></div>`;}).join('');
+  const wbS=whSum(a.wb),wbT=wbS!==null?`<div class="esc"><div class="esc-l">${dot(WH_COL.WB)} Wallbox</div><div class="esc-v">${fK(wbS)}</div><div class="esc-s">${haus?fN(wbS/haus*100,0)+' % vom Haus':'–'} ${bdg(wbS,b?whSum(b.wb,a.wb.map(v=>v!==null)):null)}</div></div>`:'';
+  const leg=U.map(u=>`<div class="eli"><div class="els" style="background:${WH_COL[u.k]||C.cur}"></div>${u.k}</div>`).join('')+(m==='ges'&&wbS!==null?`<div class="eli"><div class="els" style="background:${WH_COL.WB}"></div>Wallbox</div>`:'');
+  const pill=(k,t)=>`<button onclick="setWhM('${k}')" style="padding:4px 10px;border-radius:14px;border:1px solid ${m===k?C.cur:'rgba(255,255,255,.15)'};background:${m===k?'rgba(255,255,255,.12)':'transparent'};color:${m===k?C.cur:C.tx};font-size:12px;cursor:pointer">${t}</button>`;
+  return `<div class="section">
+  <div class="sec-h">🏠 Verbrauch je Wohnung ${yr}</div>
+  <div style="display:flex;gap:6px;margin:0 0 10px">${pill('ges','kWh gesamt')}${pill('qm','pro m²')}</div>
+  <div class="esg">${tiles}${wbT}</div>
+  <div class="cg">
+    <div class="ecw ch-big"><div class="ecw-t"><span>Strom je Wohnung ${m==='qm'?'(kWh/m²)':'(kWh)'} – gemessen</span><div class="eleg" style="margin:0;font-size:10px">${leg}</div></div><div class="canvas-wrap"><canvas id="chWhS"></canvas></div>
+      <div style="font-size:11px;color:${C.tx};margin-top:4px">${a.hk||'Hauptwohnung'} = Hausverbrauch − DG − UG − Wallbox (eigener Zähler fehlt).</div></div>
+    <div class="ecw"><div class="ecw-t"><span>Gas je Wohnung ${m==='qm'?'(kWh/m²)':'(kWh)'} – geschätzt</span></div><div class="canvas-wrap"><canvas id="chWhG"></canvas></div>
+      <div style="font-size:11px;color:${C.tx};margin-top:4px">Aufgeteilt nach Wohnfläche × Tage wie in der Nebenkostenabrechnung${m==='qm'?' – pro m² deshalb für alle gleich':''}.</div></div>
+    <div class="ecw"><div class="ecw-t"><span>Wasser je Wohnung ${m==='qm'?'(Liter/m²)':'(m³)'} – geschätzt</span></div><div class="canvas-wrap"><canvas id="chWhW"></canvas></div>
+      <div style="font-size:11px;color:${C.tx};margin-top:4px">Aufgeteilt nach Personentagen wie in der Nebenkostenabrechnung; Ferienwohnung ganzjährig mit ${a.fp} ${a.fp===1?'Person':'Personen'}.</div></div>
+  </div></div>`;
+}
+function sc_tot(y){return cS(y).map(c=>c.totV);}
+function whPattern(col){const c=document.createElement('canvas');c.width=c.height=8;const x=c.getContext('2d');x.fillStyle=col+'55';x.fillRect(0,0,8,8);
+  x.strokeStyle=col;x.lineWidth=2;x.beginPath();x.moveTo(0,8);x.lineTo(8,0);x.moveTo(-2,2);x.lineTo(2,-2);x.moveTo(6,10);x.lineTo(10,6);x.stroke();return x.createPattern(c,'repeat');}
+function whCharts(base){
+  const a=whData(S.year);if(!a)return;const m=whM(),q=m==='qm',U=a.units;
+  const per=(arr,u,f)=>arr.map(v=>v===null?null:(q?(u.flaeche?Math.round(v*(f||1)/u.flaeche*100)/100:null):Math.round(v*10)/10));
+  const opt=(unit,stack)=>({...base,plugins:{...base.plugins,tooltip:{...base.plugins.tooltip,mode:'index',callbacks:{label:ctx=>ctx.dataset.label+': '+(ctx.parsed.y==null?'–':ctx.parsed.y.toLocaleString('de-DE',{maximumFractionDigits:q?2:1}))+' '+unit}}},
+    scales:{x:{...base.scales.x,stacked:stack},y:{...base.scales.y,stacked:stack,beginAtZero:true,ticks:{...base.scales.y.ticks,callback:v=>v.toLocaleString('de-DE')+' '+unit}}}});
+  const ds=(key,hatch,f)=>U.map(u=>({label:u.k,data:per(a[key][u.k],u,f),backgroundColor:hatch?whPattern(WH_COL[u.k]||'#cccccc'):(WH_COL[u.k]||C.cur),borderColor:WH_COL[u.k]||C.cur,borderWidth:hatch?1:0,stack:q?undefined:'w'}));
+  const sD=ds('strom',false);if(!q&&a.wb.some(v=>v!==null))sD.push({label:'Wallbox',data:a.wb.map(v=>v===null?null:Math.round(v*10)/10),backgroundColor:WH_COL.WB,stack:'w'});
+  mkC('chWhS',{type:'bar',data:{labels:MO,datasets:sD},options:opt(q?'kWh/m²':'kWh',!q)});
+  mkC('chWhG',{type:'bar',data:{labels:MO,datasets:ds('gas',true)},options:opt(q?'kWh/m²':'kWh',!q)});
+  mkC('chWhW',{type:'bar',data:{labels:MO,datasets:ds('wasser',true,1000)},options:opt(q?'l/m²':'m³',!q)});
+}
 function rDashboard(){
   const yr=S.year,pyr=yr-1;
   const a=dashData(yr),b=dashData(pyr);
@@ -807,7 +890,7 @@ function rDashboard(){
 }
 function updDashboard(){
   if(!document.getElementById('dashContainer'))return;
-  document.getElementById('dashContainer').innerHTML=rDashboard();
+  document.getElementById('dashContainer').innerHTML=rDashboard()+rWohnungen();
   setTimeout(doCharts,30);
 }
 function doCharts(){
@@ -856,6 +939,7 @@ function doCharts(){
   mkC('chTrendG',{type:'line',data:{labels:MO,datasets:[ln('Gas',gT,C.gas)]},options:tOpt('kWh')});
   mkC('chTrendS',{type:'line',data:{labels:MO,datasets:[ln('Hausverbrauch',hT,C.pv,[4,3]),ln('Strombezug',sT,C.stb)]},options:tOpt('kWh')});
   mkC('chTrendW',{type:'line',data:{labels:MO,datasets:[ln('Wasser',wT,C.wat)]},options:tOpt('m³')});
+  try{whCharts(base);}catch(err){console.warn('whCharts',err);}
 }
 
 function rTariffBlock(kind){
@@ -1223,7 +1307,7 @@ function zfFoto(id){const x=zfFind(id);if(!x||!ZFD.h||!x.foto)return;DOKS.blobUr
 function rApp(){
   const tabs=[{id:'uebersicht',lbl:'📊 Übersicht'},{id:'gas',lbl:'Gas',c:'gas'},{id:'wasser',lbl:'Wasser',c:'wat'},{id:'strom',lbl:'Strom',c:'stb'},{id:'preise',lbl:'⚙️ Tarife'},{id:'daten',lbl:'💾 Daten'}];
   let cnt='';
-  if(S.tab==='uebersicht')cnt=rFotos()+yearBar()+estHint()+`<div id="dashContainer">${rDashboard()}</div>`;
+  if(S.tab==='uebersicht')cnt=rFotos()+yearBar()+estHint()+`<div id="dashContainer">${rDashboard()+rWohnungen()}</div>`;
   else if(S.tab==='gas')cnt=rFotos()+yearBar()+estHint()+rGas();
   else if(S.tab==='wasser')cnt=rFotos()+yearBar()+estHint()+rWas();
   else if(S.tab==='strom')cnt=rFotos()+yearBar()+estHint()+rStrom();
