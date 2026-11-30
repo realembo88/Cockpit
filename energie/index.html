@@ -769,7 +769,7 @@ function dashData(yr){
    Gas und Wasser nur am Hauptzähler – aufgeteilt wie in der Nebenkostenabrechnung (Haus → Nebenkosten):
    Gas (Heizung) nach Wohnfläche × Tage, Wasser nach Personentagen. Ferienwohnung dabei ganzjährig mit fester
    Personenzahl (fewoFix des Jahres, sonst des letzten Jahres damit, sonst 2) – nicht nach Gästenächten. */
-const WH_COL={EG:'#60A5FA',UG:'#F472B6',DG:'#A78BFA',WB:'#34D399'},WH_ART={eigen:'selbst bewohnt',fewo:'Ferienwohnung',miete:'vermietet',leer:'leer'};
+const WH_COL={EG:'#60A5FA',UG:'#F472B6',DG:'#A78BFA',WB:'#BFDBFE'},WH_ART={eigen:'selbst bewohnt',fewo:'Ferienwohnung',miete:'vermietet',leer:'leer'};
 function whM(){try{return localStorage.getItem('cockpit:energie:whm')==='qm'?'qm':'ges';}catch(e){return 'ges';}}
 function setWhM(m){try{localStorage.setItem('cockpit:energie:whm',m);}catch(e){}updDashboard();}
 function whFewoP(H,y){const J=H.jahre||{};if(J[y]&&J[y].fewoFix!=null&&J[y].fewoFix!=='')return +J[y].fewoFix||0;
@@ -809,23 +809,28 @@ function rWohnungen(){
   /* Vorjahresvergleich nur über dieselben Monate */
   const haus=whSum(sc_tot(yr)),
         lbl=u=>`${u.k} <span style="font-weight:400;color:${C.tx}">· ${WH_ART[a.art[u.k]]||''}</span>`;
-  const tiles=U.map(u=>{const st=a.strom[u.k],idx=st.map(v=>v!==null),cur=whSum(st),prev=b&&b.strom[u.k]?whSum(b.strom[u.k],idx):null,
-      g=whSum(a.gas[u.k]),w=whSum(a.wasser[u.k]),est=a.est[u.k].some(x=>x),qm=u.flaeche?cur/u.flaeche:null,
+  /* Wallbox gehört zur Hauptwohnung: dort mitgezählt (Anteil, Vorjahr), kWh/m² aber nur Wohnen */
+  const wbS=whSum(a.wb),wbAb=(()=>{const ss=(S.wb.sessions||[]).map(x=>x.start||'').filter(Boolean).sort();return ss.length?ss[0].slice(0,7):null;})();
+  const plus=(x,y)=>x===null?y:(y===null?x:x+y);
+  const tiles=U.map(u=>{const st=a.strom[u.k],idx=st.map(v=>v!==null),wohn=whSum(st),mitWB=u.k===a.hk&&wbS!==null&&wbS>0,
+      cur=mitWB?plus(wohn,whSum(a.wb,idx)):wohn,
+      prev=b&&b.strom[u.k]?(mitWB?plus(whSum(b.strom[u.k],idx),whSum(b.wb,idx)):whSum(b.strom[u.k],idx)):null,
+      g=whSum(a.gas[u.k]),w=whSum(a.wasser[u.k]),est=a.est[u.k].some(x=>x),qm=u.flaeche&&wohn!==null?wohn/u.flaeche:null,
       ant=haus&&cur!==null?cur/haus*100:null;
     return `<div class="esc"><div class="esc-l">${dot(WH_COL[u.k]||C.cur)} ${lbl(u)}</div>
       <div class="esc-v">${fK(cur)}${est?' <span title="enthält geschätzte Monate" style="font-size:11px;color:'+C.tx+'">≈</span>':''}</div>
-      <div class="esc-s">${qm!==null?fN(qm,1)+' kWh/m²':'–'} · ${ant!==null?fN(ant,0)+' % vom Haus':'–'} ${bdg(cur,prev)}</div>
+      ${mitWB?`<div class="esc-s">${dot(WH_COL.WB)} davon Wallbox ${fK(whSum(a.wb,idx))}${wbAb?' <span style="color:'+C.tx+'">(erfasst ab '+MO[+wbAb.slice(5)-1]+' '+wbAb.slice(0,4)+')</span>':''}</div>`:''}
+      <div class="esc-s">${qm!==null?fN(qm,1)+' kWh/m²'+(mitWB?' Wohnen':''):'–'} · ${ant!==null?fN(ant,0)+' % vom Haus':'–'} ${bdg(cur,prev)}</div>
       <div class="esc-s" style="margin-top:2px">Gas ≈ ${fK(g)} · Wasser ≈ ${w===null?'–':fN(w,1)+' m³'} <span style="color:${C.tx}">(geschätzt)</span></div></div>`;}).join('');
-  const wbS=whSum(a.wb),wbT=wbS!==null?`<div class="esc"><div class="esc-l">${dot(WH_COL.WB)} Wallbox</div><div class="esc-v">${fK(wbS)}</div><div class="esc-s">${haus?fN(wbS/haus*100,0)+' % vom Haus':'–'} ${bdg(wbS,b?whSum(b.wb,a.wb.map(v=>v!==null)):null)}</div></div>`:'';
-  const leg=U.map(u=>`<div class="eli"><div class="els" style="background:${WH_COL[u.k]||C.cur}"></div>${u.k}</div>`).join('')+(m==='ges'&&wbS!==null?`<div class="eli"><div class="els" style="background:${WH_COL.WB}"></div>Wallbox</div>`:'');
+  const leg=U.map(u=>`<div class="eli"><div class="els" style="background:${WH_COL[u.k]||C.cur}"></div>${u.k}</div>`+(m==='ges'&&u.k===a.hk&&wbS?`<div class="eli"><div class="els" style="background:${WH_COL.WB}"></div>${u.k} · Wallbox</div>`:'')).join('');
   const pill=(k,t)=>`<button onclick="setWhM('${k}')" style="padding:4px 10px;border-radius:14px;border:1px solid ${m===k?C.cur:'rgba(255,255,255,.15)'};background:${m===k?'rgba(255,255,255,.12)':'transparent'};color:${m===k?C.cur:C.tx};font-size:12px;cursor:pointer">${t}</button>`;
   return `<div class="section">
   <div class="sec-h">🏠 Verbrauch je Wohnung ${yr}</div>
   <div style="display:flex;gap:6px;margin:0 0 10px">${pill('ges','kWh gesamt')}${pill('qm','pro m²')}</div>
-  <div class="esg">${tiles}${wbT}</div>
+  <div class="esg">${tiles}</div>
   <div class="cg">
     <div class="ecw ch-big"><div class="ecw-t"><span>Strom je Wohnung ${m==='qm'?'(kWh/m²)':'(kWh)'} – gemessen</span><div class="eleg" style="margin:0;font-size:10px">${leg}</div></div><div class="canvas-wrap"><canvas id="chWhS"></canvas></div>
-      <div style="font-size:11px;color:${C.tx};margin-top:4px">${a.hk||'Hauptwohnung'} = Hausverbrauch − DG − UG − Wallbox (eigener Zähler fehlt).</div></div>
+      <div style="font-size:11px;color:${C.tx};margin-top:4px">${a.hk||'Hauptwohnung'} = Hausverbrauch − DG − UG (eigener Zähler fehlt). Die Wallbox gehört dazu und ist hell abgesetzt, soweit Ladevorgänge erfasst sind${wbAb?' (ab '+MO[+wbAb.slice(5)-1]+' '+wbAb.slice(0,4)+')':''} – davor steckt das Laden im ${a.hk||'Hauptwohnungs'}-Block.${m==='qm'?' Pro m²: nur Wohnen, ohne Wallbox.':''}</div></div>
     <div class="ecw"><div class="ecw-t"><span>Gas je Wohnung ${m==='qm'?'(kWh/m²)':'(kWh)'} – geschätzt</span></div><div class="canvas-wrap"><canvas id="chWhG"></canvas></div>
       <div style="font-size:11px;color:${C.tx};margin-top:4px">Aufgeteilt nach Wohnfläche × Tage wie in der Nebenkostenabrechnung${m==='qm'?' – pro m² deshalb für alle gleich':''}.</div></div>
     <div class="ecw"><div class="ecw-t"><span>Wasser je Wohnung ${m==='qm'?'(Liter/m²)':'(m³)'} – geschätzt</span></div><div class="canvas-wrap"><canvas id="chWhW"></canvas></div>
@@ -841,7 +846,8 @@ function whCharts(base){
   const opt=(unit,stack)=>({...base,plugins:{...base.plugins,tooltip:{...base.plugins.tooltip,mode:'index',callbacks:{label:ctx=>ctx.dataset.label+': '+(ctx.parsed.y==null?'–':ctx.parsed.y.toLocaleString('de-DE',{maximumFractionDigits:q?2:1}))+' '+unit}}},
     scales:{x:{...base.scales.x,stacked:stack},y:{...base.scales.y,stacked:stack,beginAtZero:true,ticks:{...base.scales.y.ticks,callback:v=>v.toLocaleString('de-DE')+' '+unit}}}});
   const ds=(key,hatch,f)=>U.map(u=>({label:u.k,data:per(a[key][u.k],u,f),backgroundColor:hatch?whPattern(WH_COL[u.k]||'#cccccc'):(WH_COL[u.k]||C.cur),borderColor:WH_COL[u.k]||C.cur,borderWidth:hatch?1:0,stack:q?undefined:'w'}));
-  const sD=ds('strom',false);if(!q&&a.wb.some(v=>v!==null))sD.push({label:'Wallbox',data:a.wb.map(v=>v===null?null:Math.round(v*10)/10),backgroundColor:WH_COL.WB,stack:'w'});
+  const sD=ds('strom',false);if(!q&&a.hk&&a.wb.some(v=>v)){const i=U.findIndex(u=>u.k===a.hk);
+    sD.splice(i+1,0,{label:a.hk+' · Wallbox',data:a.wb.map(v=>v===null?null:Math.round(v*10)/10),backgroundColor:WH_COL.WB,stack:'w'});}
   mkC('chWhS',{type:'bar',data:{labels:MO,datasets:sD},options:opt(q?'kWh/m²':'kWh',!q)});
   mkC('chWhG',{type:'bar',data:{labels:MO,datasets:ds('gas',true)},options:opt(q?'kWh/m²':'kWh',!q)});
   mkC('chWhW',{type:'bar',data:{labels:MO,datasets:ds('wasser',true,1000)},options:opt(q?'l/m²':'m³',!q)});
