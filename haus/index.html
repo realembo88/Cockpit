@@ -263,7 +263,9 @@ function vKlima(){
     h+='<div class="panel" id="k-detail"><h3 style="margin:0 0 4px">'+esc(p.label||a.name||p.name)+(a.c!=null?' <span style="color:'+KLIMA.farbe(a.c)+'">'+KLIMA.n1(a.c)+" °C</span>":"")+"</h3>";
     if(!a.sid)h+='<div class="note">Diesem Platz ist kein Melder zugeordnet.</div>';
     else{var hu=KLIMA.heute(d,a.sid,jetzt);
-      h+='<div class="note" style="margin-bottom:8px">'+esc(a.name)+" · gemessen "+kAlter(a.alt)+(hu.mi!=null?" · heute "+KLIMA.n1(hu.mi)+" bis "+KLIMA.n1(hu.ma)+" °C":"")+(KLIMA.korr(d,a.sid)?" · Korrektur "+(KLIMA.korr(d,a.sid)>0?"+":"")+KLIMA.n1(KLIMA.korr(d,a.sid))+" °C":"")+"</div>";
+      var se=d.sensoren[a.sid];
+      h+='<div class="note" style="margin-bottom:8px">'+esc(a.name)+" · gemessen "+kAlter(a.alt)+(hu.mi!=null?" · heute "+KLIMA.n1(hu.mi)+" bis "+KLIMA.n1(hu.ma)+" °C":"")+(KLIMA.korr(d,a.sid)?" · Korrektur "+(KLIMA.korr(d,a.sid)>0?"+":"")+KLIMA.n1(KLIMA.korr(d,a.sid))+" °C":"")+
+        "<br>"+(se.akku!=null?'<span style="'+(KLIMA.akkuNiedrig(se)?"color:#fca5a5":"")+'">🔋 Batterie '+se.akku+" %</span>":"")+(se.lux!=null?" · ☀️ "+(se.lux<10?KLIMA.n1(se.lux):Math.round(se.lux).toLocaleString("de-DE"))+" lx":"")+(se.online===false?' · <span style="color:#fca5a5">📡 nicht erreichbar</span>':se.online?" · 📡 verbunden":"")+"</div>";
       h+='<div style="display:flex;gap:6px;margin-bottom:8px">'+[["24h","24 Std."],["7t","7 Tage"],["30t","30 Tage"]].map(function(x){return '<button class="mini'+(z===x[0]?" ok":"")+'" onclick="H2.kZeit(\''+x[0]+'\')">'+x[1]+"</button>";}).join("")+"</div>";
       var aussen=P.filter(function(x){return x.referenz&&x.id!==p.id;})[0]||P.filter(function(x){return x.aussen&&x.id!==p.id;})[0],asid=aussen?KLIMA.sensorFuer(d,aussen):null,reihen=[];
       if(z==="24h"||z==="7t"){var n=z==="24h"?24:168;reihen.push({name:a.name,farbe:KLIMA.farbe(a.c),punkte:KLIMA.stunden(d,a.sid,n,jetzt)});
@@ -278,9 +280,15 @@ function vKlima(){
   else if(P.length)h+='<div class="note" style="margin:-6px 0 12px">Antippen zeigt den Verlauf eines Melders.</div>';
   /* Übersicht */
   if(P.length){h+='<div class="panel"><h3 style="margin:0 0 8px">Alle Melder</h3>'+P.map(function(x){var a=KLIMA.aktuell(d,x,jetzt),hu=a.sid?KLIMA.heute(d,a.sid,jetzt):{};
-      return '<div class="kv" style="cursor:pointer;display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--border)" onclick="H2.kSel(\''+esc(x.id)+'\')"><span>'+esc(x.label||a.name||x.name)+'<br><span class="small muted">'+(hu.mi!=null?"heute "+KLIMA.n1(hu.mi)+" – "+KLIMA.n1(hu.ma)+" °C":"")+(a.alt!=null&&a.alt>180?" · ⚠ "+kAlter(a.alt):"")+'</span></span><b style="color:'+KLIMA.farbe(a.c)+'">'+(a.c==null?"–":KLIMA.n1(a.c)+" °C")+"</b></div>";}).join("");
-    var op=KLIMA.ohnePlatz(d);if(op.length)h+='<div class="note" style="margin-top:8px">Nicht im Plan: '+op.map(function(x){return esc(x.name);}).join(", ")+".</div>";
+      var se=a.sid?d.sensoren[a.sid]:{};
+      return '<div class="kv" style="cursor:pointer;display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--border)" onclick="H2.kSel(\''+esc(x.id)+'\')"><span>'+esc(x.label||a.name||x.name)+'<br><span class="small muted">'+(hu.mi!=null?"heute "+KLIMA.n1(hu.mi)+" – "+KLIMA.n1(hu.ma)+" °C":"")+(se.akku!=null?' · <span style="'+(KLIMA.akkuNiedrig(se)?"color:#fca5a5":"")+'">🔋 '+se.akku+" %</span>":"")+(se.online===false?' · <span style="color:#fca5a5">offline</span>':"")+(a.alt!=null&&a.alt>180?" · ⚠ "+kAlter(a.alt):"")+'</span></span><b style="color:'+KLIMA.farbe(a.c)+'">'+(a.c==null?"–":KLIMA.n1(a.c)+" °C")+"</b></div>";}).join("");
+    var op=KLIMA.ohnePlatz(d);if(op.length)h+='<div class="note" style="margin-top:8px">Nicht im Plan: '+op.map(function(x){var se=d.sensoren[x.sid];return esc(x.name)+(se.akku!=null?" (🔋 "+se.akku+" %)":"");}).join(", ")+".</div>";
     h+="</div>";}
+  /* Licht: aktueller Stand je Hue-Raum */
+  if(d.licht.lampen.length){var lr=KLIMA.lichtRaeume(d),an=Object.keys(lr).filter(function(k){return lr[k].an;}).sort(),aus=Object.keys(lr).filter(function(k){return !lr[k].an;}).sort();
+    h+='<div class="panel"><h3 style="margin:0 0 4px">💡 Licht</h3><div class="note" style="margin-bottom:6px">Stand '+kZeit(d.licht.stand)+" Uhr (stündlich vom PC) · schalten weiter über die Hue-App</div>"+
+      (an.length?an.map(function(k){var r=lr[k];return '<div style="padding:6px 0;border-top:1px solid var(--border)"><b>💡 '+esc(k)+'</b> <span class="small muted">'+r.an+" von "+r.n+" an</span><br><span class=\"small muted\">"+r.lampen.filter(function(l){return l.an;}).map(function(l){return esc(l.n)+(l.hell&&l.hell<100?" ("+l.hell+" %)":"");}).join(", ")+"</span></div>";}).join(""):'<div class="small muted" style="padding:6px 0">Alle Lampen sind aus.</div>')+
+      (aus.length?'<div class="note" style="margin-top:6px">Aus: '+aus.map(esc).join(", ")+"</div>":"")+"</div>";}
   return h+vKlimaEinrichtung(false);}
 function gName(g){return g?(g.name||g.modell||"Gerät"):"";}
 function nOpt(l,sel,leer){return (leer!=null?'<option value="">'+esc(leer)+"</option>":"")+l.map(function(x){return '<option value="'+esc(x.k)+'"'+(x.k===sel?" selected":"")+">"+esc(x.n)+"</option>";}).join("");}

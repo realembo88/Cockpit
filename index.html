@@ -53,6 +53,7 @@
 <script src="dokumente/logic.js"></script>
 <script src="memo/logic.js"></script>
 <script src="vorsorge/logic.js"></script>
+<script src="haus/klima.js"></script>
 <script src="leitplanken/logic.js"></script>
 <script>
 (function(){
@@ -110,6 +111,8 @@ function heuteListe(){
   function add(ic,txt,sub,prio,href,rot,memo){out.push({ic:ic,txt:txt,sub:sub,prio:prio,href:href,rot:!!rot,memo:memo||null});}
   /* Memo & Einkaufsliste: offene Notizen einzeln (abhakbar), Einkaufsliste als ein Punkt */
   if(window.MEMO){try{MEMO.heute(C.getLocal("memo",null),t).forEach(function(e){add(e.ic,e.txt,e.sub,e.prio,e.href,e.rot,e.haken?e.id:null);});}catch(x){}}
+  /* Raumklima: schwache Batterie, Melder offline, keine Messung seit einem Tag */
+  if(window.KLIMA){try{KLIMA.hinweise(KLIMA.norm(C.getLocal("klima",null)),Date.now()).forEach(function(x){add(x.ic,x.txt,x.sub,x.prio,"haus/index.html#klima",x.rot);});}catch(x){}}
   /* Notvorrat: Durchsicht etwa halbjährlich (erst, wenn der Bereich genutzt wird) */
   if(window.VORS){try{var vo=C.getLocal("vorsorge",null);if(vo&&vo.durchsicht&&VORS.faellig(vo,t))add("🎒","Notvorrat durchsehen","zuletzt "+V.de(vo.durchsicht)+" · Haltbarkeit prüfen, Wasser tauschen",12,"vorsorge/index.html");}catch(x){}}
   /* Notvorrat: Produkte, die abgelaufen sind oder in den nächsten 30 Tagen ablaufen */
@@ -214,7 +217,8 @@ window.addEventListener('cockpit:priv',render);
 render();
 /* Kachel-Nutzung zählen (für „nach Nutzung sortieren“) */
 document.getElementById("tiles").addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a.tile");if(a&&a.dataset.k)C.kachelKlick(a.dataset.k);});
-C.autoPull(AREAS.map(function(a){return a.id;}).concat(["zuordnung"]),render);
+if(window.KLIMA)C.registerMerge("klima",KLIMA.merge);
+C.autoPull(AREAS.map(function(a){return a.id;}).concat(["zuordnung","klima"]),render);
 /* am PC mit verbundenem Ablage-Ordner: Eingang, Hausmeister und Zählerfotos frisch lesen */
 function pc(){if(window.DOKS&&DOKS.supported())DOKS.pcAbgleich(C).then(function(ch){if(ch)render();});}
 pc();document.addEventListener("visibilitychange",function(){if(!document.hidden)pc();});

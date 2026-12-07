@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
 Cockpit · Raumklima
-Liest die Temperatur der Philips-Hue-Bewegungsmelder über die lokalen Hue Bridges und schreibt
-Stundenwerte in die Datei klima.json im privaten Daten-Repo. Das Cockpit zeigt sie unter
+Liest über die lokalen Hue Bridges die Temperatur, Batterie, Verbindung und Helligkeit der
+Philips-Hue-Bewegungsmelder sowie den Schaltzustand der Lampen (an/aus, je Raum) und schreibt sie
+stündlich in die Datei klima.json im privaten Daten-Repo. Bewegung wird bewusst nicht gelesen. Das Cockpit zeigt sie unter
 Haus → Technik → 🌡 Raumklima an – auch unterwegs am Handy.
 
 Benötigt nur Python 3.8+ (keine Zusatzpakete).
@@ -121,8 +122,25 @@ def bridge_anmelden(ip):
     return False
 
 
+def lux_aus(level):
+    """Hue liefert die Helligkeit als 10000 × log10(lux) + 1."""
+    try:
+        return round(10 ** ((float(level) - 1) / 10000), 1)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def zusatz_lesen(basis, header, art):
+    """Weitere Hue-Ressourcen; fehlt eine (ältere Bridge), einfach leer."""
+    try:
+        return http_json(f"{basis}/{art}", header=header, bridge=True).get("data", [])
+    except (urllib.error.URLError, OSError, ValueError):
+        return []
+
+
 def bridge_lesen(bridge):
-    """Liefert (Bridge-Name, [{id, name, grad}]) – nur Melder mit gültigem Wert."""
+    """Liefert (Bridge-Name, [{id, name, grad, akku?, akkuStatus?, online?, lux?}], [Lampen]) – nur Melder mit gültigem Wert.
+    Bewegung wird bewusst nicht gelesen (Treppenhaus und Ferienwohnung nutzen auch Mieter und Gäste)."""
     basis = f"https://{bridge['ip']}/clip/v2/resource"
     header = {"hue-application-key": bridge["schluessel"]}
     geraete = http_json(f"{basis}/device", header=header, bridge=True)["data"]
@@ -133,6 +151,29 @@ def bridge_lesen(bridge):
             if any(s.get("rtype") == "bridge" for s in g.get("services", [])):
                 bname = (g.get("metadata") or {}).get("name")
                 break
+    # je Gerät: Batterie, Verbindung, Helligkeit
+    je_geraet = {}
+    for x in zusatz_lesen(basis, header, "device_power"):
+        ps = x.get("power_state") or {}
+        je_geraet.setdefault((x.get("owner") or {}).get("rid"), {}).update({"akku": ps.get("battery_level"), "akkuStatus": ps.get("battery_state")})
+    for x in zusatz_lesen(basis, header, "zigbee_connectivity"):
+        je_geraet.setdefault((x.get("owner") or {}).get("rid"), {})["online"] = x.get("status") == "connected"
+    for x in zusatz_lesen(basis, header, "light_level"):
+        ll = x.get("light") or {}
+        rep_ = ll.get("light_level_report") or {}
+        lv = rep_.get("light_level", ll.get("light_level"))
+        if lv is not None and ll.get("light_level_valid", True) is not False:
+            je_geraet.setdefault((x.get("owner") or {}).get("rid"), {})["lux"] = lux_aus(lv)
+    # Lampen mit Raum
+    raum_von = {}
+    for r in zusatz_lesen(basis, header, "room"):
+        for c in r.get("children", []):
+            raum_von[c.get("rid")] = (r.get("metadata") or {}).get("name", "")
+    lampen = []
+    for l in zusatz_lesen(basis, header, "light"):
+        dev = (l.get("owner") or {}).get("rid")
+        lampen.append({"n": (l.get("metadata") or {}).get("name") or namen.get(dev, "Lampe"), "raum": raum_von.get(dev, ""),
+                       "an": bool((l.get("on") or {}).get("on")), "hell": round((l.get("dimming") or {}).get("brightness") or 0)})
     werte = []
     for s in http_json(f"{basis}/temperature", header=header, bridge=True)["data"]:
         if not s.get("enabled", True):
@@ -144,23 +185,31 @@ def bridge_lesen(bridge):
         grad = bericht.get("temperature", t.get("temperature"))
         if grad is None:
             continue
-        werte.append({"id": s["id"], "name": namen.get((s.get("owner") or {}).get("rid"), "Unbekannt"), "grad": float(grad)})
-    return bname or "Hue Bridge", werte
+        dev = (s.get("owner") or {}).get("rid")
+        w = {"id": s["id"], "name": namen.get(dev, "Unbekannt"), "grad": float(grad)}
+        w.update({k: v for k, v in (je_geraet.get(dev) or {}).items() if v is not None})
+        werte.append(w)
+    return bname or "Hue Bridge", werte, lampen
 
 
 def alle_lesen(cfg):
-    out, fehler = [], []
+    """Liefert (Melder, Fehler, Lampen, Namen der gelesenen Bridges)."""
+    out, fehler, lampen, gelesen = [], [], [], []
     for b in cfg["bridges"]:
         try:
-            bname, werte = bridge_lesen(b)
+            bname, werte, lp = bridge_lesen(b)
             for w in werte:
                 w["bridge"] = bname
+            for l in lp:
+                l["bridge"] = bname
             out += werte
+            lampen += lp
+            gelesen.append(bname)
         except urllib.error.HTTPError as e:
             fehler.append(f"Bridge {b.get('ip')}: " + ("Zugangsschlüssel ungültig – mit --bridge neu anmelden" if e.code in (401, 403) else f"Fehler {e.code}"))
         except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
             fehler.append(f"Bridge {b.get('ip')} nicht erreichbar: {e}")
-    return out, fehler
+    return out, fehler, lampen, gelesen
 
 
 # ---------------------------------------------------------------- GitHub (privates Daten-Repo)
@@ -211,7 +260,7 @@ def datei_holen(repo, token):
     return (json.loads(roh) if roh.strip() else None), j.get("sha")
 
 
-def zusammenfuehren(datei, werte, jetzt=None):
+def zusammenfuehren(datei, werte, jetzt=None, lampen=None, gelesen=None):
     """Messwerte dieses Laufs in den Inhalt von klima.json eintragen (Einträge aus dem Cockpit bleiben unberührt)."""
     jetzt = jetzt or datetime.now()
     ms = int(jetzt.timestamp() * 1000)
@@ -223,6 +272,9 @@ def zusammenfuehren(datei, werte, jetzt=None):
     for w in werte:
         s = dict(sensoren.get(w["id"]) or {})
         s.update({"name": w["name"], "bridge": w.get("bridge", ""), "c": round(w["grad"], 2), "t": ms})
+        for k in ("akku", "akkuStatus", "online", "lux"):
+            if k in w:
+                s[k] = w[k]
         sensoren[w["id"]] = s
         reihe = list(stunden.setdefault(tag, {}).get(w["id"]) or [None] * 24)
         reihe[h] = round(w["grad"], 1)
@@ -235,13 +287,16 @@ def zusammenfuehren(datei, werte, jetzt=None):
                 tage.setdefault(t, {})[sid] = [min(v), max(v), round(sum(v) / len(v), 1)]
         del stunden[t]
     d.update({"sensoren": sensoren, "werte": stunden, "tage": tage, "stand": ms})
+    if lampen is not None:   # Lichtstatus: nur der aktuelle Stand; Lampen nicht erreichter Bridges bleiben vom letzten Mal
+        alt = [l for l in ((d.get("licht") or {}).get("lampen") or []) if l.get("bridge") not in (gelesen or [])]
+        d["licht"] = {"stand": ms, "lampen": alt + lampen}
     return {"schema": "cockpit/1", "bereich": "klima", "updatedAt": ms, "data": d}
 
 
-def hochladen(repo, token, werte):
+def hochladen(repo, token, werte, lampen=None, gelesen=None):
     for versuch in range(4):
         datei, sha = datei_holen(repo, token)
-        neu = zusammenfuehren(datei, werte)
+        neu = zusammenfuehren(datei, werte, lampen=lampen, gelesen=gelesen)
         text = json.dumps(neu, ensure_ascii=False, indent=1)
         body = {"message": "Raumklima: Messwerte " + datetime.now().strftime("%d.%m. %H:%M"),
                 "content": base64.b64encode(text.encode("utf-8")).decode("ascii")}
@@ -273,7 +328,7 @@ def main():
     if not cfg["bridges"]:
         log("FEHLER: Keine Bridge eingerichtet – hue_config.json neben das Skript legen oder mit --bridge 192.168.x.x anmelden.")
         return 1
-    werte, fehler = alle_lesen(cfg)
+    werte, fehler, lampen, gelesen = alle_lesen(cfg)
     for f in fehler:
         log("WARNUNG: " + f)
     if not werte:
@@ -281,7 +336,11 @@ def main():
         return 1
     breite = max(len(w["name"]) for w in werte)
     for w in sorted(werte, key=lambda x: (x["bridge"], x["name"])):
-        print(f"  {w['bridge'][:14]:<14}  {w['name']:<{breite}}  {w['grad']:5.1f} °C")
+        zus = "".join([f"  · Batterie {w['akku']} %" if w.get("akku") is not None else "", "  · offline" if w.get("online") is False else "",
+                       f"  · {w['lux']:.0f} lx" if w.get("lux") is not None else ""])
+        print(f"  {w['bridge'][:14]:<14}  {w['name']:<{breite}}  {w['grad']:5.1f} °C{zus}")
+    an = [l for l in lampen if l.get("an")]
+    print(f"\n  Lampen: {len(lampen)}, davon an: {len(an)}" + (" (" + ", ".join(l["n"] for l in an[:8]) + ")" if an else ""))
     if a.test:
         print("\n(--test: nichts hochgeladen)")
         return 0
@@ -291,11 +350,11 @@ def main():
         return 1
     repo = os.environ.get("COCKPIT_DATEN_REPO", "").strip() or STANDARD_REPO
     try:
-        hochladen(repo, token, werte)
+        hochladen(repo, token, werte, lampen, gelesen)
     except (GitHubFehler, urllib.error.URLError, OSError, ValueError) as e:
         log("FEHLER: " + str(e))
         return 1
-    log(f"OK: {len(werte)} Melder gespeichert.")
+    log(f"OK: {len(werte)} Melder und {len(lampen)} Lampen gespeichert.")
     return 0
 
 

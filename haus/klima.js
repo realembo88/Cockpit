@@ -10,13 +10,17 @@
      stand    ms der letzten Messung                                  ← PC
      plan     {etagen:[{id,name,w,h,raeume:[{n,x,y,w,h,aussen?}]}], plaetze:[{id,etage,x,y,name,label?,aussen?}], t}
      plaetze  {platzId:{sid,t}}   Zuordnung von Hand (sonst nach Namen)
-     korr     {sid:{k,t}}         Korrektur in °C je Melder */
+     korr     {sid:{k,t}}         Korrektur in °C je Melder
+     licht    {stand, lampen:[{n, raum, an, hell, bridge}]}   ← PC, nur der aktuelle Stand
+   Je Melder zusätzlich (← PC): akku (%), akkuStatus (normal|low|critical), online, lux.
+   Bewegung wird bewusst nicht gelesen (Treppenhaus und Ferienwohnung nutzen auch Mieter und Gäste). */
 var KLIMA=(function(){
 "use strict";
-function blank(){return {sensoren:{},werte:{},tage:{},stand:0,plan:null,plaetze:{},korr:{}};}
+function blank(){return {sensoren:{},werte:{},tage:{},stand:0,plan:null,plaetze:{},korr:{},licht:{stand:0,lampen:[]}};}
 function obj(x){return x&&typeof x==="object"&&!Array.isArray(x)?x:{};}
 function norm(d){d=obj(d);var b=blank();Object.keys(b).forEach(function(k){if(d[k]!=null)b[k]=d[k];});
-  ["sensoren","werte","tage","plaetze","korr"].forEach(function(k){b[k]=obj(b[k]);});b.stand=+b.stand||0;return b;}
+  ["sensoren","werte","tage","plaetze","korr"].forEach(function(k){b[k]=obj(b[k]);});b.stand=+b.stand||0;
+  b.licht=obj(b.licht);b.licht.stand=+b.licht.stand||0;if(!Array.isArray(b.licht.lampen))b.licht.lampen=[];return b;}
 function byT(a,b){var o=Object.assign({},a);Object.keys(b).forEach(function(k){if(!o[k]||(+(b[k]||{}).t||0)>=(+(o[k]||{}).t||0))o[k]=b[k];});return o;}
 /* Zusammenführen: Messwerte vereinigen, sonst je Eintrag der neuere */
 function merge(a,b){a=norm(a);b=norm(b);var o=norm(a);
@@ -25,7 +29,7 @@ function merge(a,b){a=norm(a);b=norm(b);var o=norm(a);
     Object.keys(w[tag]).forEach(function(sid){var r=w[tag][sid]||[],q=z[sid]||[];var n=[];for(var i=0;i<24;i++){var v=r[i]!=null?r[i]:q[i];n.push(v==null?null:v);}z[sid]=n;});});});
   o.tage=Object.assign({},a.tage);Object.keys(b.tage).forEach(function(tag){o.tage[tag]=Object.assign({},o.tage[tag]||{},b.tage[tag]);});
   Object.keys(o.tage).forEach(function(tag){if(o.werte[tag])delete o.tage[tag];});
-  o.stand=Math.max(a.stand,b.stand);o.plan=(+((b.plan||{}).t)||0)>=(+((a.plan||{}).t)||0)?(b.plan||a.plan):a.plan;return o;}
+  o.stand=Math.max(a.stand,b.stand);o.licht=b.licht.stand>=a.licht.stand?b.licht:a.licht;o.plan=(+((b.plan||{}).t)||0)>=(+((a.plan||{}).t)||0)?(b.plan||a.plan):a.plan;return o;}
 
 function korr(d,sid){var k=d.korr[sid];return k&&isFinite(+k.k)?+k.k:0;}
 /* Melder für einen Platz: Zuordnung von Hand, sonst gleicher Name */
@@ -39,6 +43,19 @@ function aktuell(d,p,jetzt){var sid=sensorFuer(d,p);if(!sid)return {sid:null};va
 function ohnePlatz(d){var belegt={};plaetze(d).forEach(function(p){var s=sensorFuer(d,p);if(s)belegt[s]=1;});
   return Object.keys(d.sensoren).filter(function(s){return !belegt[s];}).map(function(s){return {sid:s,name:d.sensoren[s].name};});}
 
+/* Lampen je Hue-Raum: {raum:{an,n,lampen}} */
+function lichtRaeume(d){var o={};(d.licht.lampen||[]).forEach(function(l){var k=l.raum||"ohne Raum",r=o[k]=o[k]||{an:0,n:0,lampen:[]};r.n++;if(l.an)r.an++;r.lampen.push(l);});return o;}
+/* Licht in einem Raum des Plans: Hue-Räume aus r.hue (Liste), sonst gleicher Name (ohne Groß/klein) */
+function planLicht(d,r){var lr=lichtRaeume(d),namen=(Array.isArray(r.hue)?r.hue:[r.n]).map(function(x){return String(x||"").toLowerCase();}),o={an:0,n:0};
+  Object.keys(lr).forEach(function(k){if(namen.indexOf(k.toLowerCase())>-1){o.an+=lr[k].an;o.n+=lr[k].n;}});return o;}
+function akkuNiedrig(s){return s&&((s.akku!=null&&+s.akku<=20)||s.akkuStatus==="low"||s.akkuStatus==="critical");}
+/* Hinweise für die Startseite: schwache Batterie, Melder offline, keine Messung seit 24 Std. */
+function hinweise(d,jetzt){jetzt=jetzt||Date.now();var out=[];if(!d||!d.stand)return out;
+  var h=Math.round((jetzt-d.stand)/3600e3);if(h>=24)out.push({ic:"🌡",txt:"Raumklima: seit "+(h<48?h+" Std.":Math.round(h/24)+" Tagen")+" keine Messung",sub:"PC aus oder Aufgabe „Cockpit Raumklima“ prüfen (klima.log)",prio:9});
+  Object.keys(d.sensoren).forEach(function(sid){var s=d.sensoren[sid];
+    if(akkuNiedrig(s)){var kr=s.akkuStatus==="critical"||(s.akku!=null&&+s.akku<=5);out.push({ic:"🔋",txt:"Melder „"+s.name+"“: Batterie "+(s.akku!=null?s.akku+" %":kr?"fast leer":"schwach"),sub:"Batterie im Melder tauschen",prio:kr?20:13,rot:kr});}
+    if(s.online===false&&h<24)out.push({ic:"📡",txt:"Melder „"+s.name+"“ nicht erreichbar",sub:"Batterie oder Abstand zur Bridge prüfen",prio:12});});
+  return out;}
 function isoTag(t){var d=new Date(t);return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
 /* Stundenreihe der letzten n Stunden bis jetzt: [{t,v}] */
 function stunden(d,sid,n,jetzt){jetzt=jetzt||Date.now();var out=[],k=korr(d,sid),h0=new Date(jetzt);h0.setMinutes(0,0,0);
@@ -63,14 +80,16 @@ function planSvg(d,e,o){o=o||{};var pad=1.6,W=e.w+2*pad,H=e.h+2*pad,jetzt=o.jetz
   var s='<svg viewBox="'+(-pad)+" "+(-pad)+" "+W+" "+H+'" width="100%" style="display:block;touch-action:manipulation" role="img" aria-label="'+esc(e.name)+'">';
   (e.raeume||[]).slice().sort(function(a,b){return (b.aussen?1:0)-(a.aussen?1:0);}).forEach(function(r){var au=!!r.aussen;   /* Außenflächen zuerst, Wände liegen darüber */
     s+='<rect x="'+r.x+'" y="'+r.y+'" width="'+r.w+'" height="'+r.h+'" rx="0" fill="'+(au?"rgba(34,197,94,.06)":"rgba(148,163,184,.08)")+'" stroke="'+(au?"rgba(34,197,94,.35)":"rgba(148,163,184,.55)")+'" stroke-width="'+(au?0.05:0.08)+'"'+(au?' stroke-dasharray="0.25 0.2"':"")+"/>";
-    if(r.n)s+='<text x="'+(r.x+r.w/2)+'" y="'+(r.y+(r.ly!=null?r.ly:r.h/2)+0.15)+'" font-size="'+(r.fs||0.42)+'" fill="rgba(203,213,225,.55)" text-anchor="middle">'+esc(r.n)+"</text>";});
+    if(r.n)s+='<text x="'+(r.x+r.w/2)+'" y="'+(r.y+(r.ly!=null?r.ly:r.h/2)+0.15)+'" font-size="'+(r.fs||0.42)+'" fill="rgba(203,213,225,.55)" text-anchor="middle">'+esc(r.n)+"</text>";
+    var li=planLicht(d,r);if(li.an)s+='<text x="'+(r.x+r.w-0.25)+'" y="'+(r.y+0.62)+'" font-size="0.5" text-anchor="end"><title>'+esc(li.an+" von "+li.n+" Lampen an")+"</title>💡</text>";});
   plaetze(d).filter(function(p){return p.etage===e.id;}).forEach(function(p){var a=aktuell(d,p,jetzt),c=a.c,alt=a.alt!=null&&a.alt>180,sel=o.sel===p.id;
     var col=farbe(c),r=0.62;
     s+='<g style="cursor:pointer" onclick="'+(o.onTap||"")+"('"+esc(p.id)+"')\">"+
       (sel?'<circle cx="'+p.x+'" cy="'+p.y+'" r="'+(r+0.28)+'" fill="none" stroke="#fff" stroke-width="0.09"/>':"")+
       '<circle cx="'+p.x+'" cy="'+p.y+'" r="'+r+'" fill="'+col+'" fill-opacity="'+(alt||c==null?0.35:0.92)+'" stroke="'+(p.aussen?"#e2e8f0":"rgba(15,23,42,.6)")+'" stroke-width="0.06"'+(p.aussen?' stroke-dasharray="0.18 0.12"':"")+"/>"+
       '<text x="'+p.x+'" y="'+(p.y+0.17)+'" font-size="0.46" font-weight="700" fill="#0b1220" text-anchor="middle">'+(c==null?"?":Math.round(c))+"°</text>"+
-      '<text x="'+p.x+'" y="'+(p.y+r+0.5)+'" font-size="0.36" fill="rgba(226,232,240,.85)" text-anchor="middle">'+esc(p.label||a.name||p.name)+"</text></g>";});
+      '<text x="'+p.x+'" y="'+(p.y+r+0.5)+'" font-size="0.36" fill="rgba(226,232,240,.85)" text-anchor="middle">'+esc(p.label||a.name||p.name)+"</text>"+
+      (a.sid&&d.sensoren[a.sid].online===false?'<text x="'+(p.x+r*0.7)+'" y="'+(p.y-r*0.55)+'" font-size="0.42">⚠</text>':akkuNiedrig(a.sid&&d.sensoren[a.sid])?'<text x="'+(p.x+r*0.6)+'" y="'+(p.y-r*0.5)+'" font-size="0.42">🔋</text>':"")+"</g>";});
   return s+"</svg>";}
 
 /* Linien-Diagramm für eine oder mehrere Reihen [{name,farbe,punkte:[{t,v}]}] */
@@ -89,7 +108,7 @@ function chart(reihen,o){o=o||{};var W=340,H=o.h||190,pL=34,pR=10,pT=12,pB=26;
   for(var i=0;i<n;i+=every)s+='<text x="'+x(i)+'" y="'+(H-8)+'" fill="#5c7aaa" font-size="9" text-anchor="'+(i===0?"start":"middle")+'">'+esc(lab(reihen[0].punkte[i].t,i))+"</text>";
   return s+"</svg>";}
 
-return {blank:blank,norm:norm,merge:merge,sensorFuer:sensorFuer,plaetze:plaetze,aktuell:aktuell,ohnePlatz:ohnePlatz,stunden:stunden,tage:tage,heute:heute,
+return {lichtRaeume:lichtRaeume,planLicht:planLicht,akkuNiedrig:akkuNiedrig,hinweise:hinweise,blank:blank,norm:norm,merge:merge,sensorFuer:sensorFuer,plaetze:plaetze,aktuell:aktuell,ohnePlatz:ohnePlatz,stunden:stunden,tage:tage,heute:heute,
   korr:korr,farbe:farbe,planSvg:planSvg,chart:chart,n1:n1,isoTag:isoTag};
 })();
 if(typeof module!=="undefined")module.exports=KLIMA;
