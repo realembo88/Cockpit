@@ -1,5 +1,5 @@
 /* Haus → Technik → 🌡 Raumklima (KLIMA)
-   Temperaturen der Hue-Bewegungsmelder. Die Werte schreibt ein Skript auf dem PC stündlich in den Datenbereich „klima“
+   Temperaturen der Hue-Bewegungsmelder. Die Werte schreibt ein Skript auf dem PC alle 15 Minuten in den Datenbereich „klima“
    (dokumente/werkzeug/cockpit_klima.py). Plan, Räume und Melder-Plätze stehen nur in den privaten Daten (data.plan) –
    hier im Code steht nichts über das Haus.
 

@@ -3,7 +3,7 @@
 Cockpit · Raumklima
 Liest über die lokalen Hue Bridges die Temperatur, Batterie, Verbindung und Helligkeit der
 Philips-Hue-Bewegungsmelder sowie den Schaltzustand der Lampen (an/aus, je Raum) und schreibt sie
-stündlich in die Datei klima.json im privaten Daten-Repo. Bewegung wird bewusst nicht gelesen. Das Cockpit zeigt sie unter
+alle 15 Minuten in die Datei klima.json im privaten Daten-Repo. Bewegung wird bewusst nicht gelesen. Das Cockpit zeigt sie unter
 Haus → Technik → 🌡 Raumklima an – auch unterwegs am Handy.
 
 Benötigt nur Python 3.8+ (keine Zusatzpakete).

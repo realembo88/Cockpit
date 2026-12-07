@@ -243,20 +243,20 @@ function kAlter(min){if(min==null)return "–";if(min<60)return "vor "+min+" Min
 function vKlimaEinrichtung(offen){
   var dl=function(f,t){return '<a class="mini" style="display:inline-block;text-decoration:none;margin:4px 6px 0 0" href="../dokumente/werkzeug/'+f+'" download>⬇ '+t+"</a>";};
   return '<details class="panel"'+(offen?" open":"")+'><summary style="cursor:pointer;font-weight:700">🛠 Einrichtung am PC</summary><div class="note" style="margin-top:10px;font-size:12px">'+
-    "<p>Das Cockpit kann die Hue Bridges nicht selbst abfragen – sie sind nur im Heimnetz erreichbar. Deshalb liest ein kleines Skript auf dem PC die Melder stündlich aus und schreibt die Werte ins private Daten-Repo (<code>klima.json</code>). Die Zugangsschlüssel der Bridges bleiben in <code>hue_config.json</code> auf dem PC.</p>"+
+    "<p>Das Cockpit kann die Hue Bridges nicht selbst abfragen – sie sind nur im Heimnetz erreichbar. Deshalb liest ein kleines Skript auf dem PC die Melder alle 15 Minuten aus und schreibt die Werte ins private Daten-Repo (<code>klima.json</code>). Die Zugangsschlüssel der Bridges bleiben in <code>hue_config.json</code> auf dem PC.</p>"+
     "<ol style=\"padding-left:18px\"><li><b>GitHub-Token anlegen</b> (nur für dieses Skript): github.com → Profilbild → Settings → Developer settings → Personal access tokens → <i>Fine-grained tokens</i> → Generate new token. Name „Cockpit Raumklima“, Ablauf z. B. 1 Jahr, Repository access: <i>Only select repositories</i> → <code>cockpit-daten</code>, Permissions → Repository permissions → <i>Contents: Read and write</i>. Token erzeugen und kopieren.</li>"+
     "<li><b>Token auf dem PC ablegen:</b> Windows-Taste → „Umgebungsvariablen für dieses Konto bearbeiten“ → Neu → Name <code>COCKPIT_KLIMA_TOKEN</code>, Wert = Token → OK. Den Token nirgends sonst speichern und nicht in einen Chat kopieren.</li>"+
     "<li><b>Dateien herunterladen</b> und in den Ordner legen, in dem <code>hue_config.json</code> liegt (dort, wo dein Hue-Skript liegt):<br>"+dl("cockpit_klima.py","cockpit_klima.py")+dl("Cockpit-Raumklima-einrichten.bat","Cockpit-Raumklima-einrichten.bat")+"</li>"+
     "<li><b>Testen:</b> Doppelklick auf <code>cockpit_klima.py</code> – es zeigt die Temperaturen und am Ende „OK: … Melder gespeichert“. Danach erscheinen sie hier.</li>"+
-    "<li><b>Stündlich laufen lassen:</b> Doppelklick auf <code>Cockpit-Raumklima-einrichten.bat</code> – legt die Aufgabe „Cockpit Raumklima“ an (5 Minuten nach der Anmeldung, dann stündlich, ohne Fenster).</li></ol>"+
+    "<li><b>Regelmäßig laufen lassen:</b> Doppelklick auf <code>Cockpit-Raumklima-einrichten.bat</code> – legt die Aufgabe „Cockpit Raumklima“ an (alle 15 Minuten und kurz nach der Anmeldung, ohne Fenster).</li></ol>"+
     "<p>Protokoll: <code>klima.log</code> neben dem Skript. Läuft der Token ab, steht dort „GitHub lehnt den Token ab“ – dann einen neuen anlegen und die Umgebungsvariable ersetzen. Entfernen: <code>schtasks /delete /tn \"Cockpit Raumklima\" /f</code>.</p></div></details>";}
 /* „Jetzt messen“ nur am PC: startet über cockpit-ablage://klima die Aufgabe „Cockpit Raumklima“ */
 function kPC(){return !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||"");}
 function vKlima(){
   var d=kd,jetzt=Date.now(),P=KLIMA.plaetze(d),h="";
   if(!d.stand)return '<div class="empty"><div class="big">🌡</div>Noch keine Messwerte.<br><span class="small">Sobald das Skript auf dem PC läuft, erscheinen hier die Temperaturen der Hue-Bewegungsmelder.</span></div>'+vKlimaEinrichtung(true);
-  var alt=Math.round((jetzt-d.stand)/60000),warn=alt>150,ml=st.kLaeuft;
-  h+='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-4px 0 10px"><div class="note" style="flex:1;min-width:180px;font-size:12px'+(warn?";color:#fca5a5":"")+'">Letzte Messung '+kAlter(alt)+" ("+kZeit(d.stand)+" Uhr)"+(warn?" – läuft der PC bzw. die Aufgabe „Cockpit Raumklima“? Siehe klima.log.":" · stündlich vom PC")+"</div>"+
+  var alt=Math.round((jetzt-d.stand)/60000),warn=alt>45,ml=st.kLaeuft;
+  h+='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-4px 0 10px"><div class="note" style="flex:1;min-width:180px;font-size:12px'+(warn?";color:#fca5a5":"")+'">Letzte Messung '+kAlter(alt)+" ("+kZeit(d.stand)+" Uhr)"+(warn?" – läuft der PC bzw. die Aufgabe „Cockpit Raumklima“? Siehe klima.log.":" · alle 15 Min. vom PC")+"</div>"+
     '<button class="mini" onclick="H2.kNeu()" title="Neueste Werte von GitHub holen">↻ Neu laden</button>'+
     (kPC()?'<button class="mini'+(ml?" ok":"")+'" onclick="H2.kMessen()"'+(ml?" disabled":"")+' title="Startet auf diesem PC sofort eine Messung">'+(ml?"⏳ Messung läuft …":"📡 Jetzt messen")+"</button>":"")+"</div>";
   if(st.kMsg)h+='<div class="note" style="margin:-4px 0 10px;font-size:12px;color:#fcd34d">'+esc(st.kMsg)+"</div>";
@@ -292,7 +292,7 @@ function vKlima(){
     h+="</div>";}
   /* Licht: aktueller Stand je Hue-Raum */
   if(d.licht.lampen.length){var lr=KLIMA.lichtRaeume(d),an=Object.keys(lr).filter(function(k){return lr[k].an;}).sort(),aus=Object.keys(lr).filter(function(k){return !lr[k].an;}).sort();
-    h+='<div class="panel"><h3 style="margin:0 0 4px">💡 Licht</h3><div class="note" style="margin-bottom:6px">Stand '+kZeit(d.licht.stand)+" Uhr (stündlich vom PC) · schalten weiter über die Hue-App</div>"+
+    h+='<div class="panel"><h3 style="margin:0 0 4px">💡 Licht</h3><div class="note" style="margin-bottom:6px">Stand '+kZeit(d.licht.stand)+" Uhr (alle 15 Min. vom PC) · schalten weiter über die Hue-App</div>"+
       (an.length?an.map(function(k){var r=lr[k];return '<div style="padding:6px 0;border-top:1px solid var(--border)"><b>💡 '+esc(k)+'</b> <span class="small muted">'+r.an+" von "+r.n+" an</span><br><span class=\"small muted\">"+r.lampen.filter(function(l){return l.an;}).map(function(l){return esc(l.n)+(l.hell&&l.hell<100?" ("+l.hell+" %)":"");}).join(", ")+"</span></div>";}).join(""):'<div class="small muted" style="padding:6px 0">Alle Lampen sind aus.</div>')+
       (aus.length?'<div class="note" style="margin-top:6px">Aus: '+aus.map(esc).join(", ")+"</div>":"")+"</div>";}
   return h+vKlimaEinrichtung(false);}
