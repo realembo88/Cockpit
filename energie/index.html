@@ -688,6 +688,9 @@ const fE=n=>n===null?'–':Cockpit.priv()?'•••\u202f\u20ac':(n<0?'\u2212\u
 const fP=n=>n===null?'–':fN(n,1)+'\u202f%';
 function fromLabel(from){if(!from)return '–';const[y,m]=from.split('-');return MO[parseInt(m,10)-1]+' '+y;}
 
+/* runde Achsen in allen Diagrammen (Schritte 1/2/2,5/5 × 10^k, z. B. 500, 1.000, 2.500) */
+function runde(sc){if(sc.min==null||sc.max==null||!isFinite(sc.min)||!isFinite(sc.max)||sc.options.max!=null)return;const a=Cockpit.niceAxis(Math.min(0,sc.min),sc.max,4);sc.min=a.mn;sc.max=a.mx;sc.$runde=a;}
+function rundeTicks(sc){const a=sc.$runde;if(!a)return;sc.min=a.mn;sc.max=a.mx;sc.ticks=a.ticks.map(v=>({value:v}));}
 const C={gas:'#F97316',wat:'#38BDF8',stb:'#FACC15',pv:'#00C853',ein:'#C084FC',pvg:'#A3E635',sp:'#2DD4BF',cur:'#E2E8F0',gr:'rgba(255,255,255,.06)',tx:'#5c7aaa'};
 const charts={};
 function mkC(id,cfg){if(typeof Chart==='undefined')return;if(charts[id]){charts[id].destroy();delete charts[id]}const el=document.getElementById(id);if(el)charts[id]=new Chart(el,cfg);}
@@ -905,7 +908,7 @@ function doCharts(){
   const a=dashData(yr),b=dashData(pyr);
   const base={responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{titleFont:{size:11},bodyFont:{size:11}}},
     scales:{x:{ticks:{color:C.tx,font:{size:10},autoSkip:false,maxRotation:0},grid:{color:C.gr}},
-            y:{ticks:{color:C.tx,font:{size:10}},grid:{color:C.gr},beginAtZero:true}}};
+            y:{ticks:{color:C.tx,font:{size:10}},grid:{color:C.gr},beginAtZero:true,afterDataLimits:runde,afterBuildTicks:rundeTicks}}};
   mkC('chCost',{type:'bar',data:{labels:tLabels(S.year),datasets:[
     {label:'Wasser',data:a.wc.map(c=>c.tot),backgroundColor:C.wat,stack:'k'},
     {label:'Gas',data:a.gc.map(c=>c.tot),backgroundColor:C.gas,stack:'k'},

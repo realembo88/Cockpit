@@ -458,8 +458,8 @@ function vWirkung(t){
   var last=W.monate[W.monate.length-1].ym,ms=[];for(var q=23;q>=0;q--){var dd=new Date(+last.slice(0,4),+last.slice(5,7)-1-q,1),k=dd.getFullYear()+"-"+("0"+(dd.getMonth()+1)).slice(-2);ms.push(by[k]||{ym:k,kennzahl:null});}
   ms.forEach(function(m){if(m.kennzahl>mx)mx=m.kennzahl;});
   var aend=TECH.aktiv(t.log).filter(function(g){return /^HK/i.test(g.bereich||"")&&g.datum;}).map(function(g){return g.datum.slice(0,7);});
-  if(mx){var W2=340,H=150,pL=30,pB=26,pT=10,bw=(W2-pL-6)/ms.length,s='<svg viewBox="0 0 '+W2+" "+H+'" width="100%" role="img" aria-label="Heizenergie je Heizgradtag pro Monat">';
-    for(var g=0;g<=2;g++){var gy=pT+(H-pT-pB)*(1-g/2);s+='<line x1="'+pL+'" y1="'+gy+'" x2="'+(W2-6)+'" y2="'+gy+'" stroke="#1e2a4a" stroke-dasharray="3 3"/><text x="'+(pL-4)+'" y="'+(gy+3)+'" fill="#5c7aaa" font-size="9" text-anchor="end">'+C.num(mx*g/2,1)+"</text>";}
+  if(mx){var axH=C.niceAxis(0,mx,2);mx=axH.mx;var W2=340,H=150,pL=30,pB=26,pT=10,bw=(W2-pL-6)/ms.length,s='<svg viewBox="0 0 '+W2+" "+H+'" width="100%" role="img" aria-label="Heizenergie je Heizgradtag pro Monat">';
+    axH.ticks.forEach(function(gv){var gy=pT+(H-pT-pB)*(1-gv/mx);s+='<line x1="'+pL+'" y1="'+gy+'" x2="'+(W2-6)+'" y2="'+gy+'" stroke="#1e2a4a" stroke-dasharray="3 3"/><text x="'+(pL-4)+'" y="'+(gy+3)+'" fill="#5c7aaa" font-size="9" text-anchor="end">'+C.axisFmt(gv,axH.step)+"</text>";});
     ms.forEach(function(m,i){var x=pL+i*bw;
       if(aend.indexOf(m.ym)>-1)s+='<line x1="'+(x+bw/2)+'" y1="'+pT+'" x2="'+(x+bw/2)+'" y2="'+(H-pB)+'" stroke="#fde68a" stroke-dasharray="2 2"/><circle cx="'+(x+bw/2)+'" cy="'+pT+'" r="3" fill="#fde68a"><title>Änderung im '+m.ym+"</title></circle>";
       if(m.kennzahl!=null){var bh=(H-pT-pB)*m.kennzahl/mx;s+='<rect x="'+(x+1)+'" y="'+(H-pB-bh)+'" width="'+Math.max(2,bw-2)+'" height="'+bh+'" rx="2" fill="#fb923c"><title>'+m.ym+": "+C.num(m.kennzahl,2)+" kWh je Heizgradtag ("+m.hgt+" HGT)</title></rect>";}

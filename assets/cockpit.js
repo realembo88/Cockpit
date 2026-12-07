@@ -373,9 +373,9 @@ function topbar(o){
 
 /* ---------------- Diagramme (SVG, ohne Bibliothek) ---------------- */
 function axisFmt(v,step){var a=Math.abs(v);if(step!=null){var d=step>=1?0:step>=0.1?1:2;return a>=1000&&d===0?int(v):num(v,d);}return a>=1000?int(v):num(v,a>=50?0:1);}
-/* runde Achsenwerte: Schrittweite 1/2/5 × 10^k, Grenzen auf ganze Schritte, 3–6 Linien */
-function niceAxis(mn,mx,ziel){ziel=ziel||3;var roh=(mx-mn)/ziel,p=Math.pow(10,Math.floor(Math.log10(roh))),f=roh/p,
-  step=(f<=1?1:f<=2?2:f<=5?5:10)*p;var a=Math.floor(mn/step+1e-9)*step,b=Math.ceil(mx/step-1e-9)*step;if(b===a)b=a+step;
+/* runde Achsenwerte: Schrittweite 1/2/2,5/5 × 10^k (2,5 erst ab 25, also 25/250/2.500 …), Grenzen auf ganze Schritte, 3–6 Linien */
+function niceAxis(mn,mx,ziel){ziel=ziel||3;if(!(mx>mn))mx=mn+1;var roh=(mx-mn)/ziel,p=Math.pow(10,Math.floor(Math.log10(roh))),f=roh/p,
+  step=(f<=1?1:f<=2?2:f<=2.5&&p>=10?2.5:f<=5?5:10)*p;var a=Math.floor(mn/step+1e-9)*step,b=Math.ceil(mx/step-1e-9)*step;if(b===a)b=a+step;
   var t=[];for(var v=a;v<=b+step/2;v+=step)t.push(Math.round(v/step)*step);return {mn:a,mx:b,step:step,ticks:t};}
 function lineChart(points,o){
   o=o||{};var W=340,H=o.h||200,pL=40,pR=12,pT=14,pB=32;
@@ -477,7 +477,7 @@ window.Cockpit={
   priv:priv,setPriv:setPriv,togglePriv:togglePriv,eurRaw:eurRaw,maskText:maskText,eyeButton:eyeButton,
   getLocal:getLocal,save:save,registerMerge:registerMerge,versions:versions,versionAt:versionAt,getBackup:getBackup,pull:pull,push:push,autoPull:autoPull,
   onStatus:onStatus,paintStatus:paintStatus,topbar:topbar,
-  lineChart:lineChart,barChart:barChart,downloadText:downloadText,readFile:readFile,
+  lineChart:lineChart,barChart:barChart,niceAxis:niceAxis,axisFmt:axisFmt,downloadText:downloadText,readFile:readFile,
   kacheln:kacheln,kachelAus:kachelAus,kachelOrdnung:kachelOrdnung,kachelKlick:kachelKlick,kachelCfg:kachelCfg,kachelSet:kachelSet,KACHEL_STANDARD:KACHEL_STANDARD,
   localOnly:LOCAL_ONLY,makeBackup:makeBackup,parseBackup:parseBackup,saveBackup:saveBackup,restoreArea:restoreArea,lastBackup:lastBackup,canShareFiles:canShareFiles
 };
