@@ -83,14 +83,27 @@ function planSvg(d,e,o){o=o||{};var pad=1.6,W=e.w+2*pad,H=e.h+2*pad,jetzt=o.jetz
     if(r.n)s+='<text x="'+(r.x+r.w/2)+'" y="'+(r.y+(r.ly!=null?r.ly:r.h/2)+0.15)+'" font-size="'+(r.fs||0.42)+'" fill="rgba(203,213,225,.55)" text-anchor="middle">'+esc(r.n)+"</text>";
     var li=planLicht(d,r);if(li.an)s+='<text x="'+(r.x+r.w-0.25)+'" y="'+(r.y+0.62)+'" font-size="0.5" text-anchor="end"><title>'+esc(li.an+" von "+li.n+" Lampen an")+"</title>💡</text>";});
   plaetze(d).filter(function(p){return p.etage===e.id;}).forEach(function(p){var a=aktuell(d,p,jetzt),c=a.c,alt=a.alt!=null&&a.alt>180,sel=o.sel===p.id;
-    var col=farbe(c),r=0.62;
-    s+='<g style="cursor:pointer" onclick="'+(o.onTap||"")+"('"+esc(p.id)+"')\">"+
-      (sel?'<circle cx="'+p.x+'" cy="'+p.y+'" r="'+(r+0.28)+'" fill="none" stroke="#fff" stroke-width="0.09"/>':"")+
+    var col=farbe(c),r=0.62,sn=a.sid&&d.sensoren[a.sid],R=r+0.2,tt=ringTitel(sn);
+    s+='<g style="cursor:pointer" onclick="'+(o.onTap||"")+"('"+esc(p.id)+"')\">"+(tt?"<title>"+esc(tt)+"</title>":"")+
+      (sel?'<circle cx="'+p.x+'" cy="'+p.y+'" r="'+(R+0.24)+'" fill="none" stroke="#fff" stroke-width="0.07"/>':"")+ringSvg(p.x,p.y,R,sn)+
       '<circle cx="'+p.x+'" cy="'+p.y+'" r="'+r+'" fill="'+col+'" fill-opacity="'+(alt||c==null?0.35:0.92)+'" stroke="'+(p.aussen?"#e2e8f0":"rgba(15,23,42,.6)")+'" stroke-width="0.06"'+(p.aussen?' stroke-dasharray="0.18 0.12"':"")+"/>"+
       '<text x="'+p.x+'" y="'+(p.y+0.17)+'" font-size="0.46" font-weight="700" fill="#0b1220" text-anchor="middle">'+(c==null?"?":Math.round(c))+"°</text>"+
-      '<text x="'+p.x+'" y="'+(p.y+r+0.5)+'" font-size="0.36" fill="rgba(226,232,240,.85)" text-anchor="middle">'+esc(p.label||a.name||p.name)+"</text>"+
-      (a.sid&&d.sensoren[a.sid].online===false?'<text x="'+(p.x+r*0.7)+'" y="'+(p.y-r*0.55)+'" font-size="0.42">⚠</text>':akkuNiedrig(a.sid&&d.sensoren[a.sid])?'<text x="'+(p.x+r*0.6)+'" y="'+(p.y-r*0.5)+'" font-size="0.42">🔋</text>':"")+"</g>";});
+      '<text x="'+p.x+'" y="'+(p.y+R+0.48)+'" font-size="0.36" fill="rgba(226,232,240,.85)" text-anchor="middle">'+esc(p.label||a.name||p.name)+"</text>"+
+      (sn&&sn.online===false?'<text x="'+(p.x+R*0.75)+'" y="'+(p.y-R*0.6)+'" font-size="0.42">⚠</text>':akkuNiedrig(sn)?'<text x="'+(p.x+R*0.7)+'" y="'+(p.y-R*0.6)+'" font-size="0.42">🔋</text>':"")+"</g>";});
   return s+"</svg>";}
+
+/* Ring um den Temperaturkreis: links Batterie (grün→rot, grau = leer), rechts Helligkeit (orange, log. bis 10.000 lx).
+   Beide Hälften füllen sich von unten nach oben. */
+function luxAnteil(lx){return lx==null||!(lx>0)?0:Math.min(1,Math.log(1+lx)/Math.log(10001));}
+function akkuFarbe(a){return "hsl("+Math.round(120*Math.max(0,Math.min(100,a))/100)+",80%,50%)";}
+function ringSvg(cx,cy,R,sn){if(!sn)return "";var g=5,w=0.15;
+  function pt(w0){var r=w0*Math.PI/180;return (cx+R*Math.cos(r)).toFixed(3)+" "+(cy+R*Math.sin(r)).toFixed(3);}
+  function bogen(a0,a1,f,col,op){return '<path d="M'+pt(a0)+" A"+R+" "+R+" 0 0 "+(a1>a0?1:0)+" "+pt(a1)+'" fill="none" stroke="'+col+'" stroke-width="'+w+'" stroke-linecap="round"'+(op?' stroke-opacity="'+op+'"':"")+"/>";}
+  var s=bogen(90+g,270-g,1,"#64748b",0.45)+bogen(90-g,-90+g,1,"#64748b",0.45);
+  var a=sn.akku;if(a!=null&&a>0)s+=bogen(90+g,90+g+(180-2*g)*Math.min(100,a)/100,1,akkuFarbe(a));
+  var f=luxAnteil(sn.lux);if(f>0.01)s+=bogen(90-g,90-g-(180-2*g)*f,1,"#fb923c");
+  return s;}
+function ringTitel(sn){if(!sn)return "";var t=[];if(sn.akku!=null)t.push("Batterie "+Math.round(sn.akku)+" %");if(sn.lux!=null)t.push("Helligkeit "+Math.round(sn.lux).toLocaleString("de-DE")+" lx");return t.join(" · ");}
 
 /* Linien-Diagramm für eine oder mehrere Reihen [{name,farbe,punkte:[{t,v}]}] */
 function chart(reihen,o){o=o||{};var W=340,H=o.h||190,pL=34,pR=10,pT=12,pB=26;
@@ -108,7 +121,7 @@ function chart(reihen,o){o=o||{};var W=340,H=o.h||190,pL=34,pR=10,pT=12,pB=26;
   for(var i=0;i<n;i+=every)s+='<text x="'+x(i)+'" y="'+(H-8)+'" fill="#5c7aaa" font-size="9" text-anchor="'+(i===0?"start":"middle")+'">'+esc(lab(reihen[0].punkte[i].t,i))+"</text>";
   return s+"</svg>";}
 
-return {lichtRaeume:lichtRaeume,planLicht:planLicht,akkuNiedrig:akkuNiedrig,hinweise:hinweise,blank:blank,norm:norm,merge:merge,sensorFuer:sensorFuer,plaetze:plaetze,aktuell:aktuell,ohnePlatz:ohnePlatz,stunden:stunden,tage:tage,heute:heute,
+return {lichtRaeume:lichtRaeume,planLicht:planLicht,akkuNiedrig:akkuNiedrig,ringSvg:ringSvg,luxAnteil:luxAnteil,akkuFarbe:akkuFarbe,hinweise:hinweise,blank:blank,norm:norm,merge:merge,sensorFuer:sensorFuer,plaetze:plaetze,aktuell:aktuell,ohnePlatz:ohnePlatz,stunden:stunden,tage:tage,heute:heute,
   korr:korr,farbe:farbe,planSvg:planSvg,chart:chart,n1:n1,isoTag:isoTag};
 })();
 if(typeof module!=="undefined")module.exports=KLIMA;
