@@ -87,8 +87,11 @@ try {
   $t = New-ScheduledTaskTrigger -AtLogOn -User $benutzer
   $t.Delay = 'PT10M'
   $t.Repetition = $wdh
-  Register-ScheduledTask -TaskName $aufgabe -Action $akt -Trigger $t -Settings $einst -Principal $wer -Description $text -Force | Out-Null
-  $art = 'Anmeldung + 10 Minuten, danach stuendlich'
+  # Zweiter Ausloeser nach Uhrzeit: Der Anmelde-Ausloeser wiederholt erst nach der naechsten Anmeldung.
+  $tz = New-ScheduledTaskTrigger -Once -At ((Get-Date).AddMinutes(10)) -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Days 1)
+  try { $tz.Repetition.Duration = $null } catch { $tz.Repetition.Duration = 'P3650D' }
+  Register-ScheduledTask -TaskName $aufgabe -Action $akt -Trigger @($t, $tz) -Settings $einst -Principal $wer -Description $text -Force | Out-Null
+  $art = 'stuendlich ab jetzt und 10 Minuten nach jeder Anmeldung'
 } catch {
   # Manche Windows-Versionen erlauben Anmelde-Ausloeser nur mit Administratorrechten.
   # Dann: stuendlich nach Uhrzeit, verpasste Laeufe holt Windows nach dem Start nach.
