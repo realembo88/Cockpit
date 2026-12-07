@@ -288,7 +288,7 @@ function autoImport(d,blocks,file){
 
 /* Bestätigte Fixkosten (erkannt + manuell) – auch für Verträge und Startseite */
 function fixkosten(d,opt){opt=opt||{};d=d||{};var tx=d.tx||[],R=d.rules||DEFAULT_RULES,fx=d.fix||{};setPartnerMap(d.pmap,d.tmap,d.zmap);
-  var ref=tx.reduce(function(m,t){return t.d>m?t.d:m;},"0000"),today=opt.today||new Date().toISOString().slice(0,10);
+  var ref=tx.reduce(function(m,t){return t.d>m?t.d:m;},"0000"),today=opt.today||/* heute in Ortszeit */(function(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);})(new Date());
   var det=recurring(tx,R,{ref:ref}).map(function(x){var o=fx[x.key]||{};x.src="auto";x.status=o.s||"neu";if(o.name)x.name=o.name;x.grp=o.grp||x.cat;
     var k=(d.konten||{})[x.konto];x.ber=k?k.bereich:"privat";return x;});
   var man=Object.keys(d.fixMan||{}).map(function(i){return d.fixMan[i];}).filter(function(m){return m&&!m.del;}).map(function(m){

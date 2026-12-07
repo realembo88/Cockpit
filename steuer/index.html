@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' blob:; object-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://api.frankfurter.dev https://api.frankfurter.app https://api.gold-api.com https://finnhub.io https://api.allorigins.win https://api.open-meteo.com https://archive-api.open-meteo.com https://geocoding-api.open-meteo.com https://login.smoobu.com https://cdnjs.cloudflare.com; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
 <title>Cockpit · Steuer</title>
@@ -132,7 +133,7 @@ function persist(){data._summary=summaryFor(data);C.save(AREA,data);}
 function flash(t,warn){st.flash={t:t,warn:!!warn};render();clearTimeout(flash.tm);flash.tm=setTimeout(function(){st.flash=null;render();},warn?4500:2400);}
 function esc(s){return C.esc(s);}
 function eur(v,d){return C.eur(v,d==null?2:d);}
-function pnum(v){return S.num(v);}
+function pnum(v){if(v==null||String(v).trim()==="")return null;var n=C.parseNum(v);return isNaN(n)?null:n;}
 function post(id){return data.posten.filter(function(p){return p.id===id&&!p.del;})[0];}
 function persName(k){var p=data.personen.filter(function(x){return x.k===k;})[0];return p?p.n:"";}
 
@@ -141,7 +142,7 @@ function ctx(){
   var f=C.getLocal("finanzen",null)||{},R=Array.isArray(f.rules)?f.rules:FIN.DEFAULT_RULES;FIN.setPartnerMap(f.pmap||{},f.tmap||{},f.zmap||{});
   var h=C.getLocal("haus",null),fw=C.getLocal("ferienwohnung",null);
   return {fin:{tx:Array.isArray(f.tx)?f.tx:[],rules:R,konten:f.konten||{}},F:FIN,haus:h,HS:window.HAUS,
-    heute:new Date().toISOString().slice(0,10),bookings:fw&&fw.bookings?Object.keys(fw.bookings).map(function(k){return fw.bookings[k];}):[],apt:h&&h.einst?h.einst.apt:null,en:C.getLocal("energie",null),
+    heute:C.today(),bookings:fw&&fw.bookings?Object.keys(fw.bookings).map(function(k){return fw.bookings[k];}):[],apt:h&&h.einst?h.einst.apt:null,en:C.getLocal("energie",null),
     vt:C.getLocal("vertraege",null),VT:window.VERTR,idx:(function(){var d=C.getLocal("dokumente",null);return d&&Array.isArray(d.index)?d.index:[];})(),over:(data.einst&&data.einst.docJahr)||{},fix:(function(){var l=null;return function(){if(!l){try{l=FIN.fixkosten(f).list;}catch(e){l=[];}}return l;};})()};
 }
 var CTX=null,COMP=null,VJ=null;

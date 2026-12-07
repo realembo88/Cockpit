@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' blob:; object-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://api.frankfurter.dev https://api.frankfurter.app https://api.gold-api.com https://finnhub.io https://api.allorigins.win https://api.open-meteo.com https://archive-api.open-meteo.com https://geocoding-api.open-meteo.com https://login.smoobu.com https://cdnjs.cloudflare.com; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
 <title>Cockpit · Auto</title>
@@ -130,7 +131,7 @@ function wbBox(){
   var e=C.getLocal("energie",null),ss=(e&&e.wallbox&&e.wallbox.sessions)||[];
   if(!ss.length)return '<div class="small muted" style="margin:-4px 0 12px">💡 Tipp: Übernimm unter <b>Energie → Strom → Wallbox</b> deine Ladungen aus evcc, dann werden sie hier automatisch vorgeschlagen.</div>';
   var c=cd(),last=c.entries.length?c.entries[c.entries.length-1]:null,from,fromTxt;
-  if(last){var made=new Date(last.id);from=(!isNaN(made)&&made.toISOString().slice(0,10)===last.date)?last.id:new Date(last.date+"T23:59:59").getTime();fromTxt=new Date(last.date).toLocaleDateString("de-DE");}
+  if(last){var made=new Date(last.id);from=(!isNaN(made)&&C.isoTag(made)===last.date)?last.id:new Date(last.date+"T23:59:59").getTime();fromTxt=new Date(last.date).toLocaleDateString("de-DE");}
   else if(c.startDate){from=new Date(c.startDate+"T00:00:00").getTime();fromTxt=new Date(c.startDate).toLocaleDateString("de-DE");}
   else return '<div class="small muted" style="margin:-4px 0 12px">🔌 Wallbox-Vorschläge gibt es ab dem nächsten Eintrag (es fehlt noch ein Startdatum).</div>';
   var fd=st.form.date||C.today(),to=fd===C.today()?Date.now():new Date(fd+"T23:59:59").getTime();

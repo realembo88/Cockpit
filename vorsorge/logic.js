@@ -150,7 +150,7 @@ function menge(d,q){d=norm(d);if(q==="water")return wasser(d);var f=FOOD.filter(
 function tageSeit(iso,heute){return Math.round((new Date(heute+"T12:00:00")-new Date(iso+"T12:00:00"))/DAY);}
 /* Durchsicht fällig: nie erfasst oder älter als ein halbes Jahr */
 function faellig(d,heute){d=norm(d);return !d.durchsicht||tageSeit(d.durchsicht,heute)>=DURCHSICHT;}
-function summary(d,heute){d=norm(d);heute=heute||new Date().toISOString().slice(0,10);var f=fortschritt(d);
+function summary(d,heute){d=norm(d);heute=heute||/* heute in Ortszeit */(function(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);})(new Date());var f=fortschritt(d);
   var ab=ablauf(d,heute);if(ab.length)return {k:f.n+" / "+f.von,s:ab[0].tage<0?(ab.length===1?"1 Produkt abgelaufen":ab.length+" Produkte laufen ab"):(ab.length===1?"1 Produkt läuft bald ab":ab.length+" Produkte laufen bald ab")};
   return {k:f.n+" / "+f.von,s:d.durchsicht?(faellig(d,heute)?"Durchsicht fällig":"Durchgesehen "+d.durchsicht.split("-").reverse().join(".")):"Haken setzen, was vorhanden ist"};}
 return {FOOD:FOOD,SECTIONS:SECTIONS,TAGE:TAGE,DURCHSICHT:DURCHSICHT,blank:blank,norm:norm,merge:merge,ok:ok,haken:haken,punkt:punkt,einheit:einheit,einheiten:einheiten,zahl:zahl,linkOk:linkOk,produkte:produkte,prodSetze:prodSetze,prodBestand:prodBestand,prodLoeschen:prodLoeschen,

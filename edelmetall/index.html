@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' blob:; object-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://api.frankfurter.dev https://api.frankfurter.app https://api.gold-api.com https://finnhub.io https://api.allorigins.win https://api.open-meteo.com https://archive-api.open-meteo.com https://geocoding-api.open-meteo.com https://login.smoobu.com https://cdnjs.cloudflare.com; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
 <title>Cockpit · Edelmetalle</title>
@@ -310,7 +311,7 @@ function vStocks(){
     (d.t?'<div class="small muted" style="margin-top:4px">Kurs vom '+new Date(d.t).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+" · "+C.esc(st.stockSrc)+"</div>":"")+"</div>";
   if(st.stockErr&&!st.loading)h+='<div class="banner">⚠ '+C.esc(st.stockErr)+"</div>";
   if(d.hist&&d.hist.length>1)h+='<div class="panel"><h3 style="color:'+s.color+'">Kursverlauf 1 Monat ($)</h3>'+C.lineChart(d.hist,{color:s.color,fmt:function(v){return C.num(v,2)+" $";}})+'<div class="note">Echte Kurshistorie via '+C.esc(st.stockSrc)+"</div></div>";
-  h+='<div class="panel"><h3>Bestand bearbeiten</h3><div class="row2"><div class="field"><label>Stückzahl</label><input id="s-sh" inputmode="decimal" value="'+(hold.shares||0)+'"></div><div class="field"><label>Einkauf gesamt (€)</label><input id="s-ek" inputmode="decimal" value="'+(hold.einstand||"")+'" placeholder="optional"></div></div><button class="btn full" onclick="E.saveStock()">Speichern</button></div>';
+  h+='<div class="panel"><h3>Bestand bearbeiten</h3><div class="row2"><div class="field"><label>Stückzahl</label><input id="s-sh" inputmode="decimal" value="'+String(hold.shares||0).replace(".",",")+'"></div><div class="field"><label>Einkauf gesamt (€)</label><input id="s-ek" inputmode="decimal" value="'+String(hold.einstand||"").replace(".",",")+'" placeholder="optional"></div></div><button class="btn full" onclick="E.saveStock()">Speichern</button></div>';
   h+='<div class="panel"><h3>Ersatz-Kursquelle (optional)</h3><div class="note" style="margin-bottom:10px">Den Kurs holt normalerweise eine kleine Aufgabe auf GitHub (Yahoo Finance, Ersatz Stooq) – werktags alle 20 Minuten zur US-Handelszeit, sonst einmal täglich. Dabei werden nur öffentliche Kurse abgefragt, nicht dein Bestand. Fällt das aus, springt ein kostenloser Finnhub-Schlüssel ein. Er bleibt nur auf diesem Gerät.</div>'+
     '<div class="field"><label>Finnhub-Key</label><input id="fh" type="password" autocomplete="off" value="'+C.esc(st.fh)+'"></div><button class="btn ghost full" onclick="E.saveFh()">Key speichern</button></div>';
   return h;

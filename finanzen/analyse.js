@@ -160,7 +160,7 @@ function gruppeKategorie(d,key,c){var now=Date.now(),n=0;(d.tx||[]).forEach(func
 function normName(s){var w=String(s||"").toLowerCase().replace(/^visa\s+/,"").replace(/[^a-zäöüß0-9 ]+/g," ").split(/\s+/)
   .filter(function(x){return x.length>=3&&!/^(gmbh|mbh|the|und|der|die|das|ag|kg|co|inc|ltd|sarl|sca|cie|europe|deutschland|germany|payments|niederlassung|online)$/.test(x);});
   return w[0]||"";}
-function aboListe(d,opt){opt=opt||{};var A=FIN.fixkosten(d,{today:opt.heute}),R=d.rules||FIN.DEFAULT_RULES,S=d.abo||{},V=opt.vertraege||null,heute=opt.heute||new Date().toISOString().slice(0,10);
+function aboListe(d,opt){opt=opt||{};var A=FIN.fixkosten(d,{today:opt.heute}),R=d.rules||FIN.DEFAULT_RULES,S=d.abo||{},V=opt.vertraege||null,heute=opt.heute||/* heute in Ortszeit */(function(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);})(new Date());
   var vByKey={};if(V&&V.vertraege)Object.keys(V.vertraege).forEach(function(id){var v=V.vertraege[id];if(v&&!v.del&&v.fixKey)vByKey[v.fixKey]=v;});
   var bis24=FIN.addMonths(heute,-24),I=intern(d),byId={};(d.tx||[]).forEach(function(t){byId[t.id]=t;});
   /* überwiegend Umbuchungen zwischen eigenen Konten → kein Vertrag */

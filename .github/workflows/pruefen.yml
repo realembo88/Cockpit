@@ -1,0 +1,61 @@
+# Prüft nach jedem Push den Code (Tests) und setzt die Versionsnummer des Offline-Speichers (sw.js) von selbst.
+# Die App selbst braucht keine Pakete – die Tests laufen mit dem Node, das GitHub mitbringt.
+name: Prüfen
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pruefen-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  TZ: Europe/Berlin
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests ausführen
+        run: node --test tests/*.test.js
+
+  version:
+    name: Versionsnummer des Offline-Speichers
+    # nur auf main; läuft auch, wenn ein Test rot ist – die Seite wird ohnehin veröffentlicht
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write   # sw.js zurückschreiben
+      pages: write      # Veröffentlichung neu anstoßen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Versionsnummer anpassen
+        id: v
+        run: |
+          node tools/version.js
+          if git diff --quiet -- sw.js; then echo "neu=nein" >> "$GITHUB_OUTPUT"; else echo "neu=ja" >> "$GITHUB_OUTPUT"; fi
+      - name: sw.js speichern
+        if: steps.v.outputs.neu == 'ja'
+        run: |
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sw.js && git commit -qm "Offline-Speicher: Versionsnummer angepasst"
+          # falls inzwischen ein weiterer Push kam: dessen Lauf setzt die Nummer selbst
+          git push -q || echo "::notice::Push abgelehnt (neuerer Stand auf main) – der nächste Lauf übernimmt."
+      # Ein Commit dieser Aktion löst von sich aus keine neue Veröffentlichung der Seite aus – deshalb hier anstoßen.
+      # (Gilt für „Deploy from a branch“. Schlägt der Aufruf fehl, kommt die neue Nummer mit dem nächsten Push online.)
+      - name: Seite neu veröffentlichen
+        if: steps.v.outputs.neu == 'ja'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds" --silent || echo "::warning::Neu-Veröffentlichung nicht angestoßen – die neue Versionsnummer geht mit dem nächsten Push online."

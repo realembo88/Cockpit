@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' blob:; object-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://api.frankfurter.dev https://api.frankfurter.app https://api.gold-api.com https://finnhub.io https://api.allorigins.win https://api.open-meteo.com https://archive-api.open-meteo.com https://geocoding-api.open-meteo.com https://login.smoobu.com https://cdnjs.cloudflare.com; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
 <title>Cockpit · Haus</title>
@@ -169,7 +170,7 @@ function render(){
 /* ---------- Technik: Heizungsanlage ---------- */
 var V=window.VERTR;if(V)C.registerMerge("vertraege",V.merge);
 function T(){data.technik=TECH.norm(data.technik);return data.technik;}
-function heuteIso(){return new Date().toISOString().slice(0,10);}
+function heuteIso(){return C.today();}
 function dIn(v){return v?de(v):"";}
 function tk(l,v){return v==null||v===""?"":'<div class="tk"><span>'+esc(l)+"</span><span>"+v+"</span></div>";}
 function n1(v){return v==null||v===""?"":String(v).replace(".",",");}
@@ -400,7 +401,7 @@ function vWirkung(t){
   return h;
 }
 function ladeWetter(force){var t=T();if(!t.ort||t.ort.lat==null||st.tWLauf)return;if(!force&&t.wetterAbruf&&Date.now()-t.wetterAbruf<12*36e5)return;
-  var gas=TECH.gasMonate(C.getLocal("energie",null)),von=(gas.length?gas[0].ym:String(NOW-2)+"-01")+"-01",bis=new Date(Date.now()-6*864e5).toISOString().slice(0,10),u=TECH.wetterUrls(t.ort,von,bis);
+  var gas=TECH.gasMonate(C.getLocal("energie",null)),von=(gas.length?gas[0].ym:String(NOW-2)+"-01")+"-01",bis=C.isoTag(Date.now()-6*864e5),u=TECH.wetterUrls(t.ort,von,bis);
   st.tWLauf=true;render();
   Promise.all(u.map(function(x){return fetch(x).then(function(r){if(!r.ok)throw new Error("Wetterdienst "+r.status);return r.json();});})).then(function(res){
     var tage={};res.forEach(function(j){var d=j&&j.daily;if(!d)return;(d.time||[]).forEach(function(dt,i){var v=(d.temperature_2m_mean||[])[i];if(v!=null&&dt<=heuteIso())tage[dt]=v;});});

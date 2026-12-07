@@ -126,7 +126,7 @@ function vergleich(d){d=norm(d);var by={};
 function phase(d){return norm(d).umgestellt?"nach":"vor";}
 
 /* Tage bis zum geplanten Termin (negativ = vorbei), null ohne Termin */
-function tageBis(d,heute){var t=(norm(d).anschluss.plan||{}).termin;if(!t)return null;var a=new Date(t+"T00:00:00"),b=new Date((heute||new Date().toISOString().slice(0,10))+"T00:00:00");if(isNaN(a))return null;return Math.round((a-b)/864e5);}
+function tageBis(d,heute){var t=(norm(d).anschluss.plan||{}).termin;if(!t)return null;var a=new Date(t+"T00:00:00"),b=new Date((heute||/* heute in Ortszeit */(function(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);})(new Date()))+"T00:00:00");if(isNaN(a))return null;return Math.round((a-b)/864e5);}
 
 return {ARTEN:ARTEN,ANB:ANB,STATUS:STATUS,CHECK:CHECK,GRUPPEN:GRUPPEN,art:art,anbN:anbN,statusN:statusN,blank:blank,norm:norm,merge:merge,liste:liste,id:id,toN:toN,
   hatPlan:hatPlan,planOffen:planOffen,sicht:sicht,baum:baum,hinweise:hinweise,geraetSpeichern:geraetSpeichern,geraetLoeschen:geraetLoeschen,abschliessen:abschliessen,

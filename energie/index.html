@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' blob:; object-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://api.frankfurter.dev https://api.frankfurter.app https://api.gold-api.com https://finnhub.io https://api.allorigins.win https://api.open-meteo.com https://archive-api.open-meteo.com https://geocoding-api.open-meteo.com https://login.smoobu.com https://cdnjs.cloudflare.com; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
 <title>Cockpit · Energie</title>
@@ -296,7 +297,7 @@ function exportData(){
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a');
-  a.href=url;a.download='energieverbrauch_'+new Date().toISOString().slice(0,10)+'.json';
+  a.href=url;a.download='energieverbrauch_'+Cockpit.today()+'.json';
   document.body.appendChild(a);a.click();document.body.removeChild(a);
   URL.revokeObjectURL(url);
   showFeedback('✓ Daten exportiert');
@@ -556,7 +557,7 @@ function minusTag(ds,n){const x=new Date(ds+'T12:00:00');x.setDate(x.getDate()-n
 function wMonat(ym){const h=Cockpit.getLocal('haus',null),w=h&&h.technik&&h.technik.wetter;return w&&w[ym]&&w[ym].voll?w[ym]:null;}
 function tTag(ds){const o=wOrt();if(WT.t&&o&&WT.key===wKey(o)&&WT.t[ds]!=null)return WT.t[ds];const m=wMonat(ds.slice(0,7));return m&&m.tm!=null?m.tm:null;}
 /* Monatsmittel der Außentemperatur (laufender Monat: bis gestern), null wenn keine Werte */
-function tMonat(y,k){const heute=new Date().toISOString().slice(0,10);let s=0,n=0;for(let t=1;t<=DIM(y,k);t++){const ds=isoD(y,k,t);if(ds>=heute)break;const v=tTag(ds);if(v!=null){s+=v;n++;}}return n?s/n:null;}
+function tMonat(y,k){const heute=Cockpit.today();let s=0,n=0;for(let t=1;t<=DIM(y,k);t++){const ds=isoD(y,k,t);if(ds>=heute)break;const v=tTag(ds);if(v!=null){s+=v;n++;}}return n?s/n:null;}
 function tLabels(y){return MO.map((m,k)=>{const t=tMonat(y,k);return t==null?m:[m,(Math.round(t*10)/10).toLocaleString('de-DE',{minimumFractionDigits:1})+' °C'];});}
 function tGeo(ds){let s=0,n=0;const g=[1,.5,.25,.125];for(let i=0;i<4;i++){const v=tTag(minusTag(ds,i));if(v==null){if(!i)return null;continue;}s+=g[i]*v;n+=g[i];}return s/n;}
 function hgtMonat(y,k){let s=0;const n=DIM(y,k);for(let t=1;t<=n;t++){const T=tTag(isoD(y,k,t));if(T==null){const m=wMonat(y+'-'+String(k+1).padStart(2,'0'));return m?m.hgt:null;}if(T<15)s+=20-T;}return s;}
@@ -577,7 +578,7 @@ function gasVertText(){const v=gasVert(),o=wOrt();if(v.modus==='tage')return 'gl
 /* Tagesmittel laden: Open-Meteo-Archiv (bis ca. 5 Tage zurück) + Vorhersage-Dienst mit vergangenen Tagen */
 function wLaden(force){const o=wOrt();if(!o||WT.laeuft)return;const key=wKey(o);let c=null;try{c=JSON.parse(localStorage.getItem(WKEY));}catch(e){}
   const ys=Object.keys(S.data).map(Number).filter(y=>{const d=S.data[y];return d&&(toN(d.gas_s)!==null||(d.m||[]).some(m=>toN(m.g)!==null));});
-  const von=(ys.length?Math.min(...ys):new Date().getFullYear())-1+'-12-25',heute=new Date().toISOString().slice(0,10);
+  const von=(ys.length?Math.min(...ys):new Date().getFullYear())-1+'-12-25',heute=Cockpit.today();
   if(c&&c.key===key){WT.t=c.t;WT.key=key;if(!force&&Date.now()-(c.abruf||0)<12*36e5&&c.von<=von)return;}
   const bis=minusTag(heute,6),q='latitude='+(+o.lat).toFixed(3)+'&longitude='+(+o.lon).toFixed(3)+'&daily=temperature_2m_mean&timezone=Europe%2FBerlin';
   WT.laeuft=true;

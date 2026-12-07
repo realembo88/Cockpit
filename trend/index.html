@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' blob:; object-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://api.frankfurter.dev https://api.frankfurter.app https://api.gold-api.com https://finnhub.io https://api.allorigins.win https://api.open-meteo.com https://archive-api.open-meteo.com https://geocoding-api.open-meteo.com https://login.smoobu.com https://cdnjs.cloudflare.com; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
 <title>Cockpit · Trendfilter</title>
@@ -198,8 +199,8 @@ function vZiel(){
   var dp=data.depot,ds0=depotSumme(),ds=dp.mitBestand?ds0:null,w=(+dp.wert||0)+(ds?ds.wert:0),z=+dp.ziel||2500,r=+dp.rate||0,p=Math.min(100,w/z*100),rest=Math.max(0,z-w),mon=r>0?Math.ceil(rest/r):null;
   var h='<div class="hero2"><div class="lab">Ziel: Echtgeld-Probelauf Turtle</div><div class="big">'+C.eur(w,0)+" von "+C.eur(z,0)+'</div><div class="bar"><i style="width:'+p.toFixed(1)+'%"></i></div>'+
     '<div class="small muted">'+(rest<=0?"🎉 Ziel erreicht – Zeit für den Silber-Probelauf (siehe Schritt 4).":mon!=null?"Noch "+C.eur(rest,0)+" · bei "+C.eur(r,0)+" im Monat etwa "+mon+(mon===1?" Monat":" Monate")+" (ohne Kursgewinne)":"Trag deine monatliche Sparrate ein, dann siehst du, wie lange es noch dauert.")+"</div></div>";
-  h+='<div class="panel"><h3>Werte</h3><div class="row2"><div class="field"><label>'+(ds?"Tagesgeld &amp; Sonstiges (€) – ETFs: "+C.eur(ds.wert,0)+" automatisch":"Depot + Tagesgeld für die Strategie (€)")+'</label><input id="z-wert" inputmode="decimal" value="'+(+dp.wert||"")+'"></div><div class="field"><label>Sparrate pro Monat (€)</label><input id="z-rate" inputmode="decimal" value="'+(r||"")+'"></div></div>'+
-    '<div class="field"><label>Ziel (€)</label><input id="z-ziel" inputmode="decimal" value="'+z+'"></div>'+
+  h+='<div class="panel"><h3>Werte</h3><div class="row2"><div class="field"><label>'+(ds?"Tagesgeld &amp; Sonstiges (€) – ETFs: "+C.eur(ds.wert,0)+" automatisch":"Depot + Tagesgeld für die Strategie (€)")+'</label><input id="z-wert" inputmode="decimal" value="'+String(+dp.wert||"").replace(".",",")+'"></div><div class="field"><label>Sparrate pro Monat (€)</label><input id="z-rate" inputmode="decimal" value="'+String(r||"").replace(".",",")+'"></div></div>'+
+    '<div class="field"><label>Ziel (€)</label><input id="z-ziel" inputmode="decimal" value="'+String(z).replace(".",",")+'"></div>'+
     (ds0?'<label class="tog" style="margin:0 0 12px"><input type="checkbox" id="z-mit" '+(dp.mitBestand?"checked":"")+'> ETF-Bestände aus 📅 Signale mitzählen ('+C.eur(ds0.wert,0)+')</label>':"")+
     '<button class="btn full" onclick="TF.saveZiel()">Speichern</button><div class="note" style="margin-top:8px">Zählt nur das Geld, das du für den Turtle-Start zurücklegst. Langfristige Anlagen besser nicht mitzählen.</div></div>';
   var S=[["paper","Paper-Trading starten","IBKR-Übungskonto eröffnen und im 🐢 Turtle-Bereich unter ⚙ „Paper-Trading“ wählen. Ab dann jeden Abend nach dem Zettel üben.","../turtle/index.html"],

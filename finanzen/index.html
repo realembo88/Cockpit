@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' blob:; object-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://api.frankfurter.dev https://api.frankfurter.app https://api.gold-api.com https://finnhub.io https://api.allorigins.win https://api.open-meteo.com https://archive-api.open-meteo.com https://geocoding-api.open-meteo.com https://login.smoobu.com https://cdnjs.cloudflare.com; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
 <title>Cockpit · Finanzen</title>
@@ -330,7 +331,7 @@ function dayChart(y,mo,dim,series,hh){
 }
 function vDays(){
   var R=rules(),kf=kontenFilter(st.ber),on=st.dty;
-  if(!st.dm){var last=data.tx.reduce(function(m,t){return t.d>m?t.d:m;},"");var now=new Date().toISOString().slice(0,7);st.dm=last&&last.slice(0,7)<now?last.slice(0,7):now;}
+  if(!st.dm){var last=data.tx.reduce(function(m,t){return t.d>m?t.d:m;},"");var now=C.today().slice(0,7);st.dm=last&&last.slice(0,7)<now?last.slice(0,7):now;}
   var y=+st.dm.slice(0,4),mo=+st.dm.slice(5,7)-1,dim=new Date(y,mo+1,0).getDate();
   var list=data.tx.filter(function(t){if(t.d.slice(0,7)!==st.dm)return false;if(kf&&!kf[t.k])return false;return on[txType(t,R)];});
   list.sort(function(a,b){return b.d.localeCompare(a.d)||a.b-b.b;});
@@ -525,7 +526,7 @@ function vEink(){
   h+='<div class="panel"><h3>Artikel</h3><div class="filt" style="margin-bottom:6px"><button class="pill'+(e.art!=="n"?" on":"")+'" onclick="F2.ekArt(\'sum\')">nach Ausgaben</button><button class="pill'+(e.art==="n"?" on":"")+'" onclick="F2.ekArt(\'n\')">am häufigsten</button></div>'+
     arts.slice(0,15).map(function(a){return '<div class="art"><span class="n">'+C.esc(a.name)+' <i>· '+a.n+"× · Ø "+C.eur(a.sum/a.n)+" · zuletzt "+C.eur(a.lastP)+"</i></span><span class=\"v\">"+C.eur(a.sum)+"</span></div>";}).join("")+"</div>";
   /* Preisänderungen (alle Bons, letzte 120 Tage) */
-  var pa=E.preisAenderungen(all,new Date(Date.now()-120*864e5).toISOString().slice(0,10));
+  var pa=E.preisAenderungen(all,C.isoTag(Date.now()-120*864e5));
   if(pa.length)h+='<div class="panel"><h3>📈 Preisänderungen</h3><div class="sub">Gleicher Artikel im gleichen Laden, letzter Preis gegenüber dem vorherigen.</div>'+pa.slice(0,e.allePa?99:8).map(function(x){var up=x.auf>x.von;
       return '<div class="art"><span class="n">'+C.esc(x.name)+" <i>· "+C.esc(x.laden)+" · "+dt(x.d)+'</i></span><span class="v" style="color:'+(up?"#f87171":"#4ade80")+'">'+C.eur(x.von)+" → "+C.eur(x.auf)+" ("+(up?"+":"−")+C.num(Math.abs(x.diff*100),0)+" %)</span></div>";}).join("")+
     (pa.length>8&&!e.allePa?'<button class="btn ghost full" style="margin-top:8px" onclick="F2.ekAllePa()">Alle '+pa.length+" anzeigen</button>":"")+'<div class="note" style="margin-top:6px">Preise je Artikel und Laden-Vergleich stehen in der <a href="../memo/index.html#einkauf" style="color:#7dd3fc">Einkaufsliste</a>.</div></div>';
@@ -627,7 +628,7 @@ function vImport(){
       '<button class="btn ghost" onclick="F2.eingang()">🔄 Eingang jetzt prüfen</button></div>';}
   h+='<div class="panel"><h3>⬆ Kontoauszüge importieren</h3><div class="note" style="margin-bottom:12px">CSV-Exporte von <b>ING</b> (Umsatzanzeige), <b>Commerzbank</b> und <b>N26</b> (Kontoauszug als CSV). Für ältere Monate, die die ING nicht mehr als CSV liefert, gehen auch die <b>ING-Kontoauszüge als PDF</b> – die PDF wird nur hier im Browser gelesen. Mehrere Dateien auf einmal sind möglich. Überlappende Zeiträume sind kein Problem, doppelte Buchungen werden erkannt.</div>'+
     '<label class="btn" style="display:inline-block;cursor:pointer">📁 CSV- oder PDF-Dateien wählen<input type="file" accept=".csv,text/csv,text/comma-separated-values,.pdf,application/pdf" multiple onchange="F2.files(this)"></label></div>';
-  var stand=F.importStand(data),luecke={};F.importLuecken(data,new Date().toISOString().slice(0,10)).forEach(function(x){luecke[x.k]=1;});
+  var stand=F.importStand(data),luecke={};F.importLuecken(data,C.today()).forEach(function(x){luecke[x.k]=1;});
   if(stand.length)h+='<div class="panel"><h3>📅 Stand je Konto</h3>'+stand.map(function(x){return '<div class="kv"><span>'+(luecke[x.k]?'<b style="color:#ffb74d">⚠ ':"<b>")+C.esc(x.name)+"</b>"+(x.ber==="geschaeft"?' <span class="small muted">Geschäft</span>':"")+'<br><span class="small">Buchungen bis '+(x.tx?new Date(x.tx+"T12:00:00").toLocaleDateString("de-DE"):"–")+'</span></span><span class="small">'+(x.imp?"importiert "+new Date(x.imp+"T12:00:00").toLocaleDateString("de-DE"):"")+"</span></div>";}).join("")+
     '<div class="note" style="margin-top:6px">⚠ = beim letzten Import nicht dabei. Ein ruhiges Konto ohne neue Buchungen ist trotzdem „aktuell“, sobald seine Datei einmal mit importiert wurde.</div></div>';
   h+='<div class="panel"><h3>So bekommst du die Exporte</h3><div class="note"><b>ING:</b> Banking → Konto → Umsätze → Zeitraum wählen → „Exportieren“ bzw. Download-Symbol → CSV.<br><b>ING, ältere Monate:</b> Die CSV reicht nur etwa ein Jahr zurück. Davor die Kontoauszüge aus der Postbox als PDF speichern und hier wählen (ganze Auszüge, alle Seiten). Je Auszug wird der Kontostand nachgerechnet.<br><b>N26:</b> App → Profil/Konto → Kontoauszüge → „CSV exportieren“ → Zeitraum wählen (auch im Browser unter app.n26.com möglich).<br>Die Datei am besten direkt hochladen, ohne sie vorher in Excel zu öffnen und zu speichern. Falls doch, wird auch das erkannt.</div></div>';
@@ -838,7 +839,7 @@ function vFix(){
   h+='<div class="grid2" style="margin-bottom:14px">'+kpi("🔁","Fixkosten pro Monat",C.eur(mon,0))+kpi("📆","Fixkosten pro Jahr",C.eur(mon*12,0))+
     kpi("📊","Anteil an Ø Einnahmen",avgInc>0?Math.round(100*mon/avgInc)+" %":"–")+kpi("🧾","Verträge",mine.length+(sugg.length?' <span class="small muted">· '+sugg.length+" Vorschläge</span>":""))+"</div>";
   /* Demnächst fällig */
-  var today=new Date().toISOString().slice(0,10),in30=F.addMonths(today,1);
+  var today=C.today(),in30=F.addMonths(today,1);
   var due=mine.filter(function(x){return x.next&&x.next<=in30;}).sort(function(a,b){return a.next.localeCompare(b.next);});
   if(due.length)h+='<div class="panel"><h3>⏰ Demnächst fällig (30 Tage)</h3>'+due.map(function(x){var od=x.next<today;
     return '<div class="tx"><div><div class="p">'+C.esc(x.name)+'</div><div class="z">'+(od?'<span style="color:#ffb74d">erwartet am '+dt(x.next)+" – noch nicht gebucht</span>":dt(x.next))+'</div></div><div class="a neg">'+C.eur(x.amount)+"</div></div>";}).join("")+"</div>";
@@ -862,7 +863,7 @@ function vFix(){
   return h;
 }
 function dt(d){return d?new Date(d+"T12:00:00").toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"2-digit"}):"–";}
-function fxRow(x){var open=st.fxOpen===x.key,today=new Date().toISOString().slice(0,10),od=x.src==="auto"&&x.active&&x.overdue;
+function fxRow(x){var open=st.fxOpen===x.key,today=C.today(),od=x.src==="auto"&&x.active&&x.overdue;
   var h='<div class="tx" style="cursor:pointer" onclick="F2.fxOpen(\''+x.key+'\')"><div style="min-width:0"><div class="p">'+C.esc(x.name)+(x.src==="man"?' <span class="small muted">· manuell</span>':"")+'</div><div class="z">'+x.rhName+(x.rh>1?" · "+C.eur(x.monthly)+" / Monat":"")+(x.next?" · nächste "+dt(x.next):"")+(x.variable?" · schwankend":"")+"</div>"+
     (x.change&&x.change.d>=F.addMonths(today,-12)?'<div class="z" style="color:'+(x.change.to>x.change.from?"#ff8a80":"#69f0ae")+'">'+(x.change.to>x.change.from?"↑ teurer":"↓ günstiger")+" seit "+dt(x.change.d)+": "+C.eur(x.change.from)+" → "+C.eur(x.change.to)+"</div>":"")+
     (od?'<div class="z" style="color:#ffb74d">⚠ erwartete Zahlung am '+dt(x.next)+" fehlt</div>":"")+'</div><div class="a neg">'+C.eur(x.amount)+"</div></div>";
@@ -1106,8 +1107,8 @@ window.F2={
   ekMore:function(){st.ek.limit+=30;render();},
   ekSetZa:function(id,z){var b=eink.bons.filter(function(x){return x.id===id;})[0],k=Object.assign({},eink.korr[id]);
     if(b&&b.zahlart===z)delete k.zahlart;else k.zahlart=z;k.t=Date.now();eink.korr[id]=k;C.save("einkaeufe",eink);render();},
-  ekSumme:function(id,v){if(eink.manuell[id]){var n0=v==null?null:C.parseNum(String(v));if(n0==null||isNaN(n0)||!(n0>0))return;eink.manuell[id]=Object.assign({},eink.manuell[id],{summe:Math.round(n0*100)/100,t:Date.now()});C.save("einkaeufe",eink);flash("✓ Betrag geändert");return;}
-    var k=Object.assign({},eink.korr[id]);if(v==null)delete k.summe;else{var n=C.parseNum(String(v));if(isNaN(n)||!(n>0)){flash("⚠ Bitte einen gültigen Betrag eingeben",true);return;}k.summe=Math.round(n*100)/100;}
+  ekSumme:function(id,v){if(eink.manuell[id]){var n0=v==null?null:C.parseNum(v);if(n0==null||isNaN(n0)||!(n0>0))return;eink.manuell[id]=Object.assign({},eink.manuell[id],{summe:Math.round(n0*100)/100,t:Date.now()});C.save("einkaeufe",eink);flash("✓ Betrag geändert");return;}
+    var k=Object.assign({},eink.korr[id]);if(v==null)delete k.summe;else{var n=C.parseNum(v);if(isNaN(n)||!(n>0)){flash("⚠ Bitte einen gültigen Betrag eingeben",true);return;}k.summe=Math.round(n*100)/100;}
     k.t=Date.now();eink.korr[id]=k;C.save("einkaeufe",eink);flash(v==null?"✓ Gelesener Betrag wiederhergestellt":"✓ Betrag auf "+C.eur(k.summe)+" korrigiert");},
   ekAus:function(id){var k=Object.assign({},eink.korr[id]);if(k.aus)delete k.aus;else k.aus=true;k.t=Date.now();eink.korr[id]=k;C.save("einkaeufe",eink);render();},
   ekNeu:function(){st.ek.form=ekBlank();render();var x=document.getElementById("ekForm");if(x)x.scrollIntoView({block:"start"});},

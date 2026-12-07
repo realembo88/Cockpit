@@ -159,8 +159,18 @@ document.addEventListener("visibilitychange",function(){
 if(lockAktiv()&&!isUnlocked())document.documentElement.classList.add("locked");
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",guard);else guard();
 function int(n){return (n==null||isNaN(n))?"–":Math.round(n).toLocaleString("de-DE");}
-function parseNum(v){if(v==null)return NaN;if(typeof v==="number")return v;var s=String(v).trim().replace(/\s/g,"");if(s.indexOf(",")>-1&&s.indexOf(".")>-1)s=s.replace(/\./g,"").replace(",",".");else s=s.replace(",",".");return parseFloat(s);}
-function today(){return new Date().toISOString().slice(0,10);}
+/* Zahl aus einer Eingabe lesen – deutsche Schreibweise: Komma = Dezimalzeichen, Punkt = Tausenderpunkt.
+   "1.500" → 1500 · "1.234.567" → 1234567 · "1.500,50" → 1500,5 · "12,5" → 12,5.
+   Ein Punkt ohne Dreiergruppe dahinter ("12.5", "0.125", "1500.75") bleibt Dezimalpunkt.
+   Vorbelegte Felder deshalb immer mit Komma füllen (String(n).replace(".",",")) – sonst würde aus 1.234 beim Speichern 1234. */
+function parseNum(v){if(v==null)return NaN;if(typeof v==="number")return v;var s=String(v).trim().replace(/[\s€]/g,"");
+  if(s.indexOf(",")>-1)s=s.replace(/\./g,"").replace(",",".");
+  else if(/^[-+]?[1-9]\d{0,2}(\.\d{3})+$/.test(s))s=s.replace(/\./g,"");
+  return parseFloat(s);}
+/* Kalendertag in Ortszeit als JJJJ-MM-TT. (toISOString() rechnet in Weltzeit – kurz nach Mitternacht wäre das noch der Vortag.)
+   isoTag() = heute · isoTag(zeitstempel|Date) = Tag dieses Zeitpunkts */
+function isoTag(t){var d=t==null?new Date():new Date(t);if(isNaN(d))return "";return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
+function today(){return isoTag();}
 function lsGet(k){try{var v=localStorage.getItem(k);return v==null?null:JSON.parse(v);}catch(e){return null;}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true;}catch(e){return false;}}
 
@@ -460,7 +470,7 @@ function kachelKlick(id){var c=kachelCfg(),now=Date.now();if(!c.decay)c.decay=no
   if(now-c.decay>30*864e5){Object.keys(c.n).forEach(function(k){c.n[k]=Math.floor(c.n[k]/2);});c.decay=now;}c.n[id]=(c.n[id]||0)+1;kachelSet(c);}
 
 window.Cockpit={
-  esc:esc,num:num,eur:eur,int:int,parseNum:parseNum,today:today,
+  esc:esc,num:num,eur:eur,int:int,parseNum:parseNum,today:today,isoTag:isoTag,
   getConfig:getConfig,setConfig:setConfig,configured:configured,testConnection:testConnection,
   lockCfg:lockCfg,lockSupported:lockSupported,lockEnable:lockEnable,lockDisable:lockDisable,
   lockPause:lockPause,lockTouch:lockTouch,pinCfg:pinCfg,pinSupported:pinSupported,pinSet:pinSet,pinCheck:pinCheck,pinRemove:pinRemove,pinMinuten:pinMinuten,pinOk:pinOk,lockAktiv:lockAktiv,lockNow:lockNow,

@@ -63,7 +63,7 @@ function setsTxt(e){var t=unitOf(e)==="s";return e.sets.map(function(x){var kg=x
 function weekStart(d){var x=new Date(d+"T12:00:00");var wd=(x.getDay()+6)%7;return new Date(x.getTime()-wd*DAY).toISOString().slice(0,10);}
 function summaryFor(d){
   var l=Object.keys(d.sessions).map(function(k){return d.sessions[k];});if(!l.length)return {k:"—",s:"Noch kein Training"};
-  var m=new Date().toISOString().slice(0,7),mm=l.filter(function(s){return s.date.slice(0,7)===m;});
+  var m=C.today().slice(0,7),mm=l.filter(function(s){return s.date.slice(0,7)===m;});
   var km=mm.filter(function(s){return s.type==="lauf";}).reduce(function(a,s){return a+(s.dist||0);},0),kr=mm.filter(function(s){return s.type==="kraft";}).length,hi=mm.filter(function(s){return s.type==="hiit";}).length;
   var mon=new Date().toLocaleDateString("de-DE",{month:"long"});
   return {k:mm.length+" Einheiten",s:mon+": "+kr+"× Kraft · "+(hi?hi+"× HIIT · ":"")+C.num(km,1)+" km gelaufen"};
@@ -530,7 +530,7 @@ function tnStats(p){
   var cum=0,hist=cards.map(function(c){var n=+c.n||10,v=Math.max(0,Math.min(n,+c.vorher||0)),ne=n-v,auf=Math.max(0,Math.min(ne,ab.length-cum)),used=v+auf,
     leer=used===n?(ne>0?ab[cum+ne-1].date:c.datum):null;cum+=ne;return {c:c,n:n,used:used,vorher:v,auf:auf,leer:leer};});
   var heute=C.today(),rest=cum-ab.length,ab8=ab.filter(function(x){return (Date.parse(heute)-Date.parse(x.date))/DAY<=56;}).length,prog=null;
-  if(rest>0&&ab8>0)prog=new Date(Date.now()+rest/(ab8/56)*DAY).toISOString().slice(0,10);
+  if(rest>0&&ab8>0)prog=C.isoTag(Date.now()+rest/(ab8/56)*DAY);
   return {att:att,n:att.length,mon:att.filter(function(x){return x.date.slice(0,7)===heute.slice(0,7);}).length,last:att.length?att[att.length-1].date:null,
     ab:ab.length,cards:hist,akt:hist.filter(function(h){return h.used<h.n;})[0]||null,rest:rest,prog:prog};}
 /* Kartenstand als Text (Teilnehmerliste, Ende eines Trainings) */
@@ -580,7 +580,7 @@ function vBestenliste(alle,stats){var gw=gruppenWochen(),jahr=C.today().slice(0,
   var se=l.map(function(p){return {p:p,n:serie(stats[p.id],gw)};}).filter(function(e){return e.n>=3;}).sort(function(a,b){return b.n-a.n;}).slice(0,6);
   if(se.length)h+='<div class="small" style="margin-top:10px;color:#cbd5e1"><b>🔥 Serien</b> – Wochen in Folge dabei</div>'+se.map(function(e){return '<div class="small" style="margin-top:4px">'+C.esc(e.p.name)+": <b>"+e.n+" Wochen</b></div>";}).join("");
   /* Meilensteine der letzten 3 Wochen */
-  var ab=new Date(Date.now()-21*DAY).toISOString().slice(0,10),mi=l.map(function(p){var m=meilenstein(stats[p.id]);return m&&m.datum>=ab?{p:p,m:m}:null;}).filter(Boolean);
+  var ab=C.isoTag(Date.now()-21*DAY),mi=l.map(function(p){var m=meilenstein(stats[p.id]);return m&&m.datum>=ab?{p:p,m:m}:null;}).filter(Boolean);
   if(mi.length)h+='<div class="small" style="margin-top:10px;color:#cbd5e1"><b>🎉 Meilensteine</b></div>'+mi.map(function(e){return '<div class="small" style="margin-top:4px">'+C.esc(e.p.name)+": <b>"+e.m.n+". Training</b> am "+dkurz(e.m.datum)+"</div>";}).join("");
   h+="</div>";
   var ve=l.map(function(p){var v=vermisst(stats[p.id]);return v?{p:p,v:v,x:stats[p.id]}:null;}).filter(Boolean).sort(function(a,b){return a.v.tage-b.v.tage;});
@@ -668,7 +668,7 @@ function vBody(){
     kpi("💪","Skelettmuskulatur",last.mus?C.num(last.mus,1)+" %"+(ref.mus?dl(last.mus-ref.mus," %",false):""):"–")+kpi("🧱","Fettfreie Masse",ffm!=null?fmtKg(ffm):"–")+
     kpi("🫀","Viszerales Fett",last.visc?C.num(last.visc,last.visc%1?1:0)+' <span class="small muted">'+(last.visc<10?"normal":last.visc<15?"erhöht":"hoch")+"</span>":"–")+kpi("💧","Körperwasser",last.water?C.num(last.water,1)+" %":"–")+"</div>";
   /* Verläufe */
-  var lb=function(x){return x.date.slice(8,10)+"."+x.date.slice(5,7)+".";},rng=st.wr||90,from=rng?new Date(Date.now()-rng*DAY).toISOString().slice(0,10):"0000";
+  var lb=function(x){return x.date.slice(8,10)+"."+x.date.slice(5,7)+".";},rng=st.wr||90,from=rng?C.isoTag(Date.now()-rng*DAY):"0000";
   var idx=[];l.forEach(function(x,i){if(x.date>=from)idx.push(i);});
   out+='<div class="chips" style="margin-bottom:10px">'+[[30,"30 Tage"],[90,"90 Tage"],[365,"1 Jahr"],[0,"Alles"]].map(function(r){return '<button class="chip'+(rng===r[0]?" on":"")+'" style="'+(rng===r[0]?"background:#8b5cf6;border-color:#8b5cf6":"")+'" onclick="T.wr('+r[0]+')">'+r[1]+"</button>";}).join("")+"</div>";
   function ch(title,col,fn,fmt){var pts=idx.map(function(i){return {label:lb(l[i]),value:fn(l[i],i)};}).filter(function(p){return p.value!=null&&!isNaN(p.value);});

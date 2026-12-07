@@ -1,0 +1,10 @@
+{
+  "name": "cockpit",
+  "private": true,
+  "description": "Cockpit – Tests und Werkzeuge. Die App selbst braucht keine Pakete.",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "csp": "node tools/csp.js",
+    "sw-version": "node tools/version.js"
+  }
+}
