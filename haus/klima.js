@@ -61,8 +61,8 @@ function n1(v){return v==null?"–":(Math.round(v*10)/10).toLocaleString("de-DE"
 /* Grundriss einer Etage als SVG; Melder antippbar über onTap(platzId) als Funktionsname */
 function planSvg(d,e,o){o=o||{};var pad=1.6,W=e.w+2*pad,H=e.h+2*pad,jetzt=o.jetzt||Date.now();
   var s='<svg viewBox="'+(-pad)+" "+(-pad)+" "+W+" "+H+'" width="100%" style="display:block;touch-action:manipulation" role="img" aria-label="'+esc(e.name)+'">';
-  (e.raeume||[]).forEach(function(r){var au=!!r.aussen;
-    s+='<rect x="'+r.x+'" y="'+r.y+'" width="'+r.w+'" height="'+r.h+'" rx="0.12" fill="'+(au?"rgba(34,197,94,.06)":"rgba(148,163,184,.08)")+'" stroke="'+(au?"rgba(34,197,94,.35)":"rgba(148,163,184,.55)")+'" stroke-width="'+(au?0.05:0.08)+'"'+(au?' stroke-dasharray="0.25 0.2"':"")+"/>";
+  (e.raeume||[]).slice().sort(function(a,b){return (b.aussen?1:0)-(a.aussen?1:0);}).forEach(function(r){var au=!!r.aussen;   /* Außenflächen zuerst, Wände liegen darüber */
+    s+='<rect x="'+r.x+'" y="'+r.y+'" width="'+r.w+'" height="'+r.h+'" rx="0" fill="'+(au?"rgba(34,197,94,.06)":"rgba(148,163,184,.08)")+'" stroke="'+(au?"rgba(34,197,94,.35)":"rgba(148,163,184,.55)")+'" stroke-width="'+(au?0.05:0.08)+'"'+(au?' stroke-dasharray="0.25 0.2"':"")+"/>";
     if(r.n)s+='<text x="'+(r.x+r.w/2)+'" y="'+(r.y+(r.ly!=null?r.ly:r.h/2)+0.15)+'" font-size="'+(r.fs||0.42)+'" fill="rgba(203,213,225,.55)" text-anchor="middle">'+esc(r.n)+"</text>";});
   plaetze(d).filter(function(p){return p.etage===e.id;}).forEach(function(p){var a=aktuell(d,p,jetzt),c=a.c,alt=a.alt!=null&&a.alt>180,sel=o.sel===p.id;
     var col=farbe(c),r=0.62;
