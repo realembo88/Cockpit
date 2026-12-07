@@ -34,7 +34,7 @@ function merge(a,b){a=norm(a);b=norm(b);var o=norm(a);
 function korr(d,sid){var k=d.korr[sid];return k&&isFinite(+k.k)?+k.k:0;}
 /* Melder für einen Platz: Zuordnung von Hand, sonst gleicher Name */
 function sensorFuer(d,p){var z=d.plaetze[p.id];if(z&&z.sid&&d.sensoren[z.sid])return z.sid;if(z&&z.sid==="")return null;
-  var ids=Object.keys(d.sensoren);for(var i=0;i<ids.length;i++)if(d.sensoren[ids[i]].name===p.name)return ids[i];return null;}
+  var ids=Object.keys(d.sensoren),soll=String(p.name||"").trim().toLowerCase();for(var i=0;i<ids.length;i++)if(String(d.sensoren[ids[i]].name||"").trim().toLowerCase()===soll)return ids[i];return null;}   /* Hue-Namen haben manchmal ein Leerzeichen am Ende */
 function plaetze(d){return d.plan&&Array.isArray(d.plan.plaetze)?d.plan.plaetze:[];}
 /* aktueller Wert eines Platzes: {sid,name,c,t,alt(min)} */
 function aktuell(d,p,jetzt){var sid=sensorFuer(d,p);if(!sid)return {sid:null};var s=d.sensoren[sid];
