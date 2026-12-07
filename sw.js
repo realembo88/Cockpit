@@ -2,7 +2,7 @@
    Hält die App-Dateien auf dem Gerät vor, damit alles auch ohne Internet startet.
    Daten werden hier NICHT gespeichert – die liegen im Browser-Speicher der jeweiligen Seite.
    VERSION setzt die GitHub-Aktion „Prüfen“ nach jedem Push von selbst (tools/version.js) – nicht von Hand ändern. */
-var VERSION="cockpit-2026-12-07-00a8461b";
+var VERSION="cockpit-2026-12-07-0bf07a9a";
 var CORE=[
   "./","index.html","einstellungen.html","manifest.webmanifest",
   "assets/cockpit.js","assets/style.css","assets/wallbox.js","assets/icon.svg","assets/icon-192.png","assets/icon-512.png",
