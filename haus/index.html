@@ -250,11 +250,16 @@ function vKlimaEinrichtung(offen){
     "<li><b>Testen:</b> Doppelklick auf <code>cockpit_klima.py</code> – es zeigt die Temperaturen und am Ende „OK: … Melder gespeichert“. Danach erscheinen sie hier.</li>"+
     "<li><b>Stündlich laufen lassen:</b> Doppelklick auf <code>Cockpit-Raumklima-einrichten.bat</code> – legt die Aufgabe „Cockpit Raumklima“ an (5 Minuten nach der Anmeldung, dann stündlich, ohne Fenster).</li></ol>"+
     "<p>Protokoll: <code>klima.log</code> neben dem Skript. Läuft der Token ab, steht dort „GitHub lehnt den Token ab“ – dann einen neuen anlegen und die Umgebungsvariable ersetzen. Entfernen: <code>schtasks /delete /tn \"Cockpit Raumklima\" /f</code>.</p></div></details>";}
+/* „Jetzt messen“ nur am PC: startet über cockpit-ablage://klima die Aufgabe „Cockpit Raumklima“ */
+function kPC(){return !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||"");}
 function vKlima(){
   var d=kd,jetzt=Date.now(),P=KLIMA.plaetze(d),h="";
   if(!d.stand)return '<div class="empty"><div class="big">🌡</div>Noch keine Messwerte.<br><span class="small">Sobald das Skript auf dem PC läuft, erscheinen hier die Temperaturen der Hue-Bewegungsmelder.</span></div>'+vKlimaEinrichtung(true);
-  var alt=Math.round((jetzt-d.stand)/60000),warn=alt>150;
-  h+='<div class="note" style="margin:-4px 0 10px;font-size:12px'+(warn?";color:#fca5a5":"")+'">Letzte Messung '+kAlter(alt)+" ("+kZeit(d.stand)+" Uhr)"+(warn?" – läuft der PC bzw. die Aufgabe „Cockpit Raumklima“? Siehe klima.log.":" · stündlich vom PC")+"</div>";
+  var alt=Math.round((jetzt-d.stand)/60000),warn=alt>150,ml=st.kLaeuft;
+  h+='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-4px 0 10px"><div class="note" style="flex:1;min-width:180px;font-size:12px'+(warn?";color:#fca5a5":"")+'">Letzte Messung '+kAlter(alt)+" ("+kZeit(d.stand)+" Uhr)"+(warn?" – läuft der PC bzw. die Aufgabe „Cockpit Raumklima“? Siehe klima.log.":" · stündlich vom PC")+"</div>"+
+    '<button class="mini" onclick="H2.kNeu()" title="Neueste Werte von GitHub holen">↻ Neu laden</button>'+
+    (kPC()?'<button class="mini'+(ml?" ok":"")+'" onclick="H2.kMessen()"'+(ml?" disabled":"")+' title="Startet auf diesem PC sofort eine Messung">'+(ml?"⏳ Messung läuft …":"📡 Jetzt messen")+"</button>":"")+"</div>";
+  if(st.kMsg)h+='<div class="note" style="margin:-4px 0 10px;font-size:12px;color:#fcd34d">'+esc(st.kMsg)+"</div>";
   if(!d.plan||!(d.plan.etagen||[]).length)h+='<div class="panel note">Für den Hausplan fehlen noch die Räume (Datenbereich klima → plan).</div>';
   else d.plan.etagen.forEach(function(e){h+='<div class="panel" style="padding:12px"><h3 style="margin:0 0 6px">'+esc(e.name)+"</h3>"+KLIMA.planSvg(d,e,{sel:st.kSel,onTap:"H2.kSel",jetzt:jetzt})+"</div>";});
   /* Auswahl */
@@ -399,6 +404,12 @@ var NACT={
   tSub:function(s){st.tSub=s;st.nEdit=null;render();},
   kSel:function(id){st.kSel=st.kSel===id?null:id;render();if(st.kSel)setTimeout(function(){var e=document.getElementById("k-detail");if(e&&e.scrollIntoView)e.scrollIntoView({behavior:"smooth",block:"nearest"});},30);},
   kZeit:function(z){st.kZeit=z;render();},
+  kNeu:function(){C.pull("klima").then(function(r){var alt=kd.stand;kd=KLIMA.norm(r.data);flash(kd.stand>alt?"✓ Neue Werte geladen":"Keine neueren Werte – letzte Messung "+kZeit(kd.stand)+" Uhr");}).catch(function(e){flash("⚠ Laden fehlgeschlagen: "+(e&&e.message||e),true);});},
+  kMessen:function(){if(st.kLaeuft)return;var vorher=kd.stand,t0=Date.now();st.kLaeuft=true;st.kMsg="";DOKS.start("klima",DOKS.newId());render();
+    (function tick(){setTimeout(function(){C.pull("klima").then(function(r){kd=KLIMA.norm(r.data);
+      if(kd.stand>vorher){st.kLaeuft=false;flash("✓ Neue Messung "+kZeit(kd.stand)+" Uhr");return;}
+      if(Date.now()-t0>150000){st.kLaeuft=false;st.kMsg="Keine neue Messung angekommen. Öffnet sich am PC ein Fenster „Raumklima messen“? Wenn nicht: unter Dokumente → Einrichtung die aktuelle cockpit_ablage.py herunterladen und neben ablage.py ersetzen. Steht dort „Aufgabe nicht gefunden“: Cockpit-Raumklima-einrichten.bat ausführen.";render();return;}
+      tick();}).catch(function(){if(Date.now()-t0>150000){st.kLaeuft=false;render();}else tick();});},10000);})();},
   kZu:function(pid){var e=document.getElementById("k-zu");if(!e)return;kd.plaetze[pid]={sid:e.value,t:Date.now()};kSave();render();},
   kKorr:function(sid){var e=document.getElementById("k-korr");if(!e)return;var v=e.value.trim(),n=v===""?0:C.parseNum(v);if(isNaN(n)||Math.abs(n)>10){flash("⚠ Korrektur zwischen −10 und +10 °C",true);return;}
     kd.korr[sid]={k:Math.round(n*10)/10,t:Date.now()};kSave();render();},

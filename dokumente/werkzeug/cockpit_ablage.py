@@ -14,6 +14,7 @@ Befehle:
   cockpit-ablage://nachlesen Altbestand (nur ueber den Dateinamen erfasst) einmal inhaltlich auslesen:
                              Betrag, Datum, Vertrags-/Kundennummern, Kfz-Angaben - die Dateien bleiben, wo sie sind
   cockpit-ablage://konsole   klassische Ablage (ablage.py) im Konsolenfenster
+  cockpit-ablage://klima     Raumklima sofort messen: startet die Aufgabe "Cockpit Raumklima" (cockpit_klima.py)
   hausmeister                automatischer Lauf ohne Fenster (Windows-Aufgabenplanung: 10 Min. nach
                              der Anmeldung, dann stuendlich): Zaehlerfotos lesen, Eingang analysieren,
                              Briefe bekannter Absender ablegen, Sicherung - siehe Cockpit-Hausmeister-einrichten.bat
@@ -47,6 +48,7 @@ import os
 import re
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import time
@@ -1794,10 +1796,33 @@ def hausmeister_main():
             loesche(sperr_datei("vorrang"), 3)
 
 
+def klima_jetzt():
+    """Raumklima sofort messen: startet die geplante Aufgabe "Cockpit Raumklima" (cockpit_klima.py, siehe
+    Cockpit-Raumklima-einrichten.bat). Braucht keine Ablage und keine Sperre."""
+    if os.name == "nt":
+        os.system("title Cockpit - Raumklima messen")
+    print("\n Raumklima: Messung wird gestartet ...")
+    try:
+        r = subprocess.run(["schtasks", "/Run", "/TN", "Cockpit Raumklima"], capture_output=True, text=True, timeout=20)
+        if r.returncode == 0:
+            print(" Gestartet. In etwa einer Minute stehen die neuen Werte im Cockpit.")
+            warte(3)
+        else:
+            print(" Die Aufgabe \"Cockpit Raumklima\" wurde nicht gefunden.")
+            print(" Bitte zuerst Cockpit-Raumklima-einrichten.bat ausfuehren (Cockpit -> Haus -> Technik -> Raumklima).")
+            warte()
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f" Konnte die Aufgabe nicht starten: {e}")
+        warte()
+
+
 def main():
     cmd, q = lies_aufruf(sys.argv)
     if cmd == "hausmeister":
         hausmeister_main()
+        return
+    if cmd == "klima":
+        klima_jetzt()
         return
     id_ = q.get("id", "")
     if not re.fullmatch(r"[A-Za-z0-9_-]{0,40}", id_):
