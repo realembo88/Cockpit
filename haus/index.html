@@ -262,7 +262,7 @@ function vKlima(){
   if(st.kMsg)h+='<div class="note" style="margin:-4px 0 10px;font-size:12px;color:#fcd34d">'+esc(st.kMsg)+"</div>";
   if(!d.plan||!(d.plan.etagen||[]).length)h+='<div class="panel note">Für den Hausplan fehlen noch die Räume (Datenbereich klima → plan).</div>';
   else d.plan.etagen.forEach(function(e){h+='<div class="panel" style="padding:12px"><h3 style="margin:0 0 6px">'+esc(e.name)+"</h3>"+KLIMA.planSvg(d,e,{sel:st.kSel,onTap:"H2.kSel",jetzt:jetzt})+"</div>";});
-  if(d.plan&&(d.plan.etagen||[]).length)h+='<div class="small muted" style="margin:-4px 2px 12px;display:flex;gap:14px;flex-wrap:wrap"><span><i style="display:inline-block;width:10px;height:4px;border-radius:2px;background:linear-gradient(90deg,#ef4444,#eab308,#22c55e);vertical-align:middle"></i> Ring links: Batterie (grau = leer)</span><span><i style="display:inline-block;width:10px;height:4px;border-radius:2px;background:#fb923c;vertical-align:middle"></i> Ring rechts: Helligkeit</span></div>';
+  if(d.plan&&(d.plan.etagen||[]).length)h+='<div class="small muted" style="margin:-4px 2px 12px;display:flex;gap:14px;flex-wrap:wrap"><span><i style="display:inline-block;width:10px;height:4px;border-radius:2px;background:linear-gradient(90deg,#ef4444,#eab308,#22c55e);vertical-align:middle"></i> Ring links: Batterie (grau = leer)</span><span><i style="display:inline-block;width:10px;height:4px;border-radius:2px;background:#e879f9;vertical-align:middle"></i> Ring rechts: Helligkeit</span></div>';
   /* Auswahl */
   var p=P.filter(function(x){return x.id===st.kSel;})[0];
   if(p){var a=KLIMA.aktuell(d,p,jetzt),z=st.kZeit||"24h";

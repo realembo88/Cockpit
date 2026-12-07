@@ -92,7 +92,7 @@ function planSvg(d,e,o){o=o||{};var pad=1.6,W=e.w+2*pad,H=e.h+2*pad,jetzt=o.jetz
       (sn&&sn.online===false?'<text x="'+(p.x+R*0.75)+'" y="'+(p.y-R*0.6)+'" font-size="0.42">⚠</text>':akkuNiedrig(sn)?'<text x="'+(p.x+R*0.7)+'" y="'+(p.y-R*0.6)+'" font-size="0.42">🔋</text>':"")+"</g>";});
   return s+"</svg>";}
 
-/* Ring um den Temperaturkreis: links Batterie (grün→rot, grau = leer), rechts Helligkeit (orange, log. bis 10.000 lx).
+/* Ring um den Temperaturkreis: links Batterie (grün→rot, grau = leer), rechts Helligkeit (violett, log. bis 10.000 lx).
    Beide Hälften füllen sich von unten nach oben. */
 function luxAnteil(lx){return lx==null||!(lx>0)?0:Math.min(1,Math.log(1+lx)/Math.log(10001));}
 function akkuFarbe(a){return "hsl("+Math.round(120*Math.max(0,Math.min(100,a))/100)+",80%,50%)";}
@@ -101,7 +101,7 @@ function ringSvg(cx,cy,R,sn){if(!sn)return "";var g=5,w=0.15;
   function bogen(a0,a1,f,col,op){return '<path d="M'+pt(a0)+" A"+R+" "+R+" 0 0 "+(a1>a0?1:0)+" "+pt(a1)+'" fill="none" stroke="'+col+'" stroke-width="'+w+'" stroke-linecap="round"'+(op?' stroke-opacity="'+op+'"':"")+"/>";}
   var s=bogen(90+g,270-g,1,"#64748b",0.45)+bogen(90-g,-90+g,1,"#64748b",0.45);
   var a=sn.akku;if(a!=null&&a>0)s+=bogen(90+g,90+g+(180-2*g)*Math.min(100,a)/100,1,akkuFarbe(a));
-  var f=luxAnteil(sn.lux);if(f>0.01)s+=bogen(90-g,90-g-(180-2*g)*f,1,"#fb923c");
+  var f=luxAnteil(sn.lux);if(f>0.01)s+=bogen(90-g,90-g-(180-2*g)*f,1,"#e879f9");
   return s;}
 function ringTitel(sn){if(!sn)return "";var t=[];if(sn.akku!=null)t.push("Batterie "+Math.round(sn.akku)+" %");if(sn.lux!=null)t.push("Helligkeit "+Math.round(sn.lux).toLocaleString("de-DE")+" lx");return t.join(" · ");}
 
