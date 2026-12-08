@@ -631,7 +631,7 @@ function segForm(b){
   if(b.art==="fewo")h+=f("Personen (falls pauschal)",i("pfix",b.pfix));
   h+="</div>";
   if(b.art==="miete")h+='<div class="g3" style="margin-top:8px">'+f("Vorauszahlung/Monat (€)",i("vz",b.vz))+f("Monate mit Vorauszahlung (leer = automatisch)",i("monate",b.monate))+"</div>"+
-    '<div class="g3" style="margin-top:8px">'+f("Anrede in der Abrechnung",'<input class="inp" value="'+esc(b.anrede||"")+'" placeholder="Sehr geehrte Familie …" onchange="H2.seg(\''+b.id+'\',\'anrede\',this.value)">')+f("Suchwort Zahlungseingang (Finanzen)",'<input class="inp" value="'+esc(b.such||"")+'" placeholder="z. B. Nachname" onchange="H2.seg(\''+b.id+'\',\'such\',this.value)">')+"</div>"+
+    '<div class="g3" style="margin-top:8px">'+f("Ansprache im Brief",'<select class="sel" onchange="H2.seg(\''+b.id+'\',\'du\',this.value)">'+[["du","du (eine Person)"],["ihr","ihr (mehrere Personen)"],["sie","Sie (förmlich)"]].map(function(o){return '<option value="'+o[0]+'"'+(ansprache(b)===o[0]?" selected":"")+">"+o[1]+"</option>";}).join("")+"</select>")+f("Anrede in der Abrechnung",'<input class="inp" value="'+esc(b.anrede||"")+'" placeholder="'+(ansprache(b)==="sie"?"Sehr geehrte Familie …":ansprache(b)==="ihr"?"Hallo …,":"Hallo …,")+'" onchange="H2.seg(\''+b.id+'\',\'anrede\',this.value)">')+f("Suchwort Zahlungseingang (Finanzen)",'<input class="inp" value="'+esc(b.such||"")+'" placeholder="z. B. Nachname" onchange="H2.seg(\''+b.id+'\',\'such\',this.value)">')+"</div>"+
     '<div style="margin-top:8px">'+f("Empfänger-Anschrift (für den Brief)",'<textarea class="inp" rows="2" placeholder="Name&#10;Straße, PLZ Ort" onchange="H2.seg(\''+b.id+'\',\'anschrift\',this.value)">'+esc(b.anschrift||"")+"</textarea>")+"</div>";
   h+='<div style="margin-top:10px;display:flex;justify-content:space-between"><span class="note">Änderungen werden sofort gespeichert.</span><button class="mini" style="color:#ff8a80" onclick="H2.delSeg(\''+b.id+'\')">Belegung löschen</button></div></div>';
   return h;
@@ -683,16 +683,22 @@ function vEinst(){
 }
 
 /* ---------- Abrechnung als Dokument ---------- */
+/* Ansprache je Belegung (b.du): "du" (eine Person), "ihr" (mehrere), "Sie". Ohne Eintrag: „ihr“ bei „Familie …“ oder „A+B“, sonst „du“. */
+function ansprache(b,name){var a=b&&b.du;if(a!=="du"&&a!=="ihr"&&a!=="sie")a=/familie|\+|&| und /i.test(String(name||b&&b.name||""))?"ihr":"du";return a;}
+var ANS={
+  du:{dein:"Dein",deine:"Deine",dir:"dir",deiner:"deiner",kann:"kannst du",ueberw:"Bitte überweise",anrede:"Hallo,",gruss:"Viele Grüße"},
+  ihr:{dein:"Euer",deine:"Eure",dir:"euch",deiner:"eurer",kann:"könnt ihr",ueberw:"Bitte überweist",anrede:"Hallo zusammen,",gruss:"Viele Grüße"},
+  sie:{dein:"Ihr",deine:"Ihre",dir:"Ihnen",deiner:"Ihrer",kann:"können Sie",ueberw:"Bitte überweisen Sie",anrede:"Sehr geehrte Damen und Herren,",gruss:"Mit freundlichen Grüßen"}};
 function docHtml(id){
   var r=R(),s=r.mieter.filter(function(x){return x.id===id;})[0];if(!s)return "";
   var e=data.einst,j=J(),b=data.belegung.filter(function(x){return x.id===id;})[0]||{},nv=(j.neueVz||{})[id]||{},prev=data.jahre[st.y-1]?R(st.y-1):null;
-  var vm=String(e.vermieter||"").split(/\n/).filter(Boolean),today=new Date().toLocaleDateString("de-DE");
+  var vm=String(e.vermieter||"").split(/\n/).filter(Boolean),today=new Date().toLocaleDateString("de-DE"),A=ANS[ansprache(b,s.name)];
   var h='<div class="doc">';
   h+='<div class="kopf"><div>'+(vm.length?'<div class="absender">'+esc(vm.join(" · "))+"</div>":"")+"<div>"+esc(b.anschrift||s.name).replace(/\n/g,"<br>")+"</div></div>"+
     '<div style="text-align:right">'+vm.map(esc).join("<br>")+"<br><br>"+esc(today)+"</div></div>";
-  h+="<h1>Betriebskostenabrechnung "+st.y+'</h1><div class="sub">Objekt: '+esc(e.objekt||"")+" · Wohnung: "+esc(s.unit)+" ("+C.num(s.flaeche,2)+" m²)<br>Abrechnungszeitraum: 01.01."+st.y+" – 31.12."+st.y+" · Ihr Nutzungszeitraum: "+de(s.von)+" – "+de(s.bis)+" ("+s.tage+" Tage)</div>";
-  h+="<p>"+esc(b.anrede||"Sehr geehrte Damen und Herren,")+"</p><p>für den oben genannten Zeitraum rechnen wir die Betriebskosten wie folgt ab:</p>";
-  h+='<table><tr><th>Kostenart</th><th class="r">Gesamtkosten</th><th>Verteilerschlüssel</th><th class="r">Gesamt</th><th class="r">Ihr Anteil</th><th class="r">Ihr Betrag</th></tr>';
+  h+="<h1>Betriebskostenabrechnung "+st.y+'</h1><div class="sub">Objekt: '+esc(e.objekt||"")+" · Wohnung: "+esc(s.unit)+" ("+C.num(s.flaeche,2)+" m²)<br>Abrechnungszeitraum: 01.01."+st.y+" – 31.12."+st.y+" · "+A.dein+" Nutzungszeitraum: "+de(s.von)+" – "+de(s.bis)+" ("+s.tage+" Tage)</div>";
+  h+="<p>"+esc(b.anrede||A.anrede)+"</p><p>für den oben genannten Zeitraum rechnen wir die Betriebskosten wie folgt ab:</p>";
+  h+='<table><tr><th>Kostenart</th><th class="r">Gesamtkosten</th><th>Verteilerschlüssel</th><th class="r">Gesamt</th><th class="r">'+A.dein+' Anteil</th><th class="r">'+A.dein+' Betrag</th></tr>';
   r.pos.filter(function(p){return p.betrag;}).forEach(function(p){var a=s.anteile[p.k]||{b:0};
     var ges=p.s==="personen"?C.int(r.PT)+" Pers.-Tage":p.s==="einheiten"?r.units.length+" WE × "+r.D+" T":C.num(r.F,2)+" m² × "+r.D+" T";
     var ant=p.s==="personen"?C.int(s.pt)+" Pers.-Tage":p.s==="einheiten"?"1 WE × "+s.tage+" T":C.num(s.flaeche,2)+" m² × "+s.tage+" T";
@@ -700,18 +706,18 @@ function docHtml(id){
   h+='<tr class="tot"><td colspan="5">Summe Betriebskosten</td><td class="r">'+raw(s.summe)+"</td></tr></table>";
   if(s.strom)h+='<h2>Strom Wohnung '+esc(s.unit)+'</h2><table><tr><th>Zählerstand</th><th class="r">kWh</th></tr><tr><td>'+de(HS.addD(s.von,-1))+(s.strom.von.exakt?"":" (anteilig ermittelt)")+'</td><td class="r">'+C.num(s.strom.von.v,0)+"</td></tr><tr><td>"+de(s.bis)+(s.strom.bis.exakt?"":" (anteilig ermittelt)")+'</td><td class="r">'+C.num(s.strom.bis.v,0)+'</td></tr><tr class="tot"><td>Verbrauch '+C.int(s.strom.kwh)+" kWh × "+C.num(r.preis,4).replace(/0+$/,"")+' €/kWh</td><td class="r">'+raw(s.stromKosten)+"</td></tr></table>";
   h+='<h2>Ergebnis</h2><table><tr><td>Betriebskosten</td><td class="r">'+raw(s.summe)+"</td></tr>"+(s.stromKosten?'<tr><td>Strom</td><td class="r">'+raw(s.stromKosten)+"</td></tr>":"")+
-    '<tr class="tot"><td>Ihre Kosten gesamt</td><td class="r">'+raw(s.gesamt)+'</td></tr><tr><td>abzüglich geleistete Vorauszahlungen</td><td class="r">− '+raw(s.vzIst)+"</td></tr></table>";
+    '<tr class="tot"><td>'+A.deine+' Kosten gesamt</td><td class="r">'+raw(s.gesamt)+'</td></tr><tr><td>abzüglich geleistete Vorauszahlungen</td><td class="r">− '+raw(s.vzIst)+"</td></tr></table>";
   h+='<div class="erg"><span>'+(s.saldo>=0?"Nachzahlung":"Guthaben")+"</span><span>"+raw(Math.abs(s.saldo))+"</span></div>";
-  h+="<p>"+(s.saldo>=0?"Bitte überweisen Sie den Nachzahlungsbetrag innerhalb von "+esc(e.frist||"30")+" Tagen nach Zugang dieser Abrechnung"+(e.bank?" auf folgendes Konto: "+esc(e.bank):"")+".":"Das Guthaben erstatten wir Ihnen innerhalb von "+esc(e.frist||"30")+" Tagen bzw. verrechnen es nach Absprache.")+"</p>";
+  h+="<p>"+(s.saldo>=0?A.ueberw+" den Nachzahlungsbetrag innerhalb von "+esc(e.frist||"30")+" Tagen nach Zugang dieser Abrechnung"+(e.bank?" auf folgendes Konto: "+esc(e.bank):"")+".":"Das Guthaben erstatten wir "+A.dir+" innerhalb von "+esc(e.frist||"30")+" Tagen bzw. verrechnen es nach Absprache.")+"</p>";
   if(nv.betrag)h+="<p>Auf Grundlage dieser Abrechnung passen wir die monatliche Betriebskostenvorauszahlung "+(nv.ab?"ab "+de(nv.ab)+" ":"")+"auf <b>"+raw(+nv.betrag)+"</b> an (§ 560 Abs. 4 BGB).</p>";
   var notes=r.pos.filter(function(p){return p.betrag&&p.info;});
   if(notes.length||prev)h+="<h2>Erläuterungen</h2>";
   if(prev){h+='<table><tr><th>Kostenart</th><th class="r">'+(st.y-1)+'</th><th class="r">'+st.y+'</th><th class="r">Änderung</th></tr>'+r.pos.filter(function(p){return p.betrag;}).map(function(p){var q=prev.pos.filter(function(x){return x.k===p.k;})[0],pv=q?q.betrag:0;
       return "<tr><td>"+esc(p.n)+'</td><td class="r">'+(pv?raw(pv):"–")+'</td><td class="r">'+raw(p.betrag)+'</td><td class="r">'+(pv?(p.betrag>=pv?"+":"")+C.num((p.betrag/pv-1)*100,0)+" %":"–")+"</td></tr>";}).join("")+"</table>";}
   notes.forEach(function(p){h+="<p><b>"+esc(p.n)+":</b> "+esc(p.info)+"</p>";});
-  h+='<div class="box"><b>Hinweise zu den Verteilerschlüsseln:</b> Flächenabhängige Kosten werden nach Wohnfläche und Nutzungstagen verteilt (Gesamtfläche '+C.num(r.F,2)+" m², "+r.D+" Tage). Wasser und Abwasser werden nach Personentagen verteilt (Personen × Tage aller Wohnungen; die Ferienwohnung nach tatsächlicher Belegung"+(j.fewoFix!=null&&j.fewoFix!==""?", hier pauschal "+esc(j.fewoFix)+" Person pro Tag":" laut Buchungssystem: Nächte × Gäste")+"). Der Strom wird nach dem Zähler Ihrer Wohnung abgerechnet. "+
-    "Die Rechnungen und Belege können Sie nach Terminabsprache einsehen. Einwendungen gegen diese Abrechnung sind spätestens bis zum Ablauf des zwölften Monats nach Zugang mitzuteilen (§ 556 Abs. 3 BGB).</div>";
-  h+='<p style="margin-top:26px">Mit freundlichen Grüßen</p><p style="margin-top:34px">'+esc(vm[0]||"")+"</p>";
+  h+='<div class="box"><b>Hinweise zu den Verteilerschlüsseln:</b> Flächenabhängige Kosten werden nach Wohnfläche und Nutzungstagen verteilt (Gesamtfläche '+C.num(r.F,2)+" m², "+r.D+" Tage). Wasser und Abwasser werden nach Personentagen verteilt (Personen × Tage aller Wohnungen; die Ferienwohnung nach tatsächlicher Belegung"+(j.fewoFix!=null&&j.fewoFix!==""?", hier pauschal "+esc(j.fewoFix)+" Person pro Tag":" laut Buchungssystem: Nächte × Gäste")+"). Der Strom wird nach dem Zähler "+A.deiner+" Wohnung abgerechnet. "+
+    "Die Rechnungen und Belege "+A.kann+" nach Terminabsprache einsehen. Einwendungen gegen diese Abrechnung sind spätestens bis zum Ablauf des zwölften Monats nach Zugang mitzuteilen (§ 556 Abs. 3 BGB).</div>";
+  h+='<p style="margin-top:26px">'+A.gruss+'</p><p style="margin-top:34px">'+esc(vm[0]||"")+"</p>";
   var bv=[];r.pos.filter(function(p){return p.betrag;}).forEach(function(p){HS.belegLinks(HS.kostObj(data,st.y,p.k,false)).sort(function(a,b){return String(a.d).localeCompare(String(b.d));}).forEach(function(x){bv.push({p:p,x:x});});});
   if(bv.length)h+='<h2 style="margin-top:30px">Anlage: Belegverzeichnis '+st.y+'</h2><table><tr><th>Kostenart</th><th>Beleg</th><th>Datum</th><th class="r">Betrag</th></tr>'+
     bv.map(function(q){return "<tr><td>"+esc(q.p.n)+"</td><td>"+esc(q.x.ti||"")+"</td><td>"+de(q.x.d)+'</td><td class="r">'+(q.x.b!=null?raw(+q.x.b):"–")+"</td></tr>";}).join("")+
