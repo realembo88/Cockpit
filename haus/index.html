@@ -267,7 +267,10 @@ function vKlima(){
     (kPC()?'<button class="mini'+(ml?" ok":"")+'" onclick="H2.kMessen()"'+(ml?" disabled":"")+' title="Startet auf diesem PC sofort eine Messung">'+(ml?"⏳ Messung läuft …":"📡 Jetzt messen")+"</button>":"")+"</div>";
   if(st.kMsg)h+='<div class="note" style="margin:-4px 0 10px;font-size:12px;color:#fcd34d">'+esc(st.kMsg)+"</div>";
   if(!d.plan||!(d.plan.etagen||[]).length)h+='<div class="panel note">Für den Hausplan fehlen noch die Räume (Datenbereich klima → plan).</div>';
-  else d.plan.etagen.forEach(function(e){h+='<div class="panel" style="padding:12px"><h3 style="margin:0 0 6px">'+esc(e.name)+"</h3>"+KLIMA.planSvg(d,e,{sel:st.kSel,onTap:"H2.kSel",jetzt:jetzt})+"</div>";});
+  else{var kn=kNetzAn(),et=d.plan.etagen.map(function(e){return e.id;});
+    h+='<div style="display:flex;justify-content:flex-end;margin:-4px 0 8px"><button class="mini'+(kn?" ok":"")+'" onclick="H2.kNetz()" title="Router, Repeater, Powerline und Kameras im Plan zeigen">🌐 Netzwerk '+(kn?"ausblenden":"einblenden")+"</button></div>";
+    d.plan.etagen.forEach(function(e){h+='<div class="panel" style="padding:12px"><h3 style="margin:0 0 6px">'+esc(e.name)+"</h3>"+KLIMA.planSvg(d,e,{sel:st.kSel,onTap:"H2.kSel",jetzt:jetzt,extra:kn?NETZ.planLayer(nd,e.id,false,{klein:true,onTap:"H2.kNetzTap",etagen:et}):""})+"</div>";});
+    if(kn)h+=netzLegende();}
   if(d.plan&&(d.plan.etagen||[]).length)h+='<div class="small muted" style="margin:-4px 2px 12px;display:flex;gap:14px;flex-wrap:wrap"><span><i style="display:inline-block;width:10px;height:4px;border-radius:2px;background:linear-gradient(90deg,#ef4444,#eab308,#22c55e);vertical-align:middle"></i> Ring links: Batterie (grau = leer)</span><span><i style="display:inline-block;width:10px;height:4px;border-radius:2px;background:#e879f9;vertical-align:middle"></i> Ring rechts: Helligkeit</span></div>';
   /* Auswahl */
   var p=P.filter(function(x){return x.id===st.kSel;})[0];
@@ -308,6 +311,23 @@ function nIn(id,l,v,ph,mode){return '<div><div class="lbl">'+l+'</div><input id=
 function nVal(id){var e=document.getElementById(id);return e?(e.value||"").trim():"";}
 function nRate(v){return v==null||v===""?"":n1(v)+" Mbit/s";}
 function nTempo(a){var d=NETZ.toN(a.down),u=NETZ.toN(a.up);return d==null&&u==null?"":(d!=null?"↓ "+n1(d):"")+(u!=null?(d!=null?" · ":"")+"↑ "+n1(u):"")+" Mbit/s";}
+/* Netzwerk im Hausplan: Ebene im Raumklima (je Gerät gemerkt) und eigener Plan unter Netzwerk */
+function kNetzAn(){try{return localStorage.getItem("cockpit:haus:kNetz")==="1";}catch(e){return false;}}
+function netzLegende(){var F=NETZ.FARBE;return '<div class="small muted" style="margin:-4px 2px 12px;display:flex;gap:12px;flex-wrap:wrap;align-items:center">'+
+  '<span><svg width="26" height="6"><line x1="0" y1="3" x2="26" y2="3" stroke="#cbd5e1" stroke-width="2"/></svg> LAN</span>'+
+  '<span><svg width="26" height="6"><line x1="0" y1="3" x2="26" y2="3" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="6 4"/></svg> Powerline</span>'+
+  '<span><svg width="26" height="6"><line x1="1" y1="3" x2="26" y2="3" stroke="#cbd5e1" stroke-width="2.4" stroke-dasharray="1 4" stroke-linecap="round"/></svg> WLAN</span>'+
+  '<span style="color:'+F.gruen+'">● gut</span><span style="color:'+F.gelb+'">● mäßig</span><span style="color:'+F.rot+'">● schwach / Problem</span>'+
+  '<span>WLAN: unter 20 Mbit/s rot, unter 50 gelb · Powerline: unter 100 rot, unter 150 gelb</span></div>';}
+function netzPlan(plan){var e0=kd.plan&&kd.plan.etagen||[],et=e0.map(function(e){return e.id;}),h="",np=st.nPos;
+  if(!e0.length)return '<div class="note">Für den Hausplan fehlen die Räume (Datenbereich klima → plan, siehe Raumklima).</div>';
+  if(np){var g=nd.geraete[np.id];h+='<div class="warnbox" style="margin:0 0 10px">📍 Tippe in den Plan, wo „'+esc(gName(g))+'“ '+(np.plan?"nach dem Umbau stehen soll":"steht")+'. <button class="mini" style="margin-left:6px" onclick="H2.nPos(null)">Abbrechen</button></div>';}
+  e0.forEach(function(e){h+='<div style="margin-bottom:10px"><div class="small muted" style="margin:0 0 4px">'+esc(e.name)+'</div><div onclick="H2.nPlanKlick(event,\''+esc(e.id)+'\')" style="'+(np?"cursor:crosshair;outline:1px dashed #fb923c;outline-offset:2px;border-radius:6px":"")+'">'+
+    KLIMA.planSvg(kd,e,{ohneMelder:true,extra:NETZ.planLayer(nd,e.id,plan,{onTap:"H2.nTap",sel:st.nEdit,etagen:et})})+"</div></div>";});
+  h+=netzLegende();
+  var op=NETZ.ohnePos(nd,plan);if(op.length)h+='<div class="note">Noch ohne Platz im Plan: '+op.map(function(g){return '<a href="#" style="color:#fdba74" onclick="H2.nPos(\''+g.id+'\','+(plan?1:0)+');return false">'+esc(gName(g))+"</a>";}).join(", ")+" – antippen und dann in den Plan tippen.</div>";
+  return h;}
+function netzEtName(id){var e=(kd.plan&&kd.plan.etagen||[]).filter(function(x){return x.id===id;})[0];return e?e.name:"";}
 function vTechnik(){
   var sub=st.tSub==="netz"||st.tSub==="klima"?st.tSub:"heizung";
   return '<div style="display:flex;gap:6px;margin-bottom:12px"><button class="mini'+(sub==="heizung"?" ok":"")+'" onclick="H2.tSub(\'heizung\')">🔥 Heizung</button><button class="mini'+(sub==="netz"?" ok":"")+'" onclick="H2.tSub(\'netz\')">🌐 Netzwerk</button><button class="mini'+(sub==="klima"?" ok":"")+'" onclick="H2.tSub(\'klima\')">🌡 Raumklima</button></div>'+(sub==="netz"?vNetz():sub==="klima"?vKlima():vHeizung());
@@ -327,13 +347,17 @@ function vNetz(){
     if(d.umgestellt)h+='<div class="note" style="margin-top:6px">Umgestellt am '+esc(de(d.umgestellt.datum))+".</div>";
     h+='<button class="mini" style="margin-top:10px" onclick="H2.nAns(1)">✏️ Anschluss bearbeiten</button>';}
   h+="</div>";
+  /* Hausplan */
+  h+='<div class="panel" id="n-plan"><h3>🏠 Im Haus</h3>';
+  if(hatP)h+='<div style="display:flex;gap:6px;margin-bottom:10px"><button class="mini'+(!plan?" ok":"")+'" onclick="H2.nSicht(\'ist\')">Heute</button><button class="mini'+(plan?" ok":"")+'" onclick="H2.nSicht(\'plan\')">Geplant</button></div>';
+  h+=netzPlan(plan)+"</div>";
   /* Was hängt woran */
   var b=NETZ.baum(d,plan),hw=NETZ.hinweise(d,plan);
   h+='<div class="panel"><h3>🗺️ Was hängt woran</h3>';
   if(hatP)h+='<div style="display:flex;gap:6px;margin-bottom:10px"><button class="mini'+(!plan?" ok":"")+'" onclick="H2.nSicht(\'ist\')">Heute</button><button class="mini'+(plan?" ok":"")+'" onclick="H2.nSicht(\'plan\')">Nach der Umstellung</button></div>';
   h+=b.length?b.map(function(z){var g=z.g,s=z.s,ar=NETZ.art(g.art);
     return '<div class="nz'+(z.lose?" lose":"")+'" style="margin-left:'+(z.tiefe*18)+'px" onclick="H2.nEdit(\''+g.id+'\')"><span class="nzi">'+ar.ic+'</span><div class="nzt"><b>'+esc(gName(g))+"</b>"+(plan&&s.neu?' <span class="chipb">geändert</span>':"")+
-      '<div class="g">'+esc([s.ort,s.anb==="wan"?"am Internet-Anschluss":(z.tiefe&&s.anb?"über "+NETZ.anbN(s.anb):""),nRate(s.rate)].filter(Boolean).join(" · "))+(z.lose?" · ⚠ ohne Anschluss":"")+"</div></div></div>";}).join(""):'<div class="note">Noch kein Gerät in Betrieb.</div>';
+      '<div class="g">'+esc([s.ort,s.anb==="wan"?"am Internet-Anschluss":(z.tiefe&&s.anb?"über "+NETZ.anbN(s.anb):""),nRate(s.rate)].filter(Boolean).join(" · "))+(z.lose?" · ⚠ ohne Anschluss":"")+(s.stoer?' · <span style="color:#fca5a5">⚠ '+esc(s.stoer)+"</span>":"")+"</div></div></div>";}).join(""):'<div class="note">Noch kein Gerät in Betrieb.</div>';
   if(hw.length)h+='<div class="warnbox" style="margin:10px 0 0">'+hw.map(function(x){return "⚠ <b>"+esc(x.name)+"</b> "+esc(x.text)+".";}).join("<br>")+"</div>";
   h+="</div>";
   /* Geräte */
@@ -389,9 +413,12 @@ function gerForm(g){var x=g||{art:"repeater",anb:"wlan",status:"betrieb"},andere
     '<div class="g3" style="margin-top:8px">'+nIn("ngRate","Verbindungsrate Mbit/s",x.rate!=null?n1(x.rate):"","laut Mesh-Übersicht","decimal")+nIn("ngFw","Firmware",x.fw)+"</div>"+
     '<div class="g3" style="margin-top:8px"><div><div class="lbl">Status</div><select id="ngSt" class="sel">'+nOpt(NETZ.STATUS,x.status||"betrieb")+"</select></div>"+nIn("ngKauf","Gekauft",x.kauf,"z. B. 2023")+"</div>"+
     '<div style="margin-top:8px">'+nIn("ngNo","Notiz",x.notiz,"z. B. wichtig für …")+"</div>"+
+    '<div style="margin-top:8px">'+nIn("ngStoer","Problem (leer = alles in Ordnung)",x.stoer,"z. B. Stream ruckelt, nicht im Mesh")+"</div>"+
+    (g?'<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="mini" onclick="H2.nPos(\''+g.id+'\',0)">📍 Platz im Plan '+(x.pos?"ändern":"setzen")+"</button>"+(x.pos?'<span class="small muted" style="align-self:center">'+esc(netzEtName(x.pos.e))+"</span>":"")+"</div>":"")+
     '<div class="unit">NACH DER UMSTELLUNG (nur ausfüllen, was sich ändert)</div>'+
     '<div class="g3"><div><div class="lbl">Standort</div><input id="ngPOrt" class="inp" list="ngOrte" value="'+esc(x.pOrt||"")+'"></div><div><div class="lbl">Status</div><select id="ngPSt" class="sel">'+nOpt(NETZ.STATUS,x.pStatus||"","bleibt")+"</select></div></div>"+
     '<div class="g3" style="margin-top:8px"><div><div class="lbl">Anbindung</div><select id="ngPAnb" class="sel">'+nOpt(NETZ.ANB,x.pAnb||"","bleibt")+'</select></div><div><div class="lbl">Angeschlossen an</div><select id="ngPAn" class="sel">'+nOpt(andere,x.pAn||"","bleibt")+"</select></div></div>"+
+    (g?'<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="mini" onclick="H2.nPos(\''+g.id+'\',1)">📍 Geplanten Platz '+(x.pPos?"ändern":"setzen")+"</button>"+(x.pPos?'<button class="mini" onclick="H2.nPosWeg(\''+g.id+'\')">Platz bleibt</button>':"")+"</div>":"")+
     (g?'<div class="g3" style="margin-top:12px">'+nIn("ngDat","Datum der Änderung",de(heuteIso()),"TT.MM.JJJJ")+nIn("ngGrund","Grund (optional)","")+"</div>":"")+
     '<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn" style="background:#fb923c;padding:9px 14px;font-size:13px" onclick="H2.nGerSave(\''+(g?g.id:"")+'\')">'+(g?"Speichern & protokollieren":"Speichern")+'</button><button class="mini" onclick="H2.nEdit(null)">Abbrechen</button>'+
     (g?'<button class="mini" style="margin-left:auto;color:#f87171" onclick="H2.nGerDel(\''+g.id+'\')">Löschen</button>':"")+"</div></div>";}
@@ -421,6 +448,14 @@ var NACT={
   kKorr:function(sid){var e=document.getElementById("k-korr");if(!e)return;var v=e.value.trim(),n=v===""?0:C.parseNum(v);if(isNaN(n)||Math.abs(n)>10){flash("⚠ Korrektur zwischen −10 und +10 °C",true);return;}
     kd.korr[sid]={k:Math.round(n*10)/10,t:Date.now()};kSave();render();},
   nSicht:function(s){st.nSicht=s;render();},
+  nTap:function(id){if(st.nPos)return;st.nEdit=st.nEdit===id?null:id;render();if(st.nEdit)setTimeout(function(){var f=document.querySelector("#main .formbox");if(f&&f.scrollIntoView)f.scrollIntoView({behavior:"smooth",block:"center"});},50);},
+  nPos:function(id,plan){st.nPos=id?{id:id,plan:!!plan}:null;if(id){st.nEdit=null;if(plan)st.nSicht="plan";}render();if(id)setTimeout(function(){var e=document.getElementById("n-plan");if(e&&e.scrollIntoView)e.scrollIntoView({behavior:"smooth",block:"start"});},50);},
+  nPosWeg:function(id){var g=nd.geraete[id];if(!g)return;delete g.pPos;g.t=Date.now();nSave();render();},
+  nPlanKlick:function(ev,et){var np=st.nPos;if(!np)return;var sv=ev.currentTarget.querySelector("svg");if(!sv||!sv.getScreenCTM)return;
+    var pt=sv.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;var q=pt.matrixTransform(sv.getScreenCTM().inverse()),g=nd.geraete[np.id];if(!g)return;
+    var pos={e:et,x:Math.round(q.x*10)/10,y:Math.round(q.y*10)/10};if(np.plan)g.pPos=pos;else g.pos=pos;g.t=Date.now();st.nPos=null;nSave();flash("✓ Platz gespeichert");},
+  kNetz:function(){try{localStorage.setItem("cockpit:haus:kNetz",kNetzAn()?"0":"1");}catch(e){}render();},
+  kNetzTap:function(id){st.tSub="netz";st.nEdit=id;st.nSicht="ist";render();setTimeout(function(){var f=document.querySelector("#main .formbox");if(f&&f.scrollIntoView)f.scrollIntoView({behavior:"smooth",block:"center"});},50);},
   nEdit:function(id){st.nEdit=id;render();if(id){var e=document.querySelector(".formbox");if(e&&e.scrollIntoView)e.scrollIntoView({block:"center"});}},
   nAns:function(on){st.nAns=!!on;render();},
   nAnsSave:function(){function les(pre){var o={anbieter:nVal(pre+"An"),technik:nVal(pre+"Te"),tarif:nVal(pre+"Ta"),notiz:nVal(pre+"No")},dn=NETZ.toN(nVal(pre+"Dn")),up=NETZ.toN(nVal(pre+"Up"));if(dn!=null)o.down=dn;if(up!=null)o.up=up;
@@ -431,7 +466,7 @@ var NACT={
     var dat=gid?nVal("ngDat"):de(heuteIso()),d=V?V.parse(dat):heuteIso();if(!d){flash("⚠ Datum bitte als TT.MM.JJJJ",true);return;}
     var rt=nVal("ngRate"),rn=NETZ.toN(rt);if(rt!==""&&rn==null){flash("⚠ Verbindungsrate bitte als Zahl",true);return;}
     var g={art:nVal("ngArt"),name:name||mod,modell:mod,ort:nVal("ngOrt"),anb:nVal("ngAnb"),an:nVal("ngAn"),rate:rn==null?"":rn,fw:nVal("ngFw"),status:nVal("ngSt")||"betrieb",kauf:nVal("ngKauf"),notiz:nVal("ngNo"),
-      pOrt:nVal("ngPOrt"),pAnb:nVal("ngPAnb"),pAn:nVal("ngPAn"),pStatus:nVal("ngPSt")};if(gid)g.id=gid;
+      pOrt:nVal("ngPOrt"),pAnb:nVal("ngPAnb"),pAn:nVal("ngPAn"),pStatus:nVal("ngPSt"),stoer:nVal("ngStoer")};if(gid)g.id=gid;
     if(g.pOrt===g.ort)g.pOrt="";if(g.pAnb===g.anb)g.pAnb="";if(g.pAn===g.an)g.pAn="";if(g.pStatus===g.status)g.pStatus="";
     var r=NETZ.geraetSpeichern(nd,g,d,gid?nVal("ngGrund"):"");st.nEdit=null;nSave();flash(gid?(r.log?"✓ Gespeichert, "+r.log+(r.log===1?" Änderung":" Änderungen")+" protokolliert":"✓ Gespeichert"):"✓ Gerät aufgenommen");},
   nGerDel:function(gid){var g=nd.geraete[gid];if(!g||!confirm("„"+gName(g)+"“ aus dem Katalog löschen?"))return;NETZ.geraetLoeschen(nd,gid);st.nEdit=null;nSave();flash("✓ Gelöscht");},

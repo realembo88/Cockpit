@@ -75,14 +75,14 @@ function farbe(c){if(c==null)return "#5c6b88";var s=[[-10,"#6366f1"],[0,"#3b82f6
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function n1(v){return v==null?"–":(Math.round(v*10)/10).toLocaleString("de-DE",{minimumFractionDigits:1,maximumFractionDigits:1});}
 
-/* Grundriss einer Etage als SVG; Melder antippbar über onTap(platzId) als Funktionsname */
+/* Grundriss einer Etage als SVG; Melder antippbar über onTap(platzId) als Funktionsname; o.ohneMelder = nur Räume */
 function planSvg(d,e,o){o=o||{};var pad=1.6,W=e.w+2*pad,H=e.h+2*pad,jetzt=o.jetzt||Date.now();
   var s='<svg viewBox="'+(-pad)+" "+(-pad)+" "+W+" "+H+'" width="100%" style="display:block;touch-action:manipulation" role="img" aria-label="'+esc(e.name)+'">';
   (e.raeume||[]).slice().sort(function(a,b){return (b.aussen?1:0)-(a.aussen?1:0);}).forEach(function(r){var au=!!r.aussen;   /* Außenflächen zuerst, Wände liegen darüber */
     s+='<rect x="'+r.x+'" y="'+r.y+'" width="'+r.w+'" height="'+r.h+'" rx="0" fill="'+(au?"rgba(34,197,94,.06)":"rgba(148,163,184,.08)")+'" stroke="'+(au?"rgba(34,197,94,.35)":"rgba(148,163,184,.55)")+'" stroke-width="'+(au?0.05:0.08)+'"'+(au?' stroke-dasharray="0.25 0.2"':"")+"/>";
     if(r.n)s+='<text x="'+(r.x+r.w/2)+'" y="'+(r.y+(r.ly!=null?r.ly:r.h/2)+0.15)+'" font-size="'+(r.fs||0.42)+'" fill="rgba(203,213,225,.55)" text-anchor="middle">'+esc(r.n)+"</text>";
     var li=planLicht(d,r);if(li.an)s+='<text x="'+(r.x+r.w-0.25)+'" y="'+(r.y+0.62)+'" font-size="0.5" text-anchor="end"><title>'+esc(li.an+" von "+li.n+" Lampen an")+"</title>💡</text>";});
-  plaetze(d).filter(function(p){return p.etage===e.id;}).forEach(function(p){var a=aktuell(d,p,jetzt),c=a.c,alt=a.alt!=null&&a.alt>180,sel=o.sel===p.id;
+  if(!o.ohneMelder)plaetze(d).filter(function(p){return p.etage===e.id;}).forEach(function(p){var a=aktuell(d,p,jetzt),c=a.c,alt=a.alt!=null&&a.alt>180,sel=o.sel===p.id;
     var col=farbe(c),r=0.62,sn=a.sid&&d.sensoren[a.sid],R=r+0.2,tt=ringTitel(sn);
     s+='<g style="cursor:pointer" onclick="'+(o.onTap||"")+"('"+esc(p.id)+"')\">"+(tt?"<title>"+esc(tt)+"</title>":"")+
       (sel?'<circle cx="'+p.x+'" cy="'+p.y+'" r="'+(R+0.24)+'" fill="none" stroke="#fff" stroke-width="0.07"/>':"")+ringSvg(p.x,p.y,R,sn)+
@@ -90,7 +90,8 @@ function planSvg(d,e,o){o=o||{};var pad=1.6,W=e.w+2*pad,H=e.h+2*pad,jetzt=o.jetz
       '<text x="'+p.x+'" y="'+(p.y+0.17)+'" font-size="0.46" font-weight="700" fill="#0b1220" text-anchor="middle">'+(c==null?"?":Math.round(c))+"°</text>"+
       '<text x="'+p.x+'" y="'+(p.y+R+0.48)+'" font-size="0.36" fill="rgba(226,232,240,.85)" text-anchor="middle">'+esc(p.label||a.name||p.name)+"</text>"+
       (sn&&sn.online===false?'<text x="'+(p.x+R*0.75)+'" y="'+(p.y-R*0.6)+'" font-size="0.42">⚠</text>':akkuNiedrig(sn)?'<text x="'+(p.x+R*0.7)+'" y="'+(p.y-R*0.6)+'" font-size="0.42">🔋</text>':"")+"</g>";});
-  return s+"</svg>";}
+  /* o.extra: weitere Ebene (z. B. Netzwerk-Geräte) in denselben Koordinaten */
+  return s+(o.extra||"")+"</svg>";}
 
 /* Ring um den Temperaturkreis: links Batterie (grün→rot, grau = leer), rechts Helligkeit (violett, log. bis 10.000 lx).
    Beide Hälften füllen sich von unten nach oben. */

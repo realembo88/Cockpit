@@ -1,7 +1,8 @@
 /* ===== Haus → Technik → Netzwerk: Internet-Anschluss, Geräte-Katalog, „was hängt woran“, Umstellung, Messungen, Protokoll =====
    Eigener Datenbereich "netz" (privat, im Daten-Repo):
      anschluss {ist:{anbieter,technik,tarif,down,up,notiz}, plan:{…, termin}, upd}
-     geraete {id:{id,art,name,modell,ort,anb,an,rate,fw,kauf,status,notiz, pOrt,pAnb,pAn,pStatus, t,del}}
+     geraete {id:{id,art,name,modell,ort,anb,an,rate,fw,kauf,status,notiz,stoer,pos, pOrt,pAnb,pAn,pStatus,pPos, t,del}}
+       pos/pPos = {e: Etagen-Id aus klima.plan, x, y} in Metern (Hausplan), stoer = Problem-Text (rot im Plan)
        anb = wan | lan | wlan | powerline · an = id des Geräts, an dem es hängt
        p…  = geplanter Stand nach einer Umstellung (leer = bleibt wie heute)
      log {id:{id,datum,geraet,was,vorher,nachher,grund,t,del}}
@@ -16,7 +17,7 @@ var NETZ=(function(){
 var ARTEN=[
   {k:"router",n:"Router",ic:"📡"},{k:"modem",n:"Glasfaser-/Kabelmodem",ic:"🔌"},{k:"repeater",n:"Repeater",ic:"📶"},{k:"powerline",n:"Powerline-Adapter",ic:"⚡"},
   {k:"switch",n:"Switch",ic:"🔀"},{k:"server",n:"Kleinrechner / Server",ic:"🖥️"},{k:"wallbox",n:"Wallbox",ic:"🚗"},{k:"speicher",n:"Stromspeicher",ic:"🔋"},
-  {k:"wechselrichter",n:"Wechselrichter",ic:"☀️"},{k:"nas",n:"Netzwerkspeicher",ic:"💾"},{k:"drucker",n:"Drucker",ic:"🖨️"},{k:"sonst",n:"Sonstiges",ic:"▫️"}];
+  {k:"wechselrichter",n:"Wechselrichter",ic:"☀️"},{k:"nas",n:"Netzwerkspeicher",ic:"💾"},{k:"drucker",n:"Drucker",ic:"🖨️"},{k:"kamera",n:"Kamera",ic:"📷"},{k:"smarthome",n:"Smart-Home-Zentrale",ic:"💡"},{k:"sonst",n:"Sonstiges",ic:"▫️"}];
 var ANB=[{k:"wan",n:"Internet-Anschluss"},{k:"lan",n:"LAN-Kabel"},{k:"wlan",n:"WLAN"},{k:"powerline",n:"Powerline"}];
 var STATUS=[{k:"betrieb",n:"in Betrieb"},{k:"geplant",n:"geplant"},{k:"reserve",n:"Reserve"},{k:"zurueck",n:"geht zurück"},{k:"aus",n:"ausgemustert"}];
 function von(l,k){return l.filter(function(x){return x.k===k;})[0]||null;}
@@ -63,11 +64,44 @@ function id(p){return p+Date.now().toString(36)+Math.random().toString(36).slice
 function toN(v){if(v==null)return null;var s=String(v).trim().replace(",",".");if(s==="")return null;var n=+s;return isNaN(n)?null:n;}
 
 /* ---------- Sicht „heute“ oder „nach der Umstellung“ ---------- */
-function hatPlan(g){return !!(g&&(g.pOrt||g.pAnb||g.pAn||g.pStatus));}
+function hatPlan(g){return !!(g&&(g.pOrt||g.pAnb||g.pAn||g.pStatus||g.pPos));}
 function planOffen(d){return liste(norm(d).geraete).some(hatPlan);}
-function sicht(g,plan){if(!plan)return {ort:g.ort||"",anb:g.anb||"",an:g.an||"",status:g.status||"betrieb",rate:g.rate};
+function sicht(g,plan){if(!plan)return {ort:g.ort||"",anb:g.anb||"",an:g.an||"",status:g.status||"betrieb",rate:g.rate,pos:g.pos||null,stoer:g.stoer||""};
   var an=g.pAn||g.an||"";if(g.pAn==="-")an="";
-  return {ort:g.pOrt||g.ort||"",anb:g.pAnb||g.anb||"",an:an,status:g.pStatus||g.status||"betrieb",rate:(g.pOrt||g.pAnb||g.pAn)?null:g.rate,neu:hatPlan(g)};}
+  return {ort:g.pOrt||g.ort||"",anb:g.pAnb||g.anb||"",an:an,status:g.pStatus||g.status||"betrieb",rate:(g.pOrt||g.pAnb||g.pAn)?null:g.rate,neu:hatPlan(g),pos:g.pPos||g.pos||null,stoer:""};}
+
+/* ---------- Ampel für eine Verbindung: Störung = rot; WLAN < 20 rot, < 50 gelb; Powerline < 100 rot, < 150 gelb; Kabel grün ---------- */
+function ampel(anb,rate,stoer){if(stoer)return "rot";if(anb==="lan"||anb==="wan")return "gruen";var r=toN(rate);if(r==null)return null;
+  if(anb==="wlan")return r<20?"rot":r<50?"gelb":"gruen";if(anb==="powerline")return r<100?"rot":r<150?"gelb":"gruen";return null;}
+var FARBE={rot:"#ef4444",gelb:"#eab308",gruen:"#22c55e"};
+function fx(v){return (Math.round(v*100)/100).toString();}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+/* Geräte einer Etage als SVG-Ebene (Koordinaten in Metern wie klima.plan): Linien zum Eltern-Gerät, Symbol, Name, Rate mit Ampel.
+   Eltern-Gerät auf einer anderen Etage: kurzer Strich mit ↑/↓. o.onTap = Funktionsname (id), o.sel = markiertes Gerät, o.klein = kleinere Symbole */
+function planLayer(d,etage,plan,o){d=norm(d);o=o||{};var r0=o.klein?0.34:0.42,akt={},lin="",sym="",ohne=[];
+  liste(d.geraete).forEach(function(g){var s=sicht(g,plan);if(s.status==="betrieb")akt[g.id]={g:g,s:s};});
+  Object.keys(akt).forEach(function(k){var x=akt[k],s=x.s,p=s.pos;if(!p||p.e!==etage)return;
+    /* Linie = Güte der Verbindung (Rate), Kreis = Gerät (rot bei Problem) */
+    var el=s.an&&akt[s.an]?akt[s.an]:null,la=ampel(s.anb,s.rate,"")||(s.stoer?"rot":null),col=la?FARBE[la]:"#94a3b8",mcol=s.stoer?FARBE.rot:col,
+      dash=s.anb==="powerline"?' stroke-dasharray="0.35 0.2"':s.anb==="wlan"?' stroke-dasharray="0.06 0.16" stroke-linecap="round"':"",w=s.anb==="wlan"?0.09:0.07,txt=s.rate!=null&&s.rate!==""&&s.anb!=="lan"&&s.anb!=="wan"?(Math.round(toN(s.rate))+" Mbit/s"):"",nm=kurz(x.g);
+    if(el&&el.s.pos){var q=el.s.pos;
+      if(q.e===etage){lin+='<line x1="'+fx(p.x)+'" y1="'+fx(p.y)+'" x2="'+fx(q.x)+'" y2="'+fx(q.y)+'" stroke="'+col+'" stroke-width="'+w+'"'+dash+' opacity=".85"/>';
+        if(txt)lin+='<text x="'+fx((p.x+q.x)/2)+'" y="'+fx((p.y+q.y)/2-0.12)+'" font-size="0.3" fill="'+col+'" text-anchor="middle" paint-order="stroke" stroke="#0b1220" stroke-width="0.12">'+txt+"</text>";}
+      else{var up=(o.etagen||[]).indexOf(q.e)<(o.etagen||[]).indexOf(etage);lin+='<line x1="'+fx(p.x)+'" y1="'+fx(p.y)+'" x2="'+fx(p.x)+'" y2="'+fx(p.y-1.1)+'" stroke="'+col+'" stroke-width="'+w+'"'+dash+"/>"+
+        '<text x="'+fx(p.x+0.12)+'" y="'+fx(p.y-0.85)+'" font-size="0.3" fill="'+col+'" paint-order="stroke" stroke="#0b1220" stroke-width="0.12">'+(up?"↑ ":"↓ ")+esc(kurz(el.g))+(txt?" · "+txt:"")+"</text>";}}
+    else if(s.stoer||(s.anb&&s.anb!=="wan")){lin+='<text x="'+fx(p.x+r0+0.08)+'" y="'+fx(p.y-r0)+'" font-size="0.3" fill="'+col+'" paint-order="stroke" stroke="#0b1220" stroke-width="0.12">'+(s.stoer?"keine Verbindung":txt)+"</text>";}
+    var ar=art(x.g.art),sel=o.sel===k;
+    sym+='<g style="cursor:pointer" onclick="'+(o.onTap||"")+"('"+esc(k)+"')\"><title>"+esc((x.g.name||x.g.modell||"Gerät")+(txt?" · "+anbN(s.anb)+" "+txt:"")+(s.stoer?" · "+s.stoer:""))+"</title>"+
+      (sel?'<circle cx="'+fx(p.x)+'" cy="'+fx(p.y)+'" r="'+fx(r0+0.16)+'" fill="none" stroke="#fff" stroke-width="0.06"/>':"")+
+      '<circle cx="'+fx(p.x)+'" cy="'+fx(p.y)+'" r="'+r0+'" fill="#0f172a" stroke="'+mcol+'" stroke-width="'+(s.stoer?0.1:0.07)+'"/>'+
+      '<text x="'+fx(p.x)+'" y="'+fx(p.y+r0*0.36)+'" font-size="'+fx(r0*1.05)+'" text-anchor="middle">'+ar.ic+"</text>"+
+      (s.stoer?'<text x="'+fx(p.x+r0*0.75)+'" y="'+fx(p.y-r0*0.55)+'" font-size="0.36">⚠</text>':"")+
+      '<text x="'+fx(p.x)+'" y="'+fx(p.y+r0+0.36)+'" font-size="0.3" fill="rgba(226,232,240,.85)" text-anchor="middle" paint-order="stroke" stroke="#0b1220" stroke-width="0.1">'+esc(nm)+"</text></g>";});
+  return '<g class="netz">'+lin+sym+"</g>";}
+/* Name im Plan ohne Zusatz in Klammern: „Powerline 1220E (Einspeisung)“ → „Powerline 1220E“ */
+function kurz(g){var n=String(g.name||g.modell||"Gerät");var k=n.replace(/\s*\([^)]*\)\s*$/,"");return k||n;}
+/* Geräte in Betrieb ohne Standort im Plan */
+function ohnePos(d,plan){d=norm(d);return liste(d.geraete).filter(function(g){var s=sicht(g,plan);return s.status==="betrieb"&&!s.pos;});}
 /* Baum: Wurzeln sind Geräte am Internet-Anschluss oder ohne Eltern; „lose“ = Eltern-Gerät ist in dieser Sicht nicht in Betrieb */
 function baum(d,plan){d=norm(d);var gs=liste(d.geraete),akt={},kinder={},out=[];
   gs.forEach(function(g){var s=sicht(g,plan);if(s.status==="betrieb")akt[g.id]={g:g,s:s};});
@@ -87,11 +121,11 @@ function baum(d,plan){d=norm(d);var gs=liste(d.geraete),akt={},kinder={},out=[];
 function hinweise(d,plan){var h=[];baum(d,plan).forEach(function(z){if(z.lose)h.push({id:z.g.id,name:z.g.name||z.g.modell||"Gerät",text:plan?"hat nach der Umstellung noch keinen Anschluss":"hängt an einem Gerät, das nicht in Betrieb ist"});});return h;}
 
 /* ---------- Gerät speichern: Änderungen an Standort, Anbindung, Status, Firmware landen im Protokoll ---------- */
-var LOGF=[["ort","Standort"],["anb","Anbindung"],["an","Angeschlossen an"],["status","Status"],["fw","Firmware"],["rate","Verbindungsrate"]];
+var LOGF=[["ort","Standort"],["anb","Anbindung"],["an","Angeschlossen an"],["status","Status"],["fw","Firmware"],["rate","Verbindungsrate"],["stoer","Problem"]];
 function zeig(d,k,v){if(v==null||v==="")return "–";if(k==="anb")return anbN(v)||v;if(k==="status")return statusN(v)||v;if(k==="an"){var g=d.geraete[v];return g?(g.name||g.modell||v):"–";}if(k==="rate")return String(v).replace(".",",")+" Mbit/s";return String(v);}
 function geraetSpeichern(d,g,datum,grund){d=norm(d);var now=Date.now(),alt=g.id?d.geraete[g.id]:null,n=Object.assign({},alt||{},g);
   if(!n.id)n.id=id("g");n.t=now;delete n.del;
-  ["pOrt","pAnb","pAn","pStatus","rate","fw","kauf","notiz","modell","ort","an"].forEach(function(k){if(n[k]===""||n[k]==null)delete n[k];});
+  ["pOrt","pAnb","pAn","pStatus","pPos","pos","stoer","rate","fw","kauf","notiz","modell","ort","an"].forEach(function(k){if(n[k]===""||n[k]==null)delete n[k];});
   var neu=0;
   if(alt&&!alt.del)LOGF.forEach(function(f){var a=alt[f[0]],b=n[f[0]];if(String(a==null?"":a)===String(b==null?"":b))return;
     var l={id:id("l"),datum:datum,geraet:n.id,was:f[1],vorher:zeig(d,f[0],a),nachher:zeig(d,f[0],b),grund:grund||"",t:now};d.log[l.id]=l;neu++;});
@@ -105,8 +139,8 @@ function abschliessen(d,datum){d=norm(d);var now=Date.now(),n=0;
   liste(d.geraete).forEach(function(g){if(!hatPlan(g))return;var s=sicht(g,true),vor={ort:g.ort,anb:g.anb,an:g.an,status:g.status||"betrieb"},nach={ort:s.ort,anb:s.anb,an:s.an,status:s.status};
     ["ort","anb","an","status"].forEach(function(k){if(String(vor[k]||"")===String(nach[k]||""))return;
       var f=LOGF.filter(function(x){return x[0]===k;})[0],l={id:id("l"),datum:datum,geraet:g.id,was:f[1],vorher:zeig(d,k,vor[k]),nachher:zeig(d,k,nach[k]),grund:"Umstellung",t:now};d.log[l.id]=l;});
-    g.ort=nach.ort;g.anb=nach.anb;if(nach.an)g.an=nach.an;else delete g.an;g.status=nach.status;if(g.pOrt||g.pAnb||g.pAn)delete g.rate;
-    delete g.pOrt;delete g.pAnb;delete g.pAn;delete g.pStatus;g.t=now;n++;});
+    g.ort=nach.ort;g.anb=nach.anb;if(nach.an)g.an=nach.an;else delete g.an;g.status=nach.status;if(g.pOrt||g.pAnb||g.pAn)delete g.rate;if(g.pPos)g.pos=g.pPos;
+    delete g.pOrt;delete g.pAnb;delete g.pAn;delete g.pStatus;delete g.pPos;g.t=now;n++;});
   var a=d.anschluss,p=a.plan||{};if(Object.keys(p).some(function(k){return k!=="termin"&&p[k]!==""&&p[k]!=null;})){
     var l={id:id("l"),datum:datum,geraet:"",was:"Internet-Anschluss",vorher:[a.ist.anbieter,a.ist.technik,a.ist.tarif].filter(Boolean).join(" · "),nachher:[p.anbieter,p.technik,p.tarif].filter(Boolean).join(" · "),grund:"Umstellung",t:now};d.log[l.id]=l;
     var ist=Object.assign({},p);delete ist.termin;a.ist=ist;a.plan={};a.upd=now;}
@@ -129,7 +163,7 @@ function phase(d){return norm(d).umgestellt?"nach":"vor";}
 function tageBis(d,heute){var t=(norm(d).anschluss.plan||{}).termin;if(!t)return null;var a=new Date(t+"T00:00:00"),b=new Date((heute||/* heute in Ortszeit */(function(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);})(new Date()))+"T00:00:00");if(isNaN(a))return null;return Math.round((a-b)/864e5);}
 
 return {ARTEN:ARTEN,ANB:ANB,STATUS:STATUS,CHECK:CHECK,GRUPPEN:GRUPPEN,art:art,anbN:anbN,statusN:statusN,blank:blank,norm:norm,merge:merge,liste:liste,id:id,toN:toN,
-  hatPlan:hatPlan,planOffen:planOffen,sicht:sicht,baum:baum,hinweise:hinweise,geraetSpeichern:geraetSpeichern,geraetLoeschen:geraetLoeschen,abschliessen:abschliessen,
+  hatPlan:hatPlan,planOffen:planOffen,sicht:sicht,ampel:ampel,FARBE:FARBE,planLayer:planLayer,ohnePos:ohnePos,baum:baum,hinweise:hinweise,geraetSpeichern:geraetSpeichern,geraetLoeschen:geraetLoeschen,abschliessen:abschliessen,
   punkte:punkte,stand:stand,haken:haken,vergleich:vergleich,phase:phase,tageBis:tageBis,zeig:zeig};
 })();
 if(typeof window!=="undefined")window.NETZ=NETZ;
