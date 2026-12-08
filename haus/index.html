@@ -90,7 +90,9 @@ body.doc-on .wrap{display:none;}
 .doc tr.tot td{font-weight:700;border-top:1.5px solid #111827;border-bottom:none;}
 .doc .erg{margin-top:14px;padding:10px 12px;border:1.5px solid #111827;border-radius:6px;font-size:13px;display:flex;justify-content:space-between;font-weight:700;}
 .doc .box{background:#f3f4f6;border:1px solid #e5e7eb;border-radius:6px;padding:9px 11px;margin-top:12px;font-size:10.5px;color:#374151;}
+.doc .seite2{margin-top:30px;border-top:1px dashed #9ca3af;padding-top:10px;}
 @media print{
+  .doc .seite2{break-before:page;page-break-before:always;border-top:none;margin-top:0;padding-top:0;}
   @page{size:A4;margin:16mm 14mm;}
   body{background:#fff!important;padding:0!important;}
   :root{padding:0!important;}
@@ -683,6 +685,9 @@ function vEinst(){
 }
 
 /* ---------- Abrechnung als Dokument ---------- */
+/* Der Seitentitel wird beim Speichern als PDF zum Dateinamen (und stünde in der Kopfzeile des Browsers). */
+var DRUCK_TIPP="Im Druckdialog „Als PDF speichern“ wählen – unter „Weitere Einstellungen“ den Haken bei „Kopf- und Fußzeilen“ entfernen.";
+var TITEL0=document.title;function docTitel(t){document.title=t||TITEL0;}
 /* Ansprache je Belegung (b.du): "du" (eine Person), "ihr" (mehrere), "Sie". Ohne Eintrag: „ihr“ bei „Familie …“ oder „A+B“, sonst „du“. */
 function ansprache(b,name){var a=b&&b.du;if(a!=="du"&&a!=="ihr"&&a!=="sie")a=/familie|\+|&| und /i.test(String(name||b&&b.name||""))?"ihr":"du";return a;}
 var ANS={
@@ -710,19 +715,21 @@ function docHtml(id){
   h+='<div class="erg"><span>'+(s.saldo>=0?"Nachzahlung":"Guthaben")+"</span><span>"+raw(Math.abs(s.saldo))+"</span></div>";
   h+="<p>"+(s.saldo>=0?A.ueberw+" den Nachzahlungsbetrag innerhalb von "+esc(e.frist||"30")+" Tagen nach Zugang dieser Abrechnung"+(e.bank?" auf folgendes Konto: "+esc(e.bank):"")+".":"Das Guthaben erstatten wir "+A.dir+" innerhalb von "+esc(e.frist||"30")+" Tagen bzw. verrechnen es nach Absprache.")+"</p>";
   if(nv.betrag)h+="<p>Auf Grundlage dieser Abrechnung passen wir die monatliche Betriebskostenvorauszahlung "+(nv.ab?"ab "+de(nv.ab)+" ":"")+"auf <b>"+raw(+nv.betrag)+"</b> an (§ 560 Abs. 4 BGB).</p>";
+  h+='<p style="margin-top:26px">'+A.gruss+'</p><p style="margin-top:34px">'+esc(vm[0]||"")+"</p>";
+  h+='<p class="sub" style="margin-top:22px">Anlage: Erläuterungen und Hinweise zur Abrechnung</p>';
+  /* Anlage: beim Drucken immer auf einer neuen Seite */
   var notes=r.pos.filter(function(p){return p.betrag&&p.info;});
-  if(notes.length||prev)h+="<h2>Erläuterungen</h2>";
+  h+='<div class="seite2"><div class="sub">Betriebskostenabrechnung '+st.y+" · Wohnung "+esc(s.unit)+" · Anlage</div><h2>Erläuterungen</h2>";
   if(prev){h+='<table><tr><th>Kostenart</th><th class="r">'+(st.y-1)+'</th><th class="r">'+st.y+'</th><th class="r">Änderung</th></tr>'+r.pos.filter(function(p){return p.betrag;}).map(function(p){var q=prev.pos.filter(function(x){return x.k===p.k;})[0],pv=q?q.betrag:0;
       return "<tr><td>"+esc(p.n)+'</td><td class="r">'+(pv?raw(pv):"–")+'</td><td class="r">'+raw(p.betrag)+'</td><td class="r">'+(pv?(p.betrag>=pv?"+":"")+C.num((p.betrag/pv-1)*100,0)+" %":"–")+"</td></tr>";}).join("")+"</table>";}
   notes.forEach(function(p){h+="<p><b>"+esc(p.n)+":</b> "+esc(p.info)+"</p>";});
   h+='<div class="box"><b>Hinweise zu den Verteilerschlüsseln:</b> Flächenabhängige Kosten werden nach Wohnfläche und Nutzungstagen verteilt (Gesamtfläche '+C.num(r.F,2)+" m², "+r.D+" Tage). Wasser und Abwasser werden nach Personentagen verteilt (Personen × Tage aller Wohnungen; die Ferienwohnung nach tatsächlicher Belegung"+(j.fewoFix!=null&&j.fewoFix!==""?", hier pauschal "+esc(j.fewoFix)+" Person pro Tag":" laut Buchungssystem: Nächte × Gäste")+"). Der Strom wird nach dem Zähler "+A.deiner+" Wohnung abgerechnet. "+
     "Die Rechnungen und Belege "+A.kann+" nach Terminabsprache einsehen. Einwendungen gegen diese Abrechnung sind spätestens bis zum Ablauf des zwölften Monats nach Zugang mitzuteilen (§ 556 Abs. 3 BGB).</div>";
-  h+='<p style="margin-top:26px">'+A.gruss+'</p><p style="margin-top:34px">'+esc(vm[0]||"")+"</p>";
   var bv=[];r.pos.filter(function(p){return p.betrag;}).forEach(function(p){HS.belegLinks(HS.kostObj(data,st.y,p.k,false)).sort(function(a,b){return String(a.d).localeCompare(String(b.d));}).forEach(function(x){bv.push({p:p,x:x});});});
   if(bv.length)h+='<h2 style="margin-top:30px">Anlage: Belegverzeichnis '+st.y+'</h2><table><tr><th>Kostenart</th><th>Beleg</th><th>Datum</th><th class="r">Betrag</th></tr>'+
     bv.map(function(q){return "<tr><td>"+esc(q.p.n)+"</td><td>"+esc(q.x.ti||"")+"</td><td>"+de(q.x.d)+'</td><td class="r">'+(q.x.b!=null?raw(+q.x.b):"–")+"</td></tr>";}).join("")+
     '</table><p class="sub" style="margin-top:6px">Die Belege können nach Terminabsprache eingesehen werden.</p>';
-  h+="</div>";
+  h+="</div></div>";
   return h;
 }
 
@@ -793,9 +800,10 @@ window.H2={
   vzIst:function(id,v){var j=J();j.vzIst=j.vzIst||{};var n=pnum(v);if(n==null)delete j.vzIst[id];else j.vzIst[id]=n;touch();persist();render();},
   neueVz:function(id,k,v){var j=J();j.neueVz=j.neueVz||{};var o=j.neueVz[id]=j.neueVz[id]||{};o[k]=k==="betrag"?pnum(v):v;if(k==="betrag"&&o.betrag==null)delete j.neueVz[id];touch();persist();render();},
   vers:function(id){var j=J();j.versandt=j.versandt||{};if(j.versandt[id]){if(!confirm("Markierung „versandt“ entfernen?"))return;delete j.versandt[id];}else j.versandt[id]=C.today();touch();persist();render();},
-  print:function(id){document.getElementById("docOverlay").innerHTML='<div class="doc-bar"><button class="btn" onclick="window.print()">🖨 Drucken / als PDF speichern</button><button class="btn ghost" onclick="H2.closeDoc()">Schließen</button><span class="small" style="opacity:.7">Im Druckdialog „Als PDF speichern“ wählen.</span></div>'+docHtml(id);
+  print:function(id){document.getElementById("docOverlay").innerHTML='<div class="doc-bar"><button class="btn" onclick="window.print()">🖨 Drucken / als PDF speichern</button><button class="btn ghost" onclick="H2.closeDoc()">Schließen</button><span class="small" style="opacity:.7">'+DRUCK_TIPP+'</span></div>'+docHtml(id);
+    var s=R().mieter.filter(function(x){return x.id===id;})[0];docTitel("Betriebskostenabrechnung "+st.y+(s?" "+s.unit:""));
     document.body.classList.add("doc-on");window.scrollTo(0,0);},
-  closeDoc:function(){document.body.classList.remove("doc-on");document.getElementById("docOverlay").innerHTML="";},
+  closeDoc:function(){document.body.classList.remove("doc-on");document.getElementById("docOverlay").innerHTML="";docTitel(null);},
   unit:function(i,k,v){var u=data.einheiten[i];if(!u)return;var old=u.k;u[k]=k==="flaeche"?pnum(v):v.trim();
     if(k==="k"&&old!==u.k)data.belegung.forEach(function(b){if(b.unit===old){b.unit=u.k;b.upd=Date.now();}});data.einst.upd=Date.now();persist();render();},
   addUnit:function(){data.einheiten.push({k:"W"+(data.einheiten.length+1),n:"Wohnung",flaeche:0});data.einst.upd=Date.now();persist();render();},

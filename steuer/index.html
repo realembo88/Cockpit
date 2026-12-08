@@ -155,6 +155,9 @@ function summaryFor(d){
     if(!s.tot.n)return {k:"—",s:"Noch nicht eingerichtet"};
     return {k:"Steuer "+NOW,s:s.tot.wert+"/"+s.tot.n+" Posten mit Wert · "+s.tot.ok+" geprüft"+(of?" · "+of+" offene Fragen":"")};}catch(e){return {k:"—",s:""};}
 }
+/* Druck: Hinweis zur Kopf-/Fußzeile; der Seitentitel wird beim Speichern als PDF zum Dateinamen. */
+var DRUCK_TIPP="Im Druckdialog „Als PDF speichern“ wählen – unter „Weitere Einstellungen“ den Haken bei „Kopf- und Fußzeilen“ entfernen.";
+var TITEL0=document.title;function docTitel(t){document.title=t||TITEL0;}
 /* Vorjahresvergleich in Unterlagen (PDF/CSV) erst ab dem Steuerjahr 2027: Für 2026 und davor sind die Vorjahresdaten im Cockpit unvollständig. */
 var VJ_AB=2027;
 function mitVJ(y){return (y||st.y)>=VJ_AB;}
@@ -542,20 +545,20 @@ window.T2={
   person:function(i,v){data.personen[i].n=v.trim();data.einst.upd=Date.now();persist();render();},
   personNeu:function(){data.personen.push({k:"p"+Date.now().toString(36),n:"Person "+(data.personen.length+1)});data.einst.upd=Date.now();persist();render();},
   personWeg:function(i){if(!confirm("Person entfernen? Die Posten bleiben, nur ohne Zuordnung."))return;data.personen.splice(i,1);data.einst.upd=Date.now();persist();render();},
-  doc:function(){var tx=document.getElementById("mpTx");document.getElementById("docOverlay").innerHTML='<div class="doc-bar"><button class="btn" onclick="window.print()">🖨 Drucken / als PDF speichern</button><button class="btn ghost" onclick="T2.closeDoc()">Schließen</button><span class="small" style="opacity:.7">Im Druckdialog „Als PDF speichern“ wählen.</span></div>'+docHtml(!tx||tx.checked);
-    document.body.classList.add("doc-on");window.scrollTo(0,0);},
+  doc:function(){var tx=document.getElementById("mpTx");document.getElementById("docOverlay").innerHTML='<div class="doc-bar"><button class="btn" onclick="window.print()">🖨 Drucken / als PDF speichern</button><button class="btn ghost" onclick="T2.closeDoc()">Schließen</button><span class="small" style="opacity:.7">'+DRUCK_TIPP+'</span></div>'+docHtml(!tx||tx.checked);
+    docTitel("Unterlagen Steuererklärung "+st.y);document.body.classList.add("doc-on");window.scrollTo(0,0);},
   docFewo:function(){var h=fewoHtml();if(!h){flash("⚠ Kein Ergebnis-Posten für die Ferienwohnung angelegt",true);return;}
-    document.getElementById("docOverlay").innerHTML='<div class="doc-bar"><button class="btn" onclick="window.print()">🖨 Drucken / als PDF speichern</button><button class="btn ghost" onclick="T2.closeDoc()">Schließen</button><span class="small" style="opacity:.7">Im Druckdialog „Als PDF speichern“ wählen.</span></div>'+h;
-    document.body.classList.add("doc-on");window.scrollTo(0,0);},
+    document.getElementById("docOverlay").innerHTML='<div class="doc-bar"><button class="btn" onclick="window.print()">🖨 Drucken / als PDF speichern</button><button class="btn ghost" onclick="T2.closeDoc()">Schließen</button><span class="small" style="opacity:.7">'+DRUCK_TIPP+'</span></div>'+h;
+    docTitel("Ferienwohnung Einnahmen und Kosten "+st.y);document.body.classList.add("doc-on");window.scrollTo(0,0);},
   docMiete:function(){var h=mieteHtml();if(!h){flash("⚠ Im Bereich Haus fehlen Daten für "+st.y,true);return;}
-    document.getElementById("docOverlay").innerHTML='<div class="doc-bar"><button class="btn" onclick="window.print()">🖨 Drucken / als PDF speichern</button><button class="btn ghost" onclick="T2.closeDoc()">Schließen</button><span class="small" style="opacity:.7">Im Druckdialog „Als PDF speichern“ wählen.</span></div>'+h;
-    document.body.classList.add("doc-on");window.scrollTo(0,0);},
+    document.getElementById("docOverlay").innerHTML='<div class="doc-bar"><button class="btn" onclick="window.print()">🖨 Drucken / als PDF speichern</button><button class="btn ghost" onclick="T2.closeDoc()">Schließen</button><span class="small" style="opacity:.7">'+DRUCK_TIPP+'</span></div>'+h;
+    docTitel("Dauervermietung Hauskosten "+st.y);document.body.classList.add("doc-on");window.scrollTo(0,0);},
   csvHaus:function(){var r=hausR();if(!r)return;var rows=[["Kostenart","Gesamt","Dauervermietung","Ferienwohnung","Eigennutzung","Leerstand"]],r2=function(v){return Math.round((v||0)*100)/100;};
     r.pos.filter(function(p){return p.betrag;}).forEach(function(p){rows.push([p.n,p.betrag].concat(NUTZ.map(function(a){return r2(r.nach[a[0]][p.k]);})));});
     rows.push(["Strom kWh",""].concat(NUTZ.map(function(a){return r.strom[a[0]];})));
     rows.push(["Flächenanteil %",""].concat(NUTZ.map(function(a){return r2(r.flAnteil[a[0]]*100);})));
     C.downloadText("haus-kostenaufteilung-"+st.y+".csv","﻿"+rows.map(function(x){return x.map(function(v){return typeof v==="number"?String(v).replace(".",","):v==null?"":'"'+String(v).replace(/"/g,'""')+'"';}).join(";");}).join("\n"),"text/csv");},
-  closeDoc:function(){document.body.classList.remove("doc-on");document.getElementById("docOverlay").innerHTML="";},
+  closeDoc:function(){document.body.classList.remove("doc-on");document.getElementById("docOverlay").innerHTML="";docTitel(null);},
   csv:function(){var j=J(),rows=[["Anlage","Posten","Person","Einheit",String(st.y)].concat(mitVJ()?[String(st.y-1)]:[]).concat(["Quelle","Info","geprüft","Notiz"])];
     S.aktiv(data).forEach(function(p){var c=COMP[p.id]||{},v=VJ[p.id];rows.push([S.anlage(p.a).n,p.n,persName(p.pers),p.e||"€",c.v].concat(mitVJ()?[v?v.v:""]:[]).concat([qText(p),c.info||"",j.ok[p.id]?"ja":"",j.note[p.id]||""]));});
     C.downloadText("steuer-"+st.y+".csv","﻿"+rows.map(function(r){return r.map(function(v){return typeof v==="number"?String(v).replace(".",","):v==null?"":'"'+String(v).replace(/"/g,'""')+'"';}).join(";");}).join("\n"),"text/csv");},
