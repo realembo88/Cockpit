@@ -159,13 +159,17 @@ function summaryFor(d){
 }
 
 /* ---------- Rahmen ---------- */
+/* Reiter Abrechnung mit Unterpunkten; die internen Kennungen (abrechnung/kosten/zaehler/belegung) bleiben, damit H2.tab(...) und #kosten usw. weiter gehen. */
+var ABR_SUB=[["abrechnung","🧾 Ergebnis"],["kosten","💶 Kosten"],["zaehler","🔢 Zähler"],["belegung","👥 Belegung"]];
+function abrSub(){return '<div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap">'+ABR_SUB.map(function(a){return '<button class="mini'+(st.tab===a[0]?" ok":"")+'" onclick="H2.tab(\''+a[0]+'\')">'+a[1]+"</button>";}).join("")+"</div>";}
+function steuerLink(){return '<div class="note" style="margin-top:12px">🧮 Die steuerliche Aufteilung der Hauskosten (Dauervermietung, Ferienwohnung, Eigennutzung) steht jetzt in der Steuer: <a href="../steuer/index.html#hauskosten" style="color:#fdba74">Steuer → Hauskosten</a>.</div>';}
 function render(){
   document.getElementById("top").innerHTML=C.topbar({title:"Haus",icon:"🏘️",sub:"Nebenkosten · Kostenaufteilung",accent:"#fb923c",accent2:"#f97316"});C.paintStatus();
-  var tabs=[["uebersicht","📊 Übersicht"],["abrechnung","🧾 Abrechnung"],["kosten","💶 Kosten"],["belegung","👥 Belegung"],["zaehler","🔢 Zähler"],["steuer","🧮 Für die Steuer"],["technik","🔧 Technik"],["einst","⚙️ Einstellungen"]];
-  document.getElementById("tabs").innerHTML=tabs.map(function(t){return '<button class="tab'+(st.tab===t[0]?" on":"")+'" onclick="H2.tab(\''+t[0]+'\')">'+t[1]+"</button>";}).join("");
+  var tabs=[["uebersicht","📊 Übersicht"],["abrechnung","🧾 Abrechnung"],["technik","🔧 Technik"],["einst","⚙️ Einstellungen"]],oben=ABR_SUB.some(function(a){return a[0]===st.tab;})?"abrechnung":st.tab;
+  document.getElementById("tabs").innerHTML=tabs.map(function(t){return '<button class="tab'+(oben===t[0]?" on":"")+'" onclick="H2.tab(\''+t[0]+'\')">'+t[1]+"</button>";}).join("");
   var h="";if(st.flash)h+='<div class="flash'+(st.flash.warn?" warn":"")+'">'+esc(st.flash.t)+"</div>";
   if(!data.einheiten.length&&st.tab!=="einst"&&st.tab!=="technik")h+='<div class="empty"><div class="big">🏘️</div>Noch keine Wohnungen angelegt.<br><span class="small">Unter Einstellungen die Startdatei importieren oder die Wohnungen anlegen.</span><br><button class="btn" style="margin-top:14px;background:#fb923c" onclick="H2.tab(\'einst\')">Zu den Einstellungen</button></div>';
-  else h+=({uebersicht:vDash,abrechnung:vAbr,kosten:vKosten,belegung:vBel,zaehler:vZ,steuer:vSteuer,technik:vTechnik,einst:vEinst}[st.tab])();
+  else h+=(oben==="abrechnung"?abrSub():"")+({uebersicht:vDash,abrechnung:vAbr,kosten:vKosten,belegung:vBel,zaehler:vZ,technik:vTechnik,einst:vEinst}[st.tab])();
   document.getElementById("main").innerHTML=h;
 }
 /* ---------- Technik: Heizungsanlage ---------- */
@@ -514,7 +518,7 @@ function vDash(){
 /* ---------- Abrechnung je Mieter ---------- */
 function vAbr(){
   var r=R(),h=yearBar()+warnBox(r);
-  if(!r.mieter.length)return h+'<div class="empty">Keine vermietete Wohnung in '+st.y+".</div>";
+  if(!r.mieter.length)return h+'<div class="empty">Keine vermietete Wohnung in '+st.y+".</div>"+steuerLink();
   if(!st.mieter||!r.mieter.some(function(s){return s.id===st.mieter;}))st.mieter=r.mieter[0].id;
   h+='<div class="filt">'+r.mieter.map(function(s){return '<button class="pill'+(st.mieter===s.id?" on":"")+'" onclick="H2.m(\''+s.id+'\')">'+esc(s.name)+"</button>";}).join("")+"</div>";
   var s=r.mieter.filter(function(x){return x.id===st.mieter;})[0],j=J(),nv=(j.neueVz||{})[s.id]||{};
@@ -537,6 +541,7 @@ function vAbr(){
   var vs=(j.versandt||{})[s.id];
   h+='<div class="row2" style="margin-top:14px"><button class="btn" style="background:#fb923c" onclick="H2.print(\''+s.id+'\')">📄 Abrechnung als PDF</button><button class="btn ghost" style="flex:0 0 auto" onclick="H2.vers(\''+s.id+'\')">'+(vs?"✉ versandt "+de(vs):"✉ als versandt markieren")+"</button></div></div>";
   h+='<div class="note">Erläuterungen zu Kostenänderungen (Tab „Kosten“) erscheinen auf der Abrechnung. Hinweis: Wird Heizung ohne Verbrauchserfassung nur nach Fläche verteilt, dürfen Mieter ihren Heizkostenanteil nach § 12 HeizkV um 15 % kürzen.</div>';
+  h+=steuerLink();
   return h;
 }
 
@@ -654,25 +659,6 @@ function vZ(){
       we.e!==null?"Jahresende "+C.num(we.e,0)+" m³":we.last?"zuletzt "+C.num(we.last.v,0)+" m³ am "+de(we.last.d)+(we.a!==null?" (bisher "+C.num(we.last.v-we.a,0)+" m³)":""):""].filter(Boolean).join(" · ")+"</div>"+
     '<div style="margin-top:8px"><button class="mini" onclick="H2.wEnergie()">⬇ aus Energie übernehmen</button></div>';
   h+="</div>";
-  return h;
-}
-
-/* ---------- Für die Steuer ---------- */
-function vSteuer(){
-  var r=R(),h=yearBar();
-  var cols=[["miete","Dauervermietung"],["fewo","Ferienwohnung"],["eigen","Eigennutzung"],["leer","Leerstand"]].filter(function(c){return c[0]!=="leer"||r.flAnteil.leer>0;});
-  h+='<div class="note" style="margin-bottom:10px">Aufteilung der umlagefähigen Hauskosten '+st.y+' nach Nutzung – mit denselben Schlüsseln wie die Nebenkostenabrechnung. Grundlage für Anlage V / V-FeWo und die Vorsteuer der Ferienwohnung.</div>';
-  h+='<div class="panel"><h3>Zeitgewichteter Flächenanteil</h3>'+cols.map(function(c){return '<div class="row"><div class="l">'+c[1]+'</div><div class="r"><b>'+C.num(r.flAnteil[c[0]]*100,2)+" %</b></div></div>";}).join("")+
-    '<div class="row"><div class="l"><b>vermietet gesamt</b> (Dauervermietung + Ferienwohnung)</div><div class="r"><b>'+C.num((r.flAnteil.miete+r.flAnteil.fewo)*100,2)+" %</b></div></div></div>";
-  h+='<div class="panel"><h3>Kosten nach Nutzung</h3><div class="tscroll"><table class="t"><tr><th>Kostenart</th><th>Gesamt</th>'+cols.map(function(c){return "<th>"+c[1]+"</th>";}).join("")+"</tr>"+
-    r.pos.filter(function(p){return p.betrag;}).map(function(p){return "<tr><td>"+esc(p.n)+"</td><td>"+eur(p.betrag)+"</td>"+cols.map(function(c){return "<td>"+eur(r.nach[c[0]][p.k]||0)+"</td>";}).join("")+"</tr>";}).join("")+
-    '<tr class="sum"><td>Summe</td><td>'+eur(r.gesamt)+"</td>"+cols.map(function(c){return "<td>"+eur(r.pos.reduce(function(a,p){return a+(r.nach[c[0]][p.k]||0);},0))+"</td>";}).join("")+"</tr>"+
-    "<tr><td>Strom (kWh nach Zähler)</td><td></td>"+cols.map(function(c){return "<td>"+C.int(r.strom[c[0]])+" kWh</td>";}).join("")+"</tr></table></div>"+
-    '<button class="mini" style="margin-top:10px" onclick="H2.csv()">⬇ Als Tabelle (CSV) speichern</button></div>';
-  var mi=r.mieter;
-  if(mi.length)h+='<div class="panel"><h3>Umlagen der Mieter '+st.y+"</h3>"+mi.map(function(s){return '<div class="row"><div class="l"><b>'+esc(s.name)+'</b><div class="s">'+de(s.von)+" – "+de(s.bis)+'</div></div><div class="r">Vorauszahlungen '+eur(s.vzIst)+'<div class="s">Abrechnung '+(s.saldo>=0?"Nachzahlung ":"Guthaben ")+eur(Math.abs(s.saldo))+"</div></div></div>";}).join("")+
-    '<div class="note" style="margin-top:6px">Für die Steuer zählt, wann das Geld fließt: Vorauszahlungen im Jahr der Zahlung, Nachzahlungen/Erstattungen aus dieser Abrechnung erst im Jahr der Begleichung.</div></div>';
-  h+='<div class="note">Strom: für die Steuer zählen die tatsächlichen Stromkosten, nicht der Abrechnungspreis je kWh – die kWh-Aufteilung hilft beim Anteil. Diese Übersicht ersetzt keine steuerliche Beratung.</div>';
   return h;
 }
 
@@ -804,11 +790,6 @@ window.H2={
   print:function(id){document.getElementById("docOverlay").innerHTML='<div class="doc-bar"><button class="btn" onclick="window.print()">🖨 Drucken / als PDF speichern</button><button class="btn ghost" onclick="H2.closeDoc()">Schließen</button><span class="small" style="opacity:.7">Im Druckdialog „Als PDF speichern“ wählen.</span></div>'+docHtml(id);
     document.body.classList.add("doc-on");window.scrollTo(0,0);},
   closeDoc:function(){document.body.classList.remove("doc-on");document.getElementById("docOverlay").innerHTML="";},
-  csv:function(){var r=R(),rows=[["Kostenart","Gesamt","Dauervermietung","Ferienwohnung","Eigennutzung","Leerstand"]];
-    r.pos.filter(function(p){return p.betrag;}).forEach(function(p){rows.push([p.n,p.betrag].concat(["miete","fewo","eigen","leer"].map(function(a){return HS.r2(r.nach[a][p.k]||0);})));});
-    rows.push(["Strom kWh",""].concat(["miete","fewo","eigen","leer"].map(function(a){return r.strom[a];})));
-    rows.push(["Flächenanteil %",""].concat(["miete","fewo","eigen","leer"].map(function(a){return HS.r2(r.flAnteil[a]*100);})));
-    C.downloadText("haus-kostenaufteilung-"+st.y+".csv","﻿"+rows.map(function(x){return x.map(function(v){return typeof v==="number"?String(v).replace(".",","):'"'+String(v).replace(/"/g,'""')+'"';}).join(";");}).join("\n"),"text/csv");},
   unit:function(i,k,v){var u=data.einheiten[i];if(!u)return;var old=u.k;u[k]=k==="flaeche"?pnum(v):v.trim();
     if(k==="k"&&old!==u.k)data.belegung.forEach(function(b){if(b.unit===old){b.unit=u.k;b.upd=Date.now();}});data.einst.upd=Date.now();persist();render();},
   addUnit:function(){data.einheiten.push({k:"W"+(data.einheiten.length+1),n:"Wohnung",flaeche:0});data.einst.upd=Date.now();persist();render();},
@@ -859,7 +840,7 @@ window.H2={
 };
 Object.keys(NACT).forEach(function(k){window.H2[k]=NACT[k];});
 document.addEventListener("keydown",function(e){if(e.key==="Escape"&&document.body.classList.contains("doc-on"))H2.closeDoc();});
-(function(){var h=location.hash.slice(1);if(h==="netz"||h==="klima"){st.tab="technik";st.tSub=h;}else if(["uebersicht","abrechnung","kosten","belegung","zaehler","steuer","technik","einst"].indexOf(h)>-1){st.tab=h;if(h==="technik")setTimeout(function(){ladeWetter(false);},50);}})();
+(function(){var h=location.hash.slice(1);if(h==="steuer"){location.replace("../steuer/index.html#hauskosten");return;}if(h==="netz"||h==="klima"){st.tab="technik";st.tSub=h;}else if(["uebersicht","abrechnung","kosten","belegung","zaehler","technik","einst"].indexOf(h)>-1){st.tab=h;if(h==="technik")setTimeout(function(){ladeWetter(false);},50);}})();
 render();
 C.autoPull([AREA,"finanzen","ferienwohnung","energie","dokumente","zuordnung","netz","klima"],function(a,d){if(a===AREA)data=norm(d);if(a==="netz"){if(document.querySelector("#main .formbox"))return;nd=NETZ.norm(d);}if(a==="klima"){kd=KLIMA.norm(d);var f=document.activeElement;if(f&&(f.id==="k-korr"||f.id==="k-zu"))return;}render();});
 })();

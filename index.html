@@ -210,7 +210,7 @@ function heuteListe(){
   return out.sort(function(a,b){return a.prio-b.prio;});
 }
 /* ---------- Einheitliche Kachelwerte, Gruppen, Auf einen Blick ---------- */
-var GRUPPEN=[{t:"💶 Geld",ids:["finanzen","leitplanken","edelmetall","trend","steuer","turtle"]},{t:"🏘️ Haus & Energie",ids:["haus","energie","ferienwohnung","vorsorge"]},{t:"📋 Alltag",ids:["dokumente","vertraege","memo","auto","training","zaehler"]}];
+var GRUPPEN=[{t:"📋 Alltag",ids:["dokumente","vertraege","memo","auto","training","zaehler"]},{t:"💶 Geld",ids:["finanzen","leitplanken","edelmetall","trend","steuer","turtle"]},{t:"🏘️ Haus & Energie",ids:["haus","energie","ferienwohnung","vorsorge"]}];
 function ohneCent(x){return String(x||"").replace(/(\d{1,3}(?:\.\d{3})*),(\d{2})\s?€/g,function(m,a,b){var n=Math.round(parseFloat(a.replace(/\./g,"")+"."+b));return n.toLocaleString("de-DE")+" €";});}
 function einheitlich(a,s){var k=String(s.k||""),t=String(s.s||""),f=null;
   var g=t.match(/^(.*?)\s*(Guthaben|Nachzahlung)\s+([\d.,]+ €)(.*)$/);

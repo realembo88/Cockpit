@@ -16,6 +16,8 @@
 .yr b{color:#fff;min-width:44px;text-align:center;}
 .pill{border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:20px;padding:6px 12px;font-size:12px;cursor:pointer;}
 .pill.on{background:#8b5cf6;border-color:#8b5cf6;color:#fff;font-weight:700;}
+.tscroll{overflow-x:auto;margin:0 -4px;padding:0 4px;}
+table.t tr.sum td{font-weight:700;color:#fff;border-top:1px solid var(--border);}
 .inp,.sel{width:100%;background:var(--field);border:1px solid var(--border);border-radius:8px;padding:9px 10px;color:#fff;font-size:14px;font-family:inherit;}
 .inp:focus,.sel:focus{outline:none;border-color:#8b5cf6;}
 .lbl{font-size:11px;color:var(--muted);margin:0 0 4px;}
@@ -126,7 +128,8 @@ C.registerMerge(AREA,merge);
 
 var data=norm(C.getLocal(AREA,blank));
 var NOW=new Date().getFullYear();
-var st={tab:location.hash==="#belege"?"belege":"uebersicht",y:location.hash==="#belege"&&new Date().getMonth()<6?NOW-1:NOW,anl:"alle",open:{},flash:null,nur:"alle"};
+var HASH_TAB={"#belege":"belege","#hauskosten":"haus","#anlagen":"anlagen","#mappe":"mappe"};
+var st={tab:HASH_TAB[location.hash]||"uebersicht",y:location.hash==="#belege"&&new Date().getMonth()<6?NOW-1:NOW,anl:"alle",open:{},flash:null,nur:"alle"};
 function J(y){y=y||st.y;var j=data.jahre[y]=data.jahre[y]||{};["m","ok","note","ex","ref","belege","bes"].forEach(function(k){if(!j[k]||typeof j[k]!=="object")j[k]={};});return j;}
 function touchY(y){J(y).upd=Date.now();}
 function persist(){data._summary=summaryFor(data);C.save(AREA,data);}
@@ -160,11 +163,11 @@ function delta(v,p){if(v==null||p==null||!p)return "";var d=(v/p-1)*100;return '
 function render(){
   calc();
   document.getElementById("top").innerHTML=C.topbar({title:"Steuer",icon:"🧾",sub:"Mappe für die Steuerberatung",accent:"#a78bfa",accent2:"#7c3aed"});C.paintStatus();
-  var tabs=[["uebersicht","📊 Übersicht"],["anlagen","📁 Anlagen"],["belege","📎 Belege"],["fragen","❓ Fragen"],["mappe","📄 Mappe"],["einst","⚙️ Einstellungen"]];
+  var tabs=[["uebersicht","📊 Übersicht"],["anlagen","📁 Anlagen"],["haus","🏘️ Hauskosten"],["belege","📎 Belege"],["fragen","❓ Fragen"],["mappe","📄 Mappe"],["einst","⚙️ Einstellungen"]];
   document.getElementById("tabs").innerHTML=tabs.map(function(t){return '<button class="tab'+(st.tab===t[0]?" on":"")+'" onclick="T2.tab(\''+t[0]+'\')">'+t[1]+"</button>";}).join("");
   var h="";if(st.flash)h+='<div class="flash'+(st.flash.warn?" warn":"")+'">'+esc(st.flash.t)+"</div>";
-  if(!S.aktiv(data).length&&st.tab!=="einst")h+='<div class="empty"><div class="big">🧾</div>Noch keine Posten angelegt.<br><span class="small">Unter Einstellungen die Startdatei importieren oder Posten anlegen.</span><br><button class="btn" style="margin-top:14px;background:#8b5cf6" onclick="T2.tab(\'einst\')">Zu den Einstellungen</button></div>';
-  else h+=({uebersicht:vDash,anlagen:vAnl,belege:vBelege,fragen:vFragen,mappe:vMappe,einst:vEinst}[st.tab])();
+  if(!S.aktiv(data).length&&st.tab!=="einst"&&st.tab!=="haus")h+='<div class="empty"><div class="big">🧾</div>Noch keine Posten angelegt.<br><span class="small">Unter Einstellungen die Startdatei importieren oder Posten anlegen.</span><br><button class="btn" style="margin-top:14px;background:#8b5cf6" onclick="T2.tab(\'einst\')">Zu den Einstellungen</button></div>';
+  else h+=({uebersicht:vDash,anlagen:vAnl,haus:vHaus,belege:vBelege,fragen:vFragen,mappe:vMappe,einst:vEinst}[st.tab])();
   document.getElementById("main").innerHTML=h;
 }
 function yearBar(extra){return '<div class="filt"><div class="yr"><button onclick="T2.yr(-1)" aria-label="Vorjahr">‹</button><b>'+st.y+'</b><button onclick="T2.yr(1)" aria-label="Folgejahr">›</button></div>'+(extra||"")+"</div>";}
@@ -225,7 +228,8 @@ function vAnl(){
   if(!list.length)return h+'<div class="empty">Keine Posten in dieser Auswahl.</div>';
   var last=null;
   list.forEach(function(p){if(p.a!==last){last=p.a;var a=S.anlage(p.a),n=list.filter(function(x){return x.a===p.a;}).length;h+='<div class="agrp">'+a.i+" "+esc(a.n)+"<span>"+n+" Posten</span></div>";
-      if(p.a==="VF"&&S.ergebnis(data,"VF",COMP))h+='<button class="mini" style="margin:0 0 8px" onclick="T2.docFewo()">📄 Aufstellung Einnahmen und Kosten '+st.y+"</button>";}h+=card(p);});
+      if(p.a==="VF"&&S.ergebnis(data,"VF",COMP))h+='<button class="mini" style="margin:0 0 8px" onclick="T2.docFewo()">📄 Aufstellung Einnahmen und Kosten '+st.y+"</button>";
+      if(p.a==="V"&&hausR())h+='<button class="mini" style="margin:0 0 8px" onclick="T2.docMiete()">📄 Aufstellung Hauskosten '+st.y+"</button>";}h+=card(p);});
   h+='<button class="btn ghost full" style="margin-top:8px" onclick="T2.addPost()">＋ Posten hinzufügen</button>';
   return h;
 }
@@ -357,7 +361,8 @@ function vMappe(){
     '<div class="kv"><span>Posten mit Wert</span><span>'+s.tot.wert+" / "+s.tot.n+'</span></div><div class="kv"><span>Geprüft</span><span>'+s.tot.ok+" / "+s.tot.n+'</span></div><div class="kv"><span>Belege beisammen</span><span>'+bok+" / "+bl.length+'</span></div><div class="kv"><span>Offene Fragen</span><span>'+of+"</span></div>"+
     '<label class="note" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="mpTx" checked> Einzelaufstellung der Kontobuchungen anhängen</label>'+
     '<div class="row2" style="margin-top:12px"><button class="btn" style="background:#8b5cf6" onclick="T2.doc()">📄 Unterlagen erstellen</button><button class="btn ghost" style="flex:0 0 auto" onclick="T2.csv()">⬇ CSV</button></div>'+
-    (S.ergebnis(data,"VF",COMP)?'<button class="btn ghost full" style="margin-top:8px" onclick="T2.docFewo()">🛏️ Ferienwohnung: Einnahmen und Kosten '+st.y+"</button>":"")+"</div>";
+    (S.ergebnis(data,"VF",COMP)?'<button class="btn ghost full" style="margin-top:8px" onclick="T2.docFewo()">🛏️ Ferienwohnung: Einnahmen und Kosten '+st.y+"</button>":"")+
+    (hausR()?'<button class="btn ghost full" style="margin-top:8px" onclick="T2.docMiete()">🏠 Dauervermietung: Hauskosten '+st.y+"</button>":"")+"</div>";
   if(fehl.length)h+='<div class="panel"><h3>Noch ohne Wert ('+fehl.length+")</h3>"+fehl.map(function(p){return '<div class="arow" onclick="T2.goPost(\''+p.id+'\')"><div class="i">'+S.anlage(p.a).i+'</div><div class="n">'+esc(p.n)+(p.pers?' <span class="pers">'+esc(persName(p.pers))+"</span>":"")+"<div>"+esc((COMP[p.id]||{}).info||"")+'</div></div><div class="small muted">›</div></div>';}).join("")+"</div>";
   return h;
 }
@@ -425,6 +430,60 @@ function fewoHtml(){
   return h+"</div>";
 }
 
+/* ---------- Hauskosten-Aufteilung (vorher Haus → Für die Steuer) ---------- */
+function hausR(y){y=y||st.y;CTX._hr=CTX._hr||{};if(CTX._hr[y]!==undefined)return CTX._hr[y];var r=null;
+  try{if(CTX.HS&&CTX.haus&&(CTX.haus.einheiten||[]).length)r=CTX.HS.calc(CTX.haus,y,{bookings:CTX.bookings,apt:CTX.apt});}catch(e){r=null;}
+  return (CTX._hr[y]=r&&r.pos?r:null);}
+var NUTZ=[["miete","Dauervermietung"],["fewo","Ferienwohnung"],["eigen","Eigennutzung"],["leer","Leerstand"]];
+function nutzSpalten(r){return NUTZ.filter(function(c){return c[0]!=="leer"||r.flAnteil.leer>0;});}
+function vHaus(){
+  var r=hausR(),h=yearBar();
+  if(!r)return h+'<div class="empty"><div class="big">🏘️</div>Im Bereich Haus fehlen Daten für '+st.y+'.<br><span class="small">Einheiten, Kosten und Belegung unter Haus eintragen.</span><br><a class="btn" style="margin-top:14px;background:#8b5cf6;display:inline-block;text-decoration:none" href="../haus/index.html#abrechnung">Zum Bereich Haus</a></div>';
+  var cols=nutzSpalten(r);
+  h+='<div class="note" style="margin-bottom:10px">Aufteilung der umlagefähigen Hauskosten '+st.y+' nach Nutzung – mit denselben Schlüsseln wie die Nebenkostenabrechnung. Grundlage für Anlage V / V-FeWo und die Vorsteuer der Ferienwohnung. Eingetragen wird unter <a href="../haus/index.html#kosten" style="color:#c4b5fd">Haus → Abrechnung</a>.</div>';
+  h+='<div class="row2" style="margin-bottom:12px">'+(S.ergebnis(data,"VF",COMP)?'<button class="btn ghost" onclick="T2.docFewo()">🛏️ Blatt Ferienwohnung</button>':"")+'<button class="btn ghost" onclick="T2.docMiete()">🏠 Blatt Dauervermietung</button></div>';
+  h+='<div class="panel"><h3>Zeitgewichteter Flächenanteil</h3>'+cols.map(function(c){return '<div class="kv"><span>'+c[1]+"</span><span style=\"white-space:nowrap\"><b>"+C.num(r.flAnteil[c[0]]*100,2)+" %</b></span></div>";}).join("")+
+    '<div class="kv"><span><b>vermietet gesamt</b> (Dauervermietung + Ferienwohnung)</span><span style="white-space:nowrap"><b>'+C.num((r.flAnteil.miete+r.flAnteil.fewo)*100,2)+" %</b></span></div></div>";
+  h+='<div class="panel"><h3>Kosten nach Nutzung</h3><div class="tscroll"><table class="t"><tr><th>Kostenart</th><th>Gesamt</th>'+cols.map(function(c){return "<th>"+c[1]+"</th>";}).join("")+"</tr>"+
+    r.pos.filter(function(p){return p.betrag;}).map(function(p){return "<tr><td>"+esc(p.n)+"</td><td>"+eur(p.betrag)+"</td>"+cols.map(function(c){return "<td>"+eur(r.nach[c[0]][p.k]||0)+"</td>";}).join("")+"</tr>";}).join("")+
+    '<tr class="sum"><td>Summe</td><td>'+eur(r.gesamt)+"</td>"+cols.map(function(c){return "<td>"+eur(r.pos.reduce(function(a,p){return a+(r.nach[c[0]][p.k]||0);},0))+"</td>";}).join("")+"</tr>"+
+    "<tr><td>Strom (kWh nach Zähler)</td><td></td>"+cols.map(function(c){return "<td>"+C.int(r.strom[c[0]])+" kWh</td>";}).join("")+"</tr></table></div>"+
+    '<button class="mini" style="margin-top:10px" onclick="T2.csvHaus()">⬇ Als Tabelle (CSV) speichern</button></div>';
+  var mi=r.mieter||[];
+  if(mi.length)h+='<div class="panel"><h3>Umlagen der Mieter '+st.y+"</h3>"+mi.map(function(m){return '<div class="kv" style="align-items:flex-start"><span><b style="color:#fff">'+esc(m.name)+'</b><div class="small muted">'+HAUS.de(m.von)+" – "+HAUS.de(m.bis)+'</div></span><span style="text-align:right">Vorauszahlungen '+eur(m.vzIst)+'<div class="small muted">Abrechnung '+(m.saldo>=0?"Nachzahlung ":"Guthaben ")+eur(Math.abs(m.saldo))+"</div></span></div>";}).join("")+
+    '<div class="note" style="margin-top:6px">Für die Steuer zählt, wann das Geld fließt: Vorauszahlungen im Jahr der Zahlung, Nachzahlungen/Erstattungen aus dieser Abrechnung erst im Jahr der Begleichung.</div></div>';
+  h+='<div class="note">Strom: Für die Steuer zählen die tatsächlichen Stromkosten, nicht der Abrechnungspreis je kWh – die kWh-Aufteilung hilft beim Anteil. Diese Übersicht ersetzt keine steuerliche Beratung.</div>';
+  return h;
+}
+function blattZeile(j){var raw=function(v,e){return fmt(v,e,true);};return function(z){var p=z.p,v=VJ[p.id],e=p.e||"€";return "<tr><td>"+esc(p.n)+'</td><td class="r"><b>'+(z.v==null?"noch offen":raw(z.v,e))+'</b></td><td class="r">'+(v?raw(v.v,e)+(v.ref?"":"*"):"–")+"</td><td>"+esc(qText(p))+
+  (z.c.info?'<div class="info">'+esc(z.c.info)+"</div>":"")+(z.c.korr?'<div class="info">von Hand eingetragen, berechnet '+raw(z.c.auto,e)+"</div>":"")+(p.hint?'<div class="info">'+esc(p.hint)+"</div>":"")+(j.note[p.id]?'<div class="info"><b>Notiz:</b> '+esc(j.note[p.id])+"</div>":"")+"</td></tr>";};}
+function mieteHtml(){
+  var y=st.y,j=J(),r=hausR();if(!r)return "";
+  var raw=function(v,e){return fmt(v,e,true);},obj=CTX.haus&&CTX.haus.einst?CTX.haus.einst.objekt:"",zeile=blattZeile(j),E=S.ergebnis(data,"V",COMP);
+  var vp=S.aktiv(data).filter(function(p){return p.a==="V";}),pn=persName((E?E.p:vp[0]||{}).pers);
+  var kopf='<tr><th>Posten</th><th class="r">'+y+'</th><th class="r">'+(y-1)+"</th><th>Quelle / Erläuterung</th></tr>",sum=function(l,v){return '<tr><td><b>'+l+'</b></td><td class="r"><b>'+raw(v,"€")+"</b></td><td></td><td></td></tr>";};
+  var h='<div class="doc"><h1>Dauervermietung – Hauskosten '+y+'</h1><div class="sub">'+(obj?esc(obj)+" · ":"")+(pn?esc(pn)+" · ":"")+"erstellt am "+new Date().toLocaleDateString("de-DE")+" · Arbeitsgrundlage aus dem persönlichen Cockpit</div>";
+  if(y>=NOW)h+='<div class="box"><b>Zwischenstand:</b> Das Jahr '+y+" läuft noch. Die Werte ändern sich mit jeder Buchung, jedem Kontoauszug und jeder Rechnung.</div>";
+  var n=1;
+  if(E){h+="<h2>"+(n++)+". Posten der Anlage V</h2><h3>Einnahmen</h3><table>"+kopf+E.ein.map(zeile).join("")+sum("Summe Einnahmen",E.sumEin)+"</table><h3>Werbungskosten</h3><table>"+kopf+E.aus.map(zeile).join("")+sum("Summe Werbungskosten",E.sumAus)+"</table>"+
+      '<table style="margin-top:10px"><tr><td style="font-size:13px"><b>'+esc(E.p.n)+'</b></td><td class="r" style="font-size:13px"><b>'+(E.v==null?"offen":raw(E.v,"€"))+"</b></td></tr></table>";
+    var rest=vp.filter(function(p){return p.id!==E.p.id&&E.ids.indexOf(p.id)<0;});if(rest.length)h+="<h3>Weitere Angaben</h3><table>"+kopf+rest.map(function(p){return zeile({p:p,v:(COMP[p.id]||{}).v,c:COMP[p.id]||{}});}).join("")+"</table>";}
+  else if(vp.length)h+="<h2>"+(n++)+". Posten der Anlage V</h2><table>"+kopf+vp.map(function(p){return zeile({p:p,v:(COMP[p.id]||{}).v,c:COMP[p.id]||{}});}).join("")+"</table>";
+  var sm=0;h+="<h2>"+(n++)+". Hauskosten – Anteil Dauervermietung</h2><p class=\"info\">Aufteilung wie in der Nebenkostenabrechnung. Zeitgewichteter Flächenanteil der Dauervermietung: "+C.num((r.flAnteil.miete||0)*100,2)+' %.</p><table><tr><th>Kostenart</th><th class="r">Haus gesamt</th><th class="r">Anteil Dauervermietung</th><th class="r">Anteil</th></tr>'+
+    r.pos.filter(function(p){return p.betrag;}).map(function(p){var a=r.nach.miete[p.k]||0;sm+=a;return "<tr><td>"+esc(p.n)+'</td><td class="r">'+C.eurRaw(p.betrag)+'</td><td class="r">'+C.eurRaw(a)+'</td><td class="r">'+C.num(a/p.betrag*100,1)+" %</td></tr>";}).join("")+
+    '<tr><td><b>Summe</b></td><td class="r"><b>'+C.eurRaw(r.gesamt)+'</b></td><td class="r"><b>'+C.eurRaw(sm)+'</b></td><td class="r">'+(r.gesamt?C.num(sm/r.gesamt*100,1):"0")+" %</td></tr></table>";
+  if(r.strom&&r.strom.miete)h+='<p class="info">Strom der Mieter nach Zähler: '+C.int(r.strom.miete)+" kWh.</p>";
+  var mi=r.mieter||[];
+  if(mi.length){var vz=0,sa=0;h+="<h2>"+(n++)+'. Umlagen der Mieter</h2><table><tr><th>Mieter</th><th>Zeitraum</th><th class="r">Vorauszahlungen</th><th class="r">Abrechnung '+y+"</th></tr>"+
+    mi.map(function(m){vz+=m.vzIst||0;sa+=m.saldo||0;return "<tr><td>"+esc(m.name)+"</td><td>"+HAUS.de(m.von)+" – "+HAUS.de(m.bis)+'</td><td class="r">'+C.eurRaw(m.vzIst||0)+'</td><td class="r">'+(m.saldo>=0?"Nachzahlung ":"Guthaben ")+C.eurRaw(Math.abs(m.saldo||0))+"</td></tr>";}).join("")+
+    '<tr><td><b>Summe</b></td><td></td><td class="r"><b>'+C.eurRaw(vz)+'</b></td><td class="r"><b>'+(sa>=0?"Nachzahlung ":"Guthaben ")+C.eurRaw(Math.abs(sa))+"</b></td></tr></table>"+
+    '<p class="info">Vorauszahlungen zählen im Jahr der Zahlung, Nachzahlungen und Guthaben aus dieser Abrechnung erst im Jahr, in dem sie beglichen werden.</p>';}
+  var bl=window.DOKS?hausBelege({c:{f:"kosten:miete"}}):[];
+  if(bl.length)h+="<h2>"+(n++)+". Belege zu den Hauskosten</h2><table><tr><th>Datum</th><th>Beleg</th><th>Kostenart</th><th class=\"r\">Betrag</th></tr>"+bl.map(function(e){return "<tr><td>"+esc(DOKS.de(e.datum))+"</td><td>"+esc(DOKS.titel(e))+'<div class="info">'+esc(e.datei||"")+"</div></td><td>"+esc(e._nk||"")+'</td><td class="r">'+(e.betrag!=null?C.eurRaw(+e.betrag):"")+"</td></tr>";}).join("")+"</table>";
+  h+='<div class="box">„'+(y-1)+'“ ist der Wert laut Steuerberechnung des Vorjahres, sonst aus den Daten berechnet (mit * markiert). Strom: Für die Steuer zählen die tatsächlichen Stromkosten, die kWh helfen beim Anteil. Diese Aufstellung ist eine Arbeitsgrundlage für die Steuerberatung und ersetzt keine steuerliche Beratung.</div>';
+  return h+"</div>";
+}
+
 /* ---------- Einstellungen ---------- */
 function vEinst(){
   var h='<div class="panel"><h3>Personen</h3>'+(data.personen.length?data.personen.map(function(p,i){return '<div class="g2" style="grid-template-columns:1fr 34px;margin-bottom:8px"><input class="inp" value="'+esc(p.n)+'" onchange="T2.person('+i+',this.value)" aria-label="Name"><button class="x" onclick="T2.personWeg('+i+')" aria-label="Person entfernen">✕</button></div>';}).join(""):'<div class="note">Noch keine Personen.</div>')+
@@ -486,6 +545,14 @@ window.T2={
   docFewo:function(){var h=fewoHtml();if(!h){flash("⚠ Kein Ergebnis-Posten für die Ferienwohnung angelegt",true);return;}
     document.getElementById("docOverlay").innerHTML='<div class="doc-bar"><button class="btn" onclick="window.print()">🖨 Drucken / als PDF speichern</button><button class="btn ghost" onclick="T2.closeDoc()">Schließen</button><span class="small" style="opacity:.7">Im Druckdialog „Als PDF speichern“ wählen.</span></div>'+h;
     document.body.classList.add("doc-on");window.scrollTo(0,0);},
+  docMiete:function(){var h=mieteHtml();if(!h){flash("⚠ Im Bereich Haus fehlen Daten für "+st.y,true);return;}
+    document.getElementById("docOverlay").innerHTML='<div class="doc-bar"><button class="btn" onclick="window.print()">🖨 Drucken / als PDF speichern</button><button class="btn ghost" onclick="T2.closeDoc()">Schließen</button><span class="small" style="opacity:.7">Im Druckdialog „Als PDF speichern“ wählen.</span></div>'+h;
+    document.body.classList.add("doc-on");window.scrollTo(0,0);},
+  csvHaus:function(){var r=hausR();if(!r)return;var rows=[["Kostenart","Gesamt","Dauervermietung","Ferienwohnung","Eigennutzung","Leerstand"]],r2=function(v){return Math.round((v||0)*100)/100;};
+    r.pos.filter(function(p){return p.betrag;}).forEach(function(p){rows.push([p.n,p.betrag].concat(NUTZ.map(function(a){return r2(r.nach[a[0]][p.k]);})));});
+    rows.push(["Strom kWh",""].concat(NUTZ.map(function(a){return r.strom[a[0]];})));
+    rows.push(["Flächenanteil %",""].concat(NUTZ.map(function(a){return r2(r.flAnteil[a[0]]*100);})));
+    C.downloadText("haus-kostenaufteilung-"+st.y+".csv","﻿"+rows.map(function(x){return x.map(function(v){return typeof v==="number"?String(v).replace(".",","):v==null?"":'"'+String(v).replace(/"/g,'""')+'"';}).join(";");}).join("\n"),"text/csv");},
   closeDoc:function(){document.body.classList.remove("doc-on");document.getElementById("docOverlay").innerHTML="";},
   csv:function(){var j=J(),rows=[["Anlage","Posten","Person","Einheit",String(st.y),String(st.y-1),"Quelle","Info","geprüft","Notiz"]];
     S.aktiv(data).forEach(function(p){var c=COMP[p.id]||{},v=VJ[p.id];rows.push([S.anlage(p.a).n,p.n,persName(p.pers),p.e||"€",c.v,v?v.v:"",qText(p),c.info||"",j.ok[p.id]?"ja":"",j.note[p.id]||""]);});
