@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' blob:; object-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://api.frankfurter.dev https://api.frankfurter.app https://api.gold-api.com https://finnhub.io https://api.allorigins.win https://api.open-meteo.com https://archive-api.open-meteo.com https://geocoding-api.open-meteo.com https://login.smoobu.com https://cdnjs.cloudflare.com; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0e1a">
+<title>Cockpit · Abfall</title>
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+.tabs{margin:0 0 14px;padding:0;}
+.nx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px;}
+.nk{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:12px 14px;min-width:0;}
+.nk.heute{border-color:#84cc16;box-shadow:0 0 0 1px #84cc1655 inset;}
+.nk .w{font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);}
+.nk .w b{color:#d9f99d;}
+.nk .a{margin-top:6px;display:flex;flex-direction:column;gap:4px;}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#fff;font-weight:600;}
+.chip i{width:10px;height:10px;border-radius:50%;flex:none;}
+.nk small{display:block;color:#fbbf24;font-size:11px;margin-top:4px;line-height:1.4;}
+.mh{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+.mh b{color:#fff;font-size:15px;}
+.mh button,.fl button{background:transparent;border:1px solid var(--border);color:#e2e8f0;border-radius:8px;height:32px;min-width:36px;cursor:pointer;font-family:inherit;}
+.kal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;}
+.kal .kh{font-size:10.5px;color:var(--muted);text-align:center;padding-bottom:2px;letter-spacing:.5px;}
+.kt{min-height:54px;border:1px solid #152038;border-radius:8px;padding:4px 5px;background:#0c1426;display:flex;flex-direction:column;gap:3px;cursor:default;}
+.kt.aus{opacity:.35;}
+.kt.heute{border-color:#84cc16;}
+.kt.hat{cursor:pointer;}
+.kt.sel{outline:2px solid #fff;outline-offset:-1px;}
+.kt .n{font-size:11.5px;color:#cbd5e1;font-variant-numeric:tabular-nums;}
+.kt .p{display:flex;flex-wrap:wrap;gap:3px;}
+.kt .p i{width:9px;height:9px;border-radius:50%;}
+.kt .p i.v{box-shadow:0 0 0 2px #fbbf24;}
+.fl{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px;}
+.fl button{display:inline-flex;align-items:center;gap:6px;padding:0 10px;font-size:12px;}
+.fl button i{width:9px;height:9px;border-radius:50%;}
+.fl button.aus{opacity:.4;text-decoration:line-through;}
+.ml{margin-top:12px;}
+.ml div{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid #152038;font-size:13px;}
+.ml div span.d{min-width:74px;color:var(--muted);font-variant-numeric:tabular-nums;}
+.ml div.vg{opacity:.45;}
+.ml small{color:#fbbf24;display:block;font-size:11px;}
+.su{width:100%;box-sizing:border-box;background:#0c1426;border:1px solid var(--border);border-radius:10px;color:#fff;font-size:16px;padding:12px 14px;font-family:inherit;}
+.su:focus{outline:2px solid #84cc16;outline-offset:1px;}
+.tr{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 0;border-top:1px solid #152038;font-size:14px;color:#e2e8f0;}
+.tr .z{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:#fff;text-align:right;font-size:13px;}
+.tr .z.nicht{color:#fca5a5;}
+.tr .z i{width:9px;height:9px;border-radius:50%;flex:none;}
+details.to{border:1px solid var(--border);border-radius:12px;margin-top:10px;padding:0 12px;background:#0c1426;}
+details.to>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;padding:11px 0;font-weight:600;color:#fff;}
+details.to>summary::-webkit-details-marker{display:none;}
+details.to>summary i{width:11px;height:11px;border-radius:50%;}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding-bottom:12px;}
+.g2 h4{margin:0 0 6px;font-size:12px;letter-spacing:.5px;}
+.g2 ul{margin:0;padding-left:16px;font-size:13px;line-height:1.6;color:#e2e8f0;}
+.tp{font-size:12px;color:var(--muted);line-height:1.5;margin:0 0 10px;}
+.inf{font-size:13px;line-height:1.65;color:#e2e8f0;margin:0;padding-left:18px;}
+.foot{font-size:11.5px;color:var(--muted);line-height:1.6;margin-top:6px;}
+.foot a{color:#cbd5e1;}
+@media(max-width:560px){.nx{grid-template-columns:1fr 1fr;}.nx .nk:nth-child(3){display:none;}.g2{grid-template-columns:1fr;}.kt{min-height:44px;}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div id="top"></div>
+<div class="content" id="main"></div>
+</div>
+<script src="../assets/cockpit.js"></script>
+<script src="logic.js"></script>
+<script>
+(function(){
+"use strict";
+var C=window.Cockpit,A=window.ABFALL,AREA="abfall",FK="cockpit:abfall:filter";
+C.registerMerge(AREA,A.merge);
+var data=A.norm(C.getLocal(AREA,A.blank)),heute=A.heuteIso(),h0=new Date();
+var st={tab:/#suche/.test(location.hash)?"suche":/#infos/.test(location.hash)?"infos":"termine",y:h0.getFullYear(),m:h0.getMonth(),sel:null,q:""};
+var filt={};try{filt=JSON.parse(localStorage.getItem(FK))||{};}catch(e){}   /* ausgeblendete Abfallarten: nur je Gerät */
+var esc=C.esc;
+/* Plan beginnt später als heute (z. B. Plan 2027 im Dezember): Kalender beim ersten Termin öffnen */
+function startMonat(){var b=A.bereich(data);if(b&&b.von.slice(0,7)>heute.slice(0,7)){var p=b.von.split("-");st.y=+p[0];st.m=+p[1]-1;}}
+startMonat();
+function dot(k){return '<i style="background:'+esc(A.art(data,k).f)+'"></i>';}
+function render(){
+  document.getElementById("top").innerHTML=C.topbar({title:"Abfall",icon:"🗑️",sub:"Abfuhrtermine · Was gehört wohin",accent:"#84cc16",accent2:"#65a30d",eye:false});C.paintStatus();
+  var h='<div class="tabs">'+[["termine","📅 Termine"],["suche","🔎 Was gehört wohin?"],["infos","🏭 Wertstoffhof & Sperrmüll"]].map(function(t){return '<button class="tab'+(st.tab===t[0]?" on":"")+'" onclick="AB.tab(\''+t[0]+'\')">'+t[1]+"</button>";}).join("")+"</div>";
+  if(!data.termine.length&&!data.abc.length)h+='<div class="empty"><div style="font-size:34px">🗑️</div>Noch kein Abfuhrplan hinterlegt.</div>';
+  else h+=({termine:vTermine,suche:vSuche,infos:vInfos}[st.tab])();
+  document.getElementById("main").innerHTML=h;
+  if(st.tab==="suche"){var e=document.getElementById("su");if(e&&document.activeElement!==e&&!st.q)e.focus();}
+}
+function vTermine(){
+  var h="",n=A.naechste(data,heute,3,filt);
+  if(n.length){h+='<div class="nx">'+n.map(function(t){var tb=A.tageBis(t.d,heute);
+      return '<div class="nk'+(tb<=1?" heute":"")+'"><div class="w"><b>'+A.wann(t.d,heute)+"</b>"+(tb>1?" · in "+tb+" Tagen":tb===0?" · "+A.wt(t.d)+" "+A.de(t.d):" · "+A.wt(t.d)+" "+A.de(t.d))+'</div><div class="a">'+
+        t.arten.map(function(x){return '<span class="chip">'+dot(x.a)+esc(A.art(data,x.a).n)+"</span>"+(x.hin?"<small>"+esc(x.hin)+"</small>":"");}).join("")+"</div></div>";}).join("")+"</div>";}
+  else h+='<div class="panel"><b style="color:#fff">Keine weiteren Termine im Plan.</b><div class="small muted" style="margin-top:4px">Neuen Abfuhrplan eintragen lassen.</div></div>';
+  /* Monat */
+  var wo=A.monat(data,st.y,st.m),inMon=A.tage(data).filter(function(t){return t.d.slice(0,7)===st.y+"-"+("0"+(st.m+1)).slice(-2);});
+  h+='<div class="panel"><div class="mh"><button onclick="AB.mon(-1)" aria-label="Vormonat">‹</button><b>'+A.MON[st.m]+" "+st.y+'</b><button onclick="AB.mon(1)" aria-label="Folgemonat">›</button></div><div class="kal">'+
+    ["Mo","Di","Mi","Do","Fr","Sa","So"].map(function(x){return '<div class="kh">'+x+"</div>";}).join("")+
+    wo.map(function(w){return w.map(function(z){var ar=z.arten.filter(function(x){return filt[x.a]!==false;});
+      return '<div class="kt'+(z.im?"":" aus")+(z.d===heute?" heute":"")+(ar.length&&z.im?" hat":"")+(st.sel===z.d?" sel":"")+'"'+(ar.length&&z.im?' onclick="AB.sel(\''+z.d+'\')" title="'+esc(ar.map(function(x){return A.art(data,x.a).n;}).join(", "))+'"':"")+'><span class="n">'+z.tag+'</span><span class="p">'+
+        ar.map(function(x){return '<i'+(x.hin?' class="v"':"")+' style="background:'+esc(A.art(data,x.a).f)+'"></i>';}).join("")+"</span></div>";}).join("");}).join("")+"</div>";
+  var vorhanden={};A.tage(data).forEach(function(t){t.arten.forEach(function(x){vorhanden[x.a]=1;});});
+  h+='<div class="fl">'+Object.keys(data.arten).filter(function(k){return vorhanden[k];}).map(function(k){return '<button class="'+(filt[k]===false?"aus":"")+'" onclick="AB.filt(\''+k+'\')" title="ein-/ausblenden">'+dot(k)+esc(A.art(data,k).n)+"</button>";}).join("")+"</div>";
+  var liste=inMon.map(function(t){return {d:t.d,arten:t.arten.filter(function(x){return filt[x.a]!==false;})};}).filter(function(t){return t.arten.length;});
+  if(liste.length)h+='<div class="ml">'+liste.map(function(t){return '<div class="'+(t.d<heute?"vg":"")+'"'+(st.sel===t.d?' style="background:#16213a"':"")+'><span class="d">'+A.wt(t.d)+" "+A.de(t.d)+"</span><span>"+
+    t.arten.map(function(x){return '<span class="chip">'+dot(x.a)+esc(A.art(data,x.a).n)+"</span>"+(x.hin?"<small>"+esc(x.hin)+"</small>":"");}).join("<br>")+"</span></div>";}).join("")+"</div>";
+  else h+='<div class="small muted" style="margin-top:10px">Keine Termine in diesem Monat.</div>';
+  h+="</div>";
+  if(data.hinweise.length)h+='<div class="foot">'+data.hinweise.map(esc).join("<br>")+"</div>";
+  return h+quelle();
+}
+function vSuche(){
+  var h='<div class="panel"><input id="su" class="su" type="search" placeholder="z. B. Pizzakarton, Batterien, Kaffeesatz …" value="'+esc(st.q)+'" oninput="AB.q(this.value)" autocomplete="off"><div id="sr">'+treffer()+"</div></div>";
+  h+='<div class="panel"><h3>Was gehört in welche Tonne?</h3>'+Object.keys(data.tonnen).map(function(k){var t=data.tonnen[k]||{};
+    return '<details class="to"><summary>'+dot(k)+esc(A.art(data,k).n)+'</summary>'+(t.tipp?'<p class="tp">'+esc(t.tipp)+"</p>":"")+'<div class="g2"><div><h4 style="color:#86efac">✓ Gehört hinein</h4><ul>'+(t.rein||[]).map(function(x){return "<li>"+esc(x)+"</li>";}).join("")+
+      '</ul></div><div><h4 style="color:#fca5a5">✕ Gehört nicht hinein</h4><ul>'+(t.nicht||[]).map(function(x){return "<li>"+esc(x)+"</li>";}).join("")+"</ul></div></div></details>";}).join("")+"</div>";
+  return h+quelle();
+}
+function treffer(){
+  if(!st.q.trim())return '<div class="small muted" style="margin-top:10px">Begriff eintippen – '+data.abc.length+' Einträge aus dem A–Z des Abfuhrplans und die Listen je Tonne.</div>';
+  var r=A.suche(data,st.q);if(!r.length)return '<div class="small muted" style="margin-top:10px">Nichts gefunden. Anders schreiben (z. B. Einzahl) oder bei der Abfallberatung nachfragen.</div>';
+  return '<div style="margin-top:8px">'+r.map(function(x){return '<div class="tr"><span>'+esc(x.was)+'</span><span class="z'+(x.nicht?" nicht":"")+'">'+(x.a!=="sonst"?dot(x.a):"")+esc(x.wohin)+"</span></div>";}).join("")+"</div>";
+}
+function vInfos(){
+  return data.infos.map(function(i){return '<div class="panel"><h3>'+esc(i.ic||"")+" "+esc(i.titel)+'</h3><ul class="inf">'+(i.zeilen||[]).map(function(z){return "<li>"+esc(z)+"</li>";}).join("")+"</ul></div>";}).join("")+quelle();
+}
+function quelle(){var q=data.quelle;if(!q)return "";var url=/^https:\/\//.test(q.url||"")?q.url:"";
+  return '<div class="foot" style="margin-top:12px">Quelle: '+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+esc(q.titel||"Abfuhrplan")+"</a>":esc(q.titel||"Abfuhrplan"))+(q.stand?" · Stand "+esc(q.stand):"")+(data.gebiet?" · "+esc(data.gebiet):"")+"</div>";}
+window.AB={
+  tab:function(t){st.tab=t;try{history.replaceState(null,"",t==="termine"?location.pathname:"#"+t);}catch(e){}render();},
+  mon:function(d){st.m+=d;if(st.m<0){st.m=11;st.y--;}if(st.m>11){st.m=0;st.y++;}st.sel=null;render();},
+  sel:function(d){st.sel=st.sel===d?null:d;render();},
+  filt:function(k){if(filt[k]===false)delete filt[k];else filt[k]=false;try{localStorage.setItem(FK,JSON.stringify(filt));}catch(e){}render();},
+  q:function(v){st.q=v;var e=document.getElementById("sr");if(e)e.innerHTML=treffer();}
+};
+render();
+C.autoPull([AREA],function(a,d){var leer=!data.termine.length;data=A.norm(d);if(leer)startMonat();render();});
+})();
+</script>
+</body>
+</html>

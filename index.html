@@ -74,6 +74,7 @@
 <script src="dokumente/logic.js"></script>
 <script src="memo/logic.js"></script>
 <script src="vorsorge/logic.js"></script>
+<script src="abfall/logic.js"></script>
 <script src="haus/klima.js"></script>
 <script src="leitplanken/logic.js"></script>
 <script>
@@ -98,6 +99,7 @@ var AREAS=[
   {id:"leitplanken",name:"Leitplanken",icon:"🛡️",color:"#60a5fa",href:"leitplanken/index.html"},
   {id:"training",name:"Training",icon:"🏋️",color:"#f43f5e",href:"training/index.html"},
   {id:"vorsorge",name:"Notvorrat",icon:"🎒",color:"#f97316",href:"vorsorge/index.html"},
+  {id:"abfall",name:"Abfall",icon:"🗑️",color:"#84cc16",href:"abfall/index.html"},
   {id:"zaehler",name:"ThingCounter",icon:"🎯",color:"#14b8a6",href:"zaehler/index.html"}
 ];
 
@@ -108,6 +110,7 @@ function summary(area){
   if(area.id==="vertraege"&&d&&window.VERTR)return VERTR.summary(d,C.getLocal("haus",null),C.getLocal("auto",null));
   if(area.id==="memo"&&d&&window.MEMO)return MEMO.summary(d);
   if(area.id==="vorsorge"&&d&&window.VORS)return VORS.summary(d);
+  if(area.id==="abfall"&&d&&window.ABFALL)return ABFALL.summary(d); /* hängt vom heutigen Tag ab, daher nicht _summary */
   if(area.id==="leitplanken"&&window.LEIT){try{return LEIT.summary(d||LEIT.blank(),LEIT.kontext(C));}catch(x){}}
   if(area.id==="zaehler"&&d&&window.ZAEHLER)return ZAEHLER.summary(d,Date.now()); /* bewusst ohne Namen */
   if(d&&d._summary)return d._summary;
@@ -210,7 +213,7 @@ function heuteListe(){
   return out.sort(function(a,b){return a.prio-b.prio;});
 }
 /* ---------- Einheitliche Kachelwerte, Gruppen, Auf einen Blick ---------- */
-var GRUPPEN=[{t:"📋 Alltag",ids:["dokumente","vertraege","memo","auto","training","zaehler"]},{t:"💶 Geld",ids:["finanzen","leitplanken","edelmetall","trend","steuer","turtle"]},{t:"🏘️ Haus & Energie",ids:["haus","energie","ferienwohnung","vorsorge"]}];
+var GRUPPEN=[{t:"📋 Alltag",ids:["dokumente","vertraege","memo","auto","training","zaehler"]},{t:"💶 Geld",ids:["finanzen","leitplanken","edelmetall","trend","steuer","turtle"]},{t:"🏘️ Haus & Energie",ids:["haus","energie","ferienwohnung","vorsorge","abfall"]}];
 function ohneCent(x){return String(x||"").replace(/(\d{1,3}(?:\.\d{3})*),(\d{2})\s?€/g,function(m,a,b){var n=Math.round(parseFloat(a.replace(/\./g,"")+"."+b));return n.toLocaleString("de-DE")+" €";});}
 function einheitlich(a,s){var k=String(s.k||""),t=String(s.s||""),f=null;
   var g=t.match(/^(.*?)\s*(Guthaben|Nachzahlung)\s+([\d.,]+ €)(.*)$/);
