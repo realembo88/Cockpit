@@ -154,7 +154,7 @@ C.registerMerge(AREA,merge);
 
 var data=norm(C.getLocal(AREA,blank));
 var thisYear=new Date().getFullYear();
-var st={spMon:null,rf:null,sp:/^#(pruef|abo|reisen)$/.test(location.hash)?location.hash.slice(1):"wohin",spZr:"12m",spBer:"privat",spOpen:null,spAlle:{},prF:"aus",prLim:30,prOpen:null,prList:[],aboF:"alle",aboList:[],rev:0,ek:{mon:"",za:"alle",kat:null,art:"sum",open:null,limit:30},tab:(function(){var h=(location.hash||"").slice(1);return ["uebersicht","sparen","monate","tage","fix","einkauf","buchungen","import","regeln"].indexOf(h)>-1?h:h==="pruef"||h==="abo"||h==="reisen"?"sparen":h==="unkat"?"buchungen":"uebersicht";})(),dm:null,dty:{aus:true,ein:false,neu:false},year:thisYear,ber:"alle",flash:null,q:"",fcat:"",fmon:"",sort:"datum",limit:80,edit:null,pending:null,pendingInfo:[]};
+var st={spMon:null,rf:null,sp:/^#(pruef|abo|reisen)$/.test(location.hash)?location.hash.slice(1):"wohin",spZr:"12m",spBer:"privat",spOpen:null,spAlle:{},prF:"aus",prLim:30,prOpen:null,prList:[],aboF:"alle",aboList:[],rev:0,ek:{mon:"",za:"alle",kat:null,art:"sum",open:null,limit:30},tab:(function(){var h=(location.hash||"").slice(1);return ["uebersicht","sparen","monate","tage","fix","einkauf","buchungen","import","regeln"].indexOf(h)>-1?h:h==="pruef"||h==="abo"||h==="reisen"?"sparen":h==="unkat"?"buchungen":"uebersicht";})(),dm:null,dty:{aus:true,ein:false,neu:false},year:thisYear,ber:"alle",txBer:"privat",vz:"",flash:null,q:"",fcat:"",fmon:"",sort:"datum",limit:80,edit:null,pending:null,pendingInfo:[]};
 (function(){var ys=years();if(ys.length&&ys.indexOf(thisYear)<0)st.year=ys[ys.length-1];})();
 if(location.hash==="#unkat"){st.fcat=F.UNKAT;st.sort="datum";}
 
@@ -185,10 +185,12 @@ function render(){
   else h+=({uebersicht:vDash,sparen:vSparen,monate:vMatrix,tage:vDays,fix:vFix,einkauf:vEink,buchungen:vTx,import:vImport,regeln:vRules}[st.tab])();
   document.getElementById("main").innerHTML=h;
 }
+/* Buchungen haben einen eigenen Bereich (Standard Privat), die übrigen Reiter teilen st.ber */
+function berAkt(){return st.tab==="buchungen"?st.txBer:st.ber;}
 function filterBar(withBer){
   var ys=years();
   return '<div class="filt"><div class="yr"><button onclick="F2.yr(-1)" aria-label="Vorjahr">‹</button><b>'+st.year+'</b><button onclick="F2.yr(1)" aria-label="Folgejahr">›</button></div>'+
-    (withBer===false?"":[["alle","Alle"],["privat","Privat"],["geschaeft","Geschäft"]].map(function(b){return '<button class="pill'+(st.ber===b[0]?" on":"")+'" onclick="F2.ber(\''+b[0]+'\')">'+b[1]+"</button>";}).join(""))+
+    (withBer===false?"":[["alle","Alle"],["privat","Privat"],["geschaeft","Geschäft"]].map(function(b){return '<button class="pill'+(berAkt()===b[0]?" on":"")+'" onclick="F2.ber(\''+b[0]+'\')">'+b[1]+"</button>";}).join(""))+
     (ys.length&&ys.indexOf(st.year)<0?'<span class="small muted">keine Buchungen in '+st.year+"</span>":"")+"</div>";
 }
 
@@ -372,9 +374,10 @@ function vDays(){
 
 /* ---------- Buchungen ---------- */
 function vTx(){
-  var R=rules(),kf=kontenFilter(st.ber),q=st.q.toLowerCase();
+  var R=rules(),kf=kontenFilter(st.txBer),q=st.q.toLowerCase();
   var list=data.tx.filter(function(t){
     if(t.d.slice(0,4)!==String(st.year))return false;
+    if(st.vz==="aus"&&!(t.b<0)||st.vz==="ein"&&!(t.b>0))return false;
     if(t.id===st.edit)return true; /* gerade bearbeitete Buchung bleibt sichtbar, auch wenn sie nicht mehr zum Filter passt */
     if(kf&&!kf[t.k])return false;
     if(st.fmon&&t.d.slice(5,7)!==st.fmon)return false;
@@ -386,7 +389,8 @@ function vTx(){
   h+='<input class="search" placeholder="Suchen: Empfänger, Zweck, Bemerkung, Betrag …" value="'+C.esc(st.q)+'" oninput="F2.q(this.value)">';
   h+='<div class="filt"><select class="inl" onchange="F2.fcat(this.value)"><option value="">Alle Kategorien</option>'+cats.map(function(c){return '<option'+(c===st.fcat?" selected":"")+">"+C.esc(c)+"</option>";}).join("")+"</select>"+
     '<select class="inl" onchange="F2.fmon(this.value)"><option value="">Ganzes Jahr</option>'+F.MON.map(function(m,i){var v=("0"+(i+1)).slice(-2);return '<option value="'+v+'"'+(v===st.fmon?" selected":"")+">"+m+"</option>";}).join("")+"</select>"+
-    '<button class="pill'+(st.sort==="betrag"?" on":"")+'" onclick="F2.sort()">'+(st.sort==="betrag"?"nach Betrag":"nach Datum")+"</button></div>";
+    '<button class="pill'+(st.sort==="betrag"?" on":"")+'" onclick="F2.sort()">'+(st.sort==="betrag"?"nach Betrag":"nach Datum")+"</button></div>"+
+    '<div class="filt">'+[["","± Alle"],["aus","− Ausgänge"],["ein","＋ Eingänge"]].map(function(b){return '<button class="pill'+(st.vz===b[0]?" on":"")+'" onclick="F2.vz(\''+b[0]+'\')">'+b[1]+"</button>";}).join("")+"</div>";
   var sum=list.reduce(function(s,t){return s+t.b;},0);
   h+='<div class="small muted" style="margin-bottom:8px">'+list.length+" Buchungen · Summe "+sEur(sum)+"</div>";
   st.zu=window.DOKS&&DOKS.index().length?DOKS.zuordnung(DOKS.index(),data.tx,C.getLocal("zuordnung",null)):null;
@@ -1155,15 +1159,16 @@ window.F2={
     C.save("zuordnung",DOKS.zuSetzen(C.getLocal("zuordnung",null),tid,did,alt));st.zuWahl=null;flash("✓ Fest zugeordnet");},
   zuAuf:function(o){st.zuAuf=o;},
   doc:function(id){var e=DOKS.index().filter(function(x){return x.id===id;})[0];if(!e)return;DOKS.oeffnen(e).catch(function(err){flash("⚠ "+(err.message||err)+" – Beleg: "+e.datei,true);});},
-  tab:function(t){st.tab=t;st.edit=null;render();window.scrollTo(0,0);},
+  tab:function(t){if(t==="buchungen"&&st.tab!=="buchungen")st.txBer="privat";st.tab=t;st.edit=null;render();window.scrollTo(0,0);},
   yr:function(d){st.year+=d;st.limit=80;render();},
-  ber:function(b){st.ber=b;render();},
+  ber:function(b){if(st.tab==="buchungen")st.txBer=b;else st.ber=b;st.limit=80;render();},
+  vz:function(v){st.vz=v;st.limit=80;render();},
   q:function(v){st.q=v;st.limit=80;render();var i=document.querySelector(".search");if(i){i.focus();i.setSelectionRange(v.length,v.length);}},
   fcat:function(v){st.fcat=v;st.limit=80;render();},
   fmon:function(v){st.fmon=v;st.limit=80;render();},
   sort:function(){st.sort=st.sort==="datum"?"betrag":"datum";render();},
   more:function(){st.limit+=80;render();},
-  cat:function(c){st.fcat=c;st.fmon="";st.q="";st.tab="buchungen";st.sort="betrag";render();window.scrollTo(0,0);},
+  cat:function(c){st.fcat=c;st.fmon="";st.q="";st.txBer=st.ber;st.vz="";st.tab="buchungen";st.sort="betrag";render();window.scrollTo(0,0);},
   showUnk:function(){F2.cat(F.UNKAT);},
   edit:function(id){st.edit=id;render();},
   setCat:function(id,c){data.tx.forEach(function(t){if(t.id===id){if(c)t.cat=c;else delete t.cat;delete t.cg;delete t.cr;t.ct=Date.now();}});persist();render();},
