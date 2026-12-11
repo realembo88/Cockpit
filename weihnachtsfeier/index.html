@@ -187,6 +187,9 @@ main.da~#ton{display:block;}
 <section id="macher" hidden>
   <h2>Persönliche Einladungslinks</h2>
   <p style="color:var(--muted)">Ein Name pro Zeile (z. B. „Anna“ oder „Tom und Lisa“). Der Name steht nur im Link, nirgends sonst.</p>
+  <label style="display:block;margin:0 0 6px;color:var(--muted)">Deine Handynummer für Zusagen (bleibt nur auf diesem Gerät gespeichert und steht nur im Link)</label>
+  <input id="nummer" inputmode="tel" placeholder="0171 …" style="margin:0 0 14px">
+  <label style="display:block;margin:0 0 6px;color:var(--muted)">Namen</label>
   <textarea id="namen" rows="5" style="width:100%;font:inherit;padding:12px;border-radius:12px;border:1px solid #ffffff33;background:#ffffff12;color:#fff"></textarea>
   <ul id="liste"></ul>
 </section>
@@ -203,6 +206,9 @@ main.da~#ton{display:block;}
   /* ---------- Anrede aus dem Link (?an=Anna) ---------- */
   var an = "";
   try { an = (new URLSearchParams(location.search).get("an") || "").replace(/[<>]/g, "").trim().slice(0, 40); } catch (e) {}
+  var nr = "";
+  try { nr = (new URLSearchParams(location.search).get("wa") || "").replace(/\D/g, ""); } catch (e) {}
+  if (!/^\d{8,15}$/.test(nr)) nr = "";
   var ihr = !an || /( und |&|\+|,|familie)/i.test(an);
   if (an) { $("fuer").textContent = "Für " + an; $("anrede").textContent = "Hallo " + an + ","; document.title = "Einladung für " + an + " 🎄"; }
   $("intro").textContent = "Die Geschenke sind ausgepackt, der Braten ist verdaut – Zeit für einen gemütlichen Abend mit "
@@ -381,8 +387,8 @@ main.da~#ton{display:block;}
     if (an && !/^ich /i.test(an)) text += " (" + an + ")";
     $("antwort-text").textContent = ja ? (ihr ? "Juhu, wir freuen uns riesig auf euch! 🎉 Gebt uns kurz Bescheid:" : "Juhu, wir freuen uns riesig auf dich! 🎉 Gib uns kurz Bescheid:")
       : "Schade! Sag uns doch kurz Bescheid:";
-    $("wa").href = "https://wa.me/?text=" + encodeURIComponent(text);
-    $("sms").href = "sms:?&body=" + encodeURIComponent(text);
+    $("wa").href = "https://wa.me/" + nr + "?text=" + encodeURIComponent(text);
+    $("sms").href = "sms:" + (nr ? "+" + nr : "") + "?&body=" + encodeURIComponent(text);
     $("antwort").hidden = false;
     try { localStorage.setItem("wf:antwort", ja ? "ja" : "nein"); } catch (e) {}
   }
@@ -398,17 +404,27 @@ main.da~#ton{display:block;}
   function macher() {
     $("szene").hidden = true; $("karte").hidden = true; $("macher").hidden = false;
     var basis = location.href.split(/[?#]/)[0];
+    try { $("nummer").value = localStorage.getItem("wf:nr") || ""; } catch (e) {}
+    function nummer() { // 0171… → 49171…
+      var d = $("nummer").value.replace(/[^\d+]/g, "");
+      if (/^\+/.test(d)) d = d.slice(1); else if (/^00/.test(d)) d = d.slice(2); else if (/^0/.test(d)) d = "49" + d.slice(1);
+      return /^\d{8,15}$/.test(d) ? d : "";
+    }
     function liste() {
-      var ul = $("liste"); ul.innerHTML = "";
-      $("namen").value.split("\n").map(function (n) { return n.trim(); }).filter(Boolean).forEach(function (n) {
-        var url = basis + "?an=" + encodeURIComponent(n), li = document.createElement("li"), sp = document.createElement("span"), b = document.createElement("button"), a = document.createElement("a");
-        sp.textContent = n + " → " + url; b.textContent = "Kopieren"; a.textContent = "WhatsApp"; a.target = "_blank"; a.rel = "noopener";
+      var ul = $("liste"); ul.innerHTML = ""; var w = nummer();
+      try { localStorage.setItem("wf:nr", $("nummer").value.trim()); } catch (e) {}
+      [""].concat($("namen").value.split("\n").map(function (n) { return n.trim(); }).filter(Boolean)).forEach(function (n) {
+        var q = [];
+        if (n) q.push("an=" + encodeURIComponent(n));
+        if (w) q.push("wa=" + w);
+        var url = basis + (q.length ? "?" + q.join("&") : ""), li = document.createElement("li"), sp = document.createElement("span"), b = document.createElement("button"), a = document.createElement("a");
+        sp.textContent = (n || "Für alle (ohne Namen)") + " → " + url; b.textContent = "Kopieren"; a.textContent = "WhatsApp"; a.target = "_blank"; a.rel = "noopener";
         a.href = "https://wa.me/?text=" + encodeURIComponent("Du bist eingeladen! 🎄✨ Öffne deine Einladung: " + url);
         b.onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { b.textContent = "Kopiert ✓"; }, function () { prompt("Link kopieren:", url); }); };
         li.appendChild(sp); li.appendChild(b); li.appendChild(a); ul.appendChild(li);
       });
     }
-    $("namen").oninput = liste;
+    $("namen").oninput = liste; $("nummer").oninput = liste; liste();
   }
 
   addEventListener("resize", function () { groesse(); if ($("karte").classList.contains("da")) lichterkette(); });
