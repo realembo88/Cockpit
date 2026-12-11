@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Einladung//Weihnachtsfeier//DE
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:weihnachtsfeier-20261225@einladung
+DTSTAMP:20261211T150000Z
+DTSTART:20261225T183000Z
+DTEND:20261225T230000Z
+SUMMARY:🎄 Weihnachtsfeier unter Freunden
+DESCRIPTION:Gemütlicher Abend unter Freunden – ab 19:30 Uhr. Weihnachtspul
+ lis ausdrücklich erwünscht!
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Heute Abend: Weihnachtsfeier ab 19:30 Uhr
+TRIGGER:-PT3H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

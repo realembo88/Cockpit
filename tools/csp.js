@@ -79,7 +79,7 @@ function benutzteServer() {
 }
 /* Adressen im Code, die nie abgerufen werden: über den Umweg-Server geholt, bloße Links oder Texte */
 var NUR_TEXT = ["https://query1.finance.yahoo.com", "https://stooq.com", "https://github.com", "https://realembo88.github.io",
-  "https://www.bbk.bund.de", "https://www.ernaehrungsvorsorge.de"];
+  "https://www.bbk.bund.de", "https://www.ernaehrungsvorsorge.de", "https://wa.me"];
 
 function pruefen() {
   var fehler = [];

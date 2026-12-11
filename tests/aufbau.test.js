@@ -22,7 +22,7 @@ test("alle Skripte in den HTML-Seiten sind fehlerfrei lesbar", function () {
 /* Liste CORE aus sw.js lesen */
 function core() { return vm.runInNewContext(H.lies("sw.js").match(/var CORE=(\[[\s\S]*?\]);/)[1]); }
 /* Eigenständige Apps mit eigenem Offline-Speicher bzw. Dateien, die nicht zur Web-App gehören */
-var OHNE = /^(advent|trainer|tests|tools|\.github|dokumente\/werkzeug|node_modules)\/|^(sw\.js|package\.json)$/;
+var OHNE = /^(advent|weihnachtsfeier|trainer|tests|tools|\.github|dokumente\/werkzeug|node_modules)\/|^(sw\.js|package\.json)$/;
 
 test("Offline-Liste: jede eingetragene Datei gibt es", function () {
   core().forEach(function (u) {
