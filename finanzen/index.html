@@ -141,6 +141,15 @@ var C=window.Cockpit,F=window.FIN,AREA="finanzen";
 function blank(){return {konten:{},rules:null,pmap:{},tmap:{},tx:[],deleted:[],imports:[]};}
 function norm(d){d=d&&typeof d==="object"?d:blank();if(!d.konten)d.konten={};if(!Array.isArray(d.tx))d.tx=[];if(!Array.isArray(d.deleted))d.deleted=[];if(!Array.isArray(d.imports))d.imports=[];if(!Array.isArray(d.rules))d.rules=null;if(!d.pmap||typeof d.pmap!=="object")d.pmap={};if(!d.tmap||typeof d.tmap!=="object")d.tmap={};if(!d.zmap||typeof d.zmap!=="object"||Array.isArray(d.zmap))d.zmap={};if(!d.pruef||typeof d.pruef!=="object"||Array.isArray(d.pruef))d.pruef={};if(!d.abo||typeof d.abo!=="object"||Array.isArray(d.abo))d.abo={};if(!d.reisen||typeof d.reisen!=="object"||Array.isArray(d.reisen))d.reisen={};return d;}
 function rules(){return data.rules||F.DEFAULT_RULES;}
+/* Die Regel-Liste wird beim Abgleich als Ganzes vom neueren Stand übernommen. Hat ein Gerät mit älterer Liste gespeichert,
+   fehlt dort eine neue Kategorie, obwohl Zuordnungen (Zweck/Empfänger/Buchungsart/von Hand) auf sie zeigen.
+   Solche Kategorien werden ohne Stichwörter am Ende ergänzt. Gibt true zurück, wenn etwas ergänzt wurde. */
+function regelnErgaenzen(d){if(!d||!Array.isArray(d.rules))return false;var da={},neu=[];d.rules.forEach(function(r){if(r&&r.name)da[r.name]=1;});da[F.UNKAT]=1;
+  var add=function(c){if(typeof c==="string"&&c&&!da[c]){da[c]=1;neu.push(c);}};
+  Object.keys(d.zmap||{}).forEach(function(k){var x=d.zmap[k];if(x&&!x.del)add(x.c);});
+  [d.pmap,d.tmap].forEach(function(m){Object.keys(m||{}).forEach(function(k){add(m[k]);});});
+  (d.tx||[]).forEach(function(t){add(t.cat);});
+  neu.forEach(function(c){d.rules.push({name:c,words:[]});});return neu.length>0;}
 function clone(x){return JSON.parse(JSON.stringify(x));}
 
 function byT(a,b){a=a||{};b=b||{};var o={};Object.keys(Object.assign({},a,b)).forEach(function(k){var x=a[k],y=b[k];o[k]=!x?y:!y?x:((x.t||0)>=(y.t||0)?x:y);});return o;}
@@ -156,7 +165,7 @@ function merge(l,r,lU,rU){
   var imp={};r.imports.concat(l.imports).forEach(function(i){imp[i.ts+"|"+i.file]=i;});
   var out={konten:Object.assign({},lU>=rU?r.konten:l.konten,newer.konten),rules:newer.rules,pmap:Object.assign({},lU>=rU?r.pmap:l.pmap,newer.pmap),tmap:Object.assign({},lU>=rU?r.tmap:l.tmap,newer.tmap),zmap:byT(l.zmap,r.zmap),
     eur:newer.eur||(lU>=rU?r.eur:l.eur),tx:order.map(function(id){return by[id];}),deleted:Object.keys(del),fix:byT(l.fix,r.fix),fixMan:byT(l.fixMan,r.fixMan),pruef:byT(l.pruef,r.pruef),abo:byT(l.abo,r.abo),reisen:byT(l.reisen,r.reisen),kontoEingang:((l.kontoEingang||{}).ts||0)>=((r.kontoEingang||{}).ts||0)?l.kontoEingang:r.kontoEingang,imports:Object.keys(imp).map(function(k){return imp[k];}).sort(function(a,b){return a.ts-b.ts;}).slice(-50)};
-  out._summary=summaryFor(out);return out;
+  regelnErgaenzen(out);out._summary=summaryFor(out);return out;
 }
 C.registerMerge(AREA,merge);
 
@@ -660,6 +669,10 @@ function pdfInfo(b,ab){
     return '<div class="kv"><span>📄 '+C.esc(x.monat||x.file)+'<br><span class="small muted">'+x.n+" Buchungen · "+C.esc(x.file)+"</span></span>"+
       '<span class="small" style="text-align:right">'+(p?(p.ok?'<span style="color:#69f0ae">✓ Kontostand stimmt</span><br><span class="muted">'+C.eur(p.alt)+" → "+C.eur(p.neu)+"</span>":'<span style="color:#ffb74d">⚠ Differenz '+C.eur(p.diff)+"</span>"):'<span class="muted">ohne Kontostand</span>')+"</span></div>";}).join("")+
     (ab.nahe.length?'<div class="note">'+ab.nahe.length+(ab.nahe.length===1?" Buchung":" Buchungen")+" gibt es mit gleichem Tag und Betrag schon (aus der CSV) – sie werden nicht doppelt übernommen.</div>":"")+"</div>";}
+/* Ergebnis der Kontostand-Prüfung eines PDF-Imports für das Protokoll */
+function kstTxt(i){if(!i.pdf)return "";var k=i.kst;if(!k)return '<br><span class="small muted">'+i.pdf+" PDF · Kontostand nicht protokolliert</span>";
+  var n=k.ok+k.diff+k.ohne;if(k.diff)return '<br><span class="small" style="color:#ffb74d">⚠ Differenz in '+k.fehl.map(function(f){return C.esc(f.m)+" ("+C.eur(f.d)+")";}).join(", ")+"</span>";
+  return '<br><span class="small" style="color:#69f0ae">✓ Kontostand stimmt'+(n>1?" ("+k.ok+" von "+n+")":"")+"</span>"+(k.ohne?'<span class="small muted"> · '+k.ohne+" ohne Kontostand</span>":"");}
 function vImport(){
   var h="";
   if(st.pending){
@@ -696,7 +709,7 @@ function vImport(){
   var bk=C.getBackup(AREA);
   if(bk&&bk.rec&&bk.rec.data){var bc=countCats(bk.rec.data);if(bc)h+='<div class="kv" style="margin-top:8px;border-top:1px solid var(--border);padding-top:10px"><span>Sicherung auf diesem Gerät<br><span class="small">'+new Date(bk.ts).toLocaleString("de-DE")+'</span></span><span><b style="color:#fff">'+bc+'</b> Zuordnungen <button class="pill" style="padding:3px 10px" onclick="F2.restoreBackup()">Übernehmen</button></span></div>';}
   h+='</div>';
-  if(data.imports.length)h+='<div class="panel"><h3>Letzte Importe</h3>'+data.imports.slice().reverse().slice(0,10).map(function(i){return '<div class="kv"><span>'+C.esc(i.file)+'<br><span class="small">'+new Date(i.ts).toLocaleString("de-DE")+"</span></span><span>"+i.neu+" neu"+(i.dup?" · "+i.dup+" doppelt":"")+"</span></div>";}).join("")+"</div>";
+  if(data.imports.length)h+='<div class="panel"><h3>Letzte Importe</h3>'+data.imports.slice().reverse().slice(0,10).map(function(i){return '<div class="kv"><span>'+C.esc(i.file)+'<br><span class="small">'+new Date(i.ts).toLocaleString("de-DE")+(i.konto?" · "+C.esc(i.konto):"")+"</span></span><span style=\"text-align:right\">"+i.neu+" neu"+(i.dup?" · "+i.dup+" doppelt":"")+kstTxt(i)+"</span></div>";}).join("")+"</div>";
   h+='<div class="panel"><h3>💾 Sicherung</h3><button class="btn ghost" onclick="F2.exp()">⬇ Alle Finanzdaten als JSON</button><div class="note" style="margin-top:10px">🔒 Buchungen liegen nur in deinem privaten Daten-Repo und auf deinen Geräten, nicht im öffentlichen Cockpit-Code.</div></div>';
   return h;
 }
@@ -1284,7 +1297,8 @@ window.F2={
       if(pdf.length){var ab=FINPDF.abgleich(pdf,data.tx,b.key);dup+=ab.dup.length+ab.nahe.length;
         ab.neu.forEach(function(t){if(ids[t.id]){dup++;return;}if(del[t.id]){delete del[t.id];}ids[t.id]=1;data.tx.push(t);neu++;});}
       total+=neu;
-      data.imports.push({ts:Date.now(),file:b.file,konto:name,neu:neu,dup:b.txs.length-neu,pdf:pdf.length?b.pdfs.length:undefined});});
+      var kst;if(pdf.length&&b.pdfs){kst={ok:0,diff:0,ohne:0,fehl:[]};b.pdfs.forEach(function(x){var p=x.pruef;if(!p)kst.ohne++;else if(p.ok)kst.ok++;else{kst.diff++;kst.fehl.push({m:x.monat||x.file,d:Math.round(p.diff*100)/100});}});}
+      data.imports.push({ts:Date.now(),file:b.file,konto:name,neu:neu,dup:b.txs.length-neu,pdf:pdf.length?b.pdfs.length:undefined,kst:kst});});
     data.deleted=Object.keys(del);
     data.tx.sort(function(a,b){return a.d.localeCompare(b.d);});
     st.pending=null;persist();st.tab="uebersicht";var ys=years();if(ys.length)st.year=ys[ys.length-1];
@@ -1362,7 +1376,7 @@ Object.assign(window.F2,{
 
 
 /* alte, versehentlich maskiert gespeicherte Kachel-Zusammenfassung erneuern */
-if(data._summary&&/•••/.test(JSON.stringify(data._summary))||FANA.anwenden(data))persist();
+if(regelnErgaenzen(data)||data._summary&&/•••/.test(JSON.stringify(data._summary))||FANA.anwenden(data))persist();
 window.addEventListener('cockpit:priv',function(){if(!document.body.classList.contains('eur-on'))render();});
 window.__finCheck={checkData:checkData,findTransfers:findTransfers};
 render();
