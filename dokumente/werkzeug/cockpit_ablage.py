@@ -185,6 +185,15 @@ ZUSATZ = """
   archiv_kategorie "Einkaeufe", nicht steuerrelevant. Kaufbelege fuer langlebige Anschaffungen mit Garantie
   (Elektronik, Moebel, Geraete) weiter nach den Regeln oben (z.B. Quittungen_Garantien) - "kassenbon" trotzdem ausfuellen.
 
+# Depotunterlagen und Steuer (gilt vorrangig vor den Regeln oben)
+- Reine Bestandsaufstellungen eines Depots sind NICHT steuerrelevant: "steuerrelevant": false, "stb_belegart": null.
+  Dazu gehoeren Depotauszug, Quartals- und Jahresdepotauszug, Depotbestand, Vermoegens- bzw. Depotuebersicht,
+  Jahresausweis ueber Depotkosten sowie allgemeine Informationsschreiben der Bank zum Depot.
+  Ablage wie bisher: archiv_bereich "Privat", archiv_kategorie "Wertanlage_Depotauszuege".
+- Steuerrelevant mit "stb_belegart": "Kapitalertraege" sind dagegen nur Unterlagen, die Ertraege oder Steuern
+  bescheinigen: Jahressteuerbescheinigung, Ertraegnisaufstellung, Verlustbescheinigung, Steuerbescheinigung
+  ueber einbehaltene Kapitalertragsteuer.
+
 {ZUORDNUNG}
 # Konfidenz
 - "hoch": Alle Felder eindeutig erkannt, Kategorie klar
