@@ -162,7 +162,7 @@ C.registerMerge(AREA,merge);
 
 var data=norm(C.getLocal(AREA,blank));
 var thisYear=new Date().getFullYear();
-var st={spMon:null,rf:null,sp:/^#(pruef|abo|reisen)$/.test(location.hash)?location.hash.slice(1):"wohin",spZr:"12m",spBer:"privat",spOpen:null,spAlle:{},prF:"aus",prLim:30,prOpen:null,prList:[],aboF:"alle",aboList:[],rev:0,ek:{mon:"",za:"alle",kat:null,art:"sum",open:null,limit:30},tab:(function(){var h=(location.hash||"").slice(1);return ["uebersicht","sparen","monate","tage","fix","einkauf","buchungen","import","regeln"].indexOf(h)>-1?h:h==="pruef"||h==="abo"||h==="reisen"?"sparen":h==="unkat"?"buchungen":"uebersicht";})(),dm:null,dty:{aus:true,ein:false,neu:false},year:thisYear,ber:"alle",txBer:"privat",vz:"",txKonto:"",umb:false,ktAuf:true,flash:null,q:"",fcat:"",fmon:"",sort:"datum",limit:80,edit:null,pending:null,pendingInfo:[]};
+var st={spMon:null,rf:null,sp:/^#(pruef|abo|reisen)$/.test(location.hash)?location.hash.slice(1):"wohin",spZr:"12m",spBer:"privat",spOpen:null,spAlle:{},prF:"aus",prLim:30,prOpen:null,prList:[],aboF:"alle",aboList:[],rev:0,ek:{mon:"",za:"alle",kat:null,art:"sum",open:null,limit:30},tab:(function(){var h=(location.hash||"").slice(1);return ["uebersicht","sparen","monate","tage","fix","einkauf","buchungen","import","regeln"].indexOf(h)>-1?h:h==="pruef"||h==="abo"||h==="reisen"?"sparen":h==="unkat"?"buchungen":"uebersicht";})(),dm:null,dty:{aus:true,ein:false,neu:false},year:thisYear,ber:"privat",txBer:"privat",vz:"",txKonto:"",umb:false,ktAuf:true,flash:null,q:"",fcat:"",fmon:"",sort:"datum",limit:80,edit:null,pending:null,pendingInfo:[]};
 (function(){var ys=years();if(ys.length&&ys.indexOf(thisYear)<0)st.year=ys[ys.length-1];})();
 if(location.hash==="#unkat"){st.fcat=F.UNKAT;st.sort="datum";}
 
