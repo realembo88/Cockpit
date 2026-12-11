@@ -78,7 +78,9 @@ main.da .z{animation:rein .9s cubic-bezier(.2,.9,.3,1.2) both;animation-delay:ca
 @keyframes pendel{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
 @keyframes funkel{0%,100%{opacity:1}50%{opacity:.45}}
 .anrede{font-family:"Segoe Script","Bradley Hand","Snell Roundhand","Apple Chancery","URW Chancery L",cursive;font-size:26px;color:var(--gold2);margin:0 0 6px;}
-h1{margin:0;font-family:Georgia,"Times New Roman",serif;font-weight:700;line-height:1.02;font-size:clamp(44px,13vw,72px);letter-spacing:-.01em;
+/* „Weihnachts&shy;feier“: trennt nur, wenn das Wort nicht in die Zeile passt (Handy); am PC 61 px, damit es einzeilig bleibt */
+h1{margin:0;font-family:Georgia,"Times New Roman",serif;font-weight:700;line-height:1.02;font-size:clamp(40px,13vw,61px);letter-spacing:-.01em;
+  -webkit-hyphens:manual;hyphens:manual;overflow-wrap:normal;
   background:linear-gradient(100deg,#c8943a 0%,#ffe9b0 20%,#f2c46d 35%,#fff6dc 50%,#d9a54c 65%,#ffe3a3 80%,#c8943a 100%);background-size:250% 100%;
   -webkit-background-clip:text;background-clip:text;color:transparent;animation:glanz 6s linear infinite;filter:drop-shadow(0 4px 24px #f2c46d44);}
 @keyframes glanz{to{background-position:-250% 0}}
@@ -146,7 +148,7 @@ main.da~#ton{display:block;}
 
 <main id="karte">
   <p class="anrede z" style="--i:0" id="anrede">Hallo ihr Lieben,</p>
-  <h1 class="z" style="--i:1">Weihnachtsfeier<span>unter Freunden</span></h1>
+  <h1 class="z" style="--i:1">Weihnachts&shy;feier<span>unter Freunden</span></h1>
   <p class="intro z" style="--i:2" id="intro"></p>
   <div class="eck z" style="--i:3">
     <div><i>📅</i><b>Freitag</b><small>25. Dezember</small></div>
