@@ -31,13 +31,19 @@ function gruppe(t){var z=FIN.partnerKey(t.z).replace(/[0-9]+/g,"#").replace(/[^a
   return "g:"+FIN.partnerKey(t.p||t.t)+"|"+z;}
 
 /* Umbuchungen zwischen eigenen Konten: gleicher Betrag mit umgekehrtem Vorzeichen auf einem anderen eigenen Konto
-   innerhalb von 4 Tagen. Nur erkennbar, wenn beide Konten für diesen Zeitraum geladen sind. */
+   innerhalb von 4 Tagen. Nur erkennbar, wenn beide Konten für diesen Zeitraum geladen sind.
+   Seit 11.12.2026 zusätzlich: Empfänger und Auftraggeber müssen ein Namenswort gemeinsam haben (z. B. den Nachnamen
+   oder „Kleingeld Plus“). Sonst wurden echte Ausgaben (PayPal 1,50 €, eine Spende) zufällig mit einem gleich hohen
+   Eingang auf einem Sparkonto gepaart. Eingänge von Gästen o. Ä. sind damit erst recht keine Umbuchung. */
+var NW_LEER=/^(gmbh|bank|sparen|konto|europe|und|der|die|das)$/;
+function nameWorte(s){var o={};FIN.partnerKey(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").split(/[^a-z0-9]+/).forEach(function(w){if(w.length>=4&&!NW_LEER.test(w))o[w]=1;});return o;}
+function gleicherName(a,b){var A=nameWorte(a.p),B=nameWorte(b.p);for(var w in A)if(B[w])return true;return false;}
 var iCache={sig:"",m:{}};
 function intern(d){var tx=d.tx||[],ks=Object.keys(d.konten||{});if(ks.length<2)return {};
   var sig=tx.length+"|"+(tx.length?tx[tx.length-1].id:"")+"|"+ks.length;if(iCache.sig===sig)return iCache.m;
   var m={},rein={};tx.forEach(function(t){if(t.b>0){var k=t.b.toFixed(2);(rein[k]=rein[k]||[]).push(t);}});
   tx.forEach(function(t){if(!(t.b<0))return;var l=rein[(-t.b).toFixed(2)];if(!l)return;
-    for(var i=0;i<l.length;i++){var x=l[i];if(m[x.id]||x.k===t.k)continue;var dd=tage(t.d,x.d);if(dd<-1||dd>4)continue;m[t.id]=x.id;m[x.id]=t.id;break;}});
+    for(var i=0;i<l.length;i++){var x=l[i];if(m[x.id]||x.k===t.k)continue;var dd=tage(t.d,x.d);if(dd<-1||dd>4)continue;if(!gleicherName(t,x))continue;m[t.id]=x.id;m[x.id]=t.id;break;}});
   iCache={sig:sig,m:m};return m;}
 
 function letzterMonat(d){var max=(d.tx||[]).reduce(function(m,t){return t.d>m?t.d:m;},"");return max.slice(0,7);}
@@ -229,7 +235,7 @@ function monate(d,opt){opt=opt||{};var ende=opt.ende||refMonat(d);if(!ende)retur
     out.push({ym:ym,fix:k.pots.fix.mon,laufend:k.pots.laufend.mon,einmalig:k.pots.einmalig.mon,summe:k.summe.mon,ein:k.ein.a});}
   return out;}
 
-return {GRENZE:GRENZE,monate:monate,letzterMonat:letzterMonat,ersterMonat:ersterMonat,EINMAL:EINMAL,ART:ART,gruppe:gruppe,intern:intern,refMonat:refMonat,zeitraum:zeitraum,anwenden:anwenden,konsum:konsum,
+return {GRENZE:GRENZE,monate:monate,letzterMonat:letzterMonat,ersterMonat:ersterMonat,EINMAL:EINMAL,ART:ART,gruppe:gruppe,intern:intern,gleicherName:gleicherName,refMonat:refMonat,zeitraum:zeitraum,anwenden:anwenden,konsum:konsum,
   pruefliste:pruefliste,gruppeKategorie:gruppeKategorie,vonHand:vonHand,kaufDatum:kaufDatum,land:land,reiseBuchungen:reiseBuchungen,reisenAnwenden:reisenAnwenden,reiseVorschlaege:reiseVorschlaege,reiseKat:reiseKat,aboListe:aboListe,normName:normName,ymPlus:ymPlus};
 })();
 if(typeof module!=="undefined")module.exports=FANA;
