@@ -60,6 +60,8 @@ function parseSec(v){v=String(v||"").trim();if(!v)return null;if(v.indexOf(":")>
 function e1rm(w,r){return w>0&&r>0?w*(1+r/30):0;}      /* geschätztes 1-Wiederholungs-Maximum (Epley) */
 function volume(s){return (s.exercises||[]).reduce(function(a,e){if(unitOf(e)==="s")return a;return a+e.sets.reduce(function(b,x){return b+(x.w||0)*(x.r||0);},0);},0);}
 function setsTxt(e){var t=unitOf(e)==="s";return e.sets.map(function(x){var kg=x.w?C.num(x.w,x.w%1?1:0)+" kg":"";return t?fmtSec(x.r)+(kg?" + "+kg:""):(kg?x.r+"×"+kg:x.r+" Wdh.");}).join(", ");}
+/* Kalenderwoche nach ISO 8601 (Woche mit dem ersten Donnerstag des Jahres = KW 1) */
+function kwVon(d){var x=new Date(d+"T12:00:00");x.setDate(x.getDate()+3-(x.getDay()+6)%7);var j=new Date(x.getFullYear(),0,4,12);return 1+Math.round(((x-j)/DAY-3+(j.getDay()+6)%7)/7);}
 function weekStart(d){var x=new Date(d+"T12:00:00");var wd=(x.getDay()+6)%7;return new Date(x.getTime()-wd*DAY).toISOString().slice(0,10);}
 function summaryFor(d){
   var l=Object.keys(d.sessions).map(function(k){return d.sessions[k];});if(!l.length)return {k:"—",s:"Noch kein Training"};
@@ -218,10 +220,10 @@ function vDash(){
   h+=vBest(l,m,mErst,mAkt);
   /* 12 Wochen */
   var weeks=[];for(w=11;w>=0;w--){var a2=new Date(new Date(ws+"T12:00:00").getTime()-w*7*DAY).toISOString().slice(0,10),b2=new Date(new Date(a2+"T12:00:00").getTime()+7*DAY).toISOString().slice(0,10);
-    var wl=l.filter(function(s){return s.date>=a2&&s.date<b2;});weeks.push({label:a2.slice(8,10)+"."+a2.slice(5,7)+".",km:wl.filter(function(s){return s.type==="lauf";}).reduce(function(x,s){return x+(s.dist||0);},0),vol:wl.filter(function(s){return s.type==="kraft";}).reduce(function(x,s){return x+volume(s);},0),hi:wl.filter(function(s){return s.type==="hiit";}).reduce(function(x,s){return x+(s.secs||0);},0)/60});}
-  h+='<div class="panel"><h3>Kraft-Volumen pro Woche (kg × Wdh.)</h3>'+C.barChart(weeks.map(function(x){return {label:x.label,value:x.vol};}),{color:"#f43f5e",fmt:function(v){return C.int(v)+" kg";}})+"</div>";
-  if(l.some(function(s){return s.type==="hiit";}))h+='<div class="panel"><h3 style="color:#f59e0b">HIIT-Belastungsminuten pro Woche</h3>'+C.barChart(weeks.map(function(x){return {label:x.label,value:x.hi};}),{color:"#f59e0b",fmt:function(v){return C.int(v)+" min";}})+"</div>";
-  if(!SA)h+='<div class="panel"><h3 style="color:#38bdf8">Laufkilometer pro Woche</h3>'+C.barChart(weeks.map(function(x){return {label:x.label,value:x.km};}),{color:"#38bdf8",fmt:function(v){return C.num(v,1)+" km";}})+"</div>";
+    var wl=l.filter(function(s){return s.date>=a2&&s.date<b2;});var bis2=new Date(new Date(b2+"T12:00:00").getTime()-DAY).toISOString().slice(0,10);weeks.push({label:"KW "+kwVon(a2),tip:"KW "+kwVon(a2)+" ("+a2.slice(8,10)+"."+a2.slice(5,7)+".–"+bis2.slice(8,10)+"."+bis2.slice(5,7)+".)",km:wl.filter(function(s){return s.type==="lauf";}).reduce(function(x,s){return x+(s.dist||0);},0),vol:wl.filter(function(s){return s.type==="kraft";}).reduce(function(x,s){return x+volume(s);},0),hi:wl.filter(function(s){return s.type==="hiit";}).reduce(function(x,s){return x+(s.secs||0);},0)/60});}
+  h+='<div class="panel"><h3>Kraft-Volumen pro Woche (kg × Wdh.)</h3>'+C.barChart(weeks.map(function(x){return {label:x.label,tip:x.tip,value:x.vol};}),{color:"#f43f5e",step:2500,h:280,fmt:function(v){return C.int(v)+" kg";}})+"</div>";
+  if(l.some(function(s){return s.type==="hiit";}))h+='<div class="panel"><h3 style="color:#f59e0b">HIIT-Belastungsminuten pro Woche</h3>'+C.barChart(weeks.map(function(x){return {label:x.label,tip:x.tip,value:x.hi};}),{color:"#f59e0b",fmt:function(v){return C.int(v)+" min";}})+"</div>";
+  if(!SA)h+='<div class="panel"><h3 style="color:#38bdf8">Laufkilometer pro Woche</h3>'+C.barChart(weeks.map(function(x){return {label:x.label,tip:x.tip,value:x.km};}),{color:"#38bdf8",fmt:function(v){return C.num(v,1)+" km";}})+"</div>";
   h+='<div class="panel"><h3>Letzte Einheiten</h3>'+l.slice(0,5).map(sesRow).join("")+"</div>";
   return h;
 }

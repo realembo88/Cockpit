@@ -401,14 +401,18 @@ function barChart(points,o){
   if(!points.length)return '<div class="small muted">Noch keine Daten</div>';
   var vals=points.map(function(p){return p.value||0;});
   var mx=Math.max.apply(null,vals.concat([0])),mn=Math.min.apply(null,vals.concat([0]));if(mx===mn)mx=mn+1;
-  var span=(mx-mn)*1.05;mx=mn+span;var ax=null;if(o.ganz){mx=Math.max(3,Math.ceil(mx/3)*3);}else{ax=niceAxis(mn,mx);mn=ax.mn;mx=ax.mx;}
+  var span=(mx-mn)*1.05;mx=mn+span;var ax=null;if(o.ganz){mx=Math.max(3,Math.ceil(mx/3)*3);}
+  else if(o.step>0){/* feste Schrittweite (z. B. 2.500 kg); bei mehr als 16 Linien doppelt so große Schritte */
+    var stp=o.step;while((mx-mn)/stp>16)stp*=2;var a0=Math.floor(mn/stp+1e-9)*stp,b0=Math.ceil(mx/stp-1e-9)*stp;if(b0===a0)b0=a0+stp;
+    var tk=[];for(var tv=a0;tv<=b0+stp/2;tv+=stp)tk.push(Math.round(tv/stp)*stp);ax={mn:a0,mx:b0,step:stp,ticks:tk};mn=a0;mx=b0;}
+  else{ax=niceAxis(mn,mx);mn=ax.mn;mx=ax.mx;}
   var iW=W-pL-pR,iH=H-pT-pB,n=points.length,bw=Math.max(3,Math.min(40,iW/n*0.62));
   function cx(i){return pL+iW*(i+.5)/n;} function y(v){return pT+iH*(1-(v-mn)/(mx-mn));}
   var s='<svg viewBox="0 0 '+W+" "+H+'" width="100%" role="img">';
   (ax?ax.ticks:[0,1,2,3].map(function(g){return mn+(mx-mn)*g/3;})).forEach(function(gv){var gy=y(gv);s+='<line x1="'+pL+'" y1="'+gy+'" x2="'+(W-pR)+'" y2="'+gy+'" stroke="#1e2a4a" stroke-dasharray="3 3"/><text x="'+(pL-5)+'" y="'+(gy+3)+'" fill="#5c7aaa" font-size="9" text-anchor="end">'+(o.money&&priv()?"":(o.ganz?String(Math.round(gv)):axisFmt(gv,ax?ax.step:null)))+"</text>";});
   var every=Math.ceil(n/8),y0=y(0);
   points.forEach(function(p,i){var v=p.value||0,top=Math.min(y(v),y0),h=Math.abs(y(v)-y0);
-    s+='<rect x="'+(cx(i)-bw/2)+'" y="'+top+'" width="'+bw+'" height="'+Math.max(0,h)+'" rx="3" fill="'+(p.color||o.color||"var(--accent2)")+'"><title>'+esc(p.label+": "+(o.fmt?o.fmt(v):num(v,2)))+"</title></rect>";
+    s+='<rect x="'+(cx(i)-bw/2)+'" y="'+top+'" width="'+bw+'" height="'+Math.max(0,h)+'" rx="3" fill="'+(p.color||o.color||"var(--accent2)")+'"><title>'+esc((p.tip||p.label)+": "+(o.fmt?o.fmt(v):num(v,2)))+"</title></rect>";
     if(i===n-1||(i%every===0&&n-1-i>=every*0.6))s+='<text x="'+cx(i)+'" y="'+(H-10)+'" fill="#5c7aaa" font-size="9" text-anchor="middle">'+esc(p.label)+"</text>";});
   return s+"</svg>";
 }
