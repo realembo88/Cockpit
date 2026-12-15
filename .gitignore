@@ -1,1 +1,6 @@
 __pycache__/
+# Cockpit Post: liegt nur auf dem PC, nie ins öffentliche Repo
+post_konten.json
+post.log
+post_aktionen.log
+post.lock

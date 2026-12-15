@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' blob:; object-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://api.frankfurter.dev https://api.frankfurter.app https://api.gold-api.com https://finnhub.io https://api.allorigins.win https://api.open-meteo.com https://archive-api.open-meteo.com https://geocoding-api.open-meteo.com https://login.smoobu.com https://cdnjs.cloudflare.com; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0e1a">
+<title>Cockpit · Post</title>
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+.tabs{margin:0 0 14px;padding:0;}
+.st{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12.5px;color:var(--muted);margin:0 0 12px;}
+.st b{color:#e2e8f0;font-weight:600;}
+.st .alt{color:#fbbf24;}
+.kk{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px;}
+.kk button{background:#0c1426;border:1px solid var(--border);color:#cbd5e1;border-radius:999px;padding:6px 12px;font-size:12.5px;cursor:pointer;font-family:inherit;display:inline-flex;gap:6px;align-items:center;}
+.kk button b{color:#fff;font-variant-numeric:tabular-nums;}
+.kk button.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,#0c1426);color:#fff;}
+.kk button.rot{border-color:#ef444488;color:#fca5a5;}
+.msg{border:1px solid #22c55e66;background:#052e1a;color:#bbf7d0;border-radius:12px;padding:10px 14px;font-size:13px;margin-bottom:12px;}
+.msg.err{border-color:#ef444477;background:#2a0b0b;color:#fecaca;}
+.su{width:100%;box-sizing:border-box;background:#0c1426;border:1px solid var(--border);border-radius:10px;color:#fff;font-size:15px;padding:10px 12px;font-family:inherit;}
+.lk{display:flex;align-items:center;gap:10px;padding:8px 2px 10px;font-size:12.5px;color:var(--muted);}
+.lk label{display:flex;align-items:center;gap:8px;cursor:pointer;}
+.ml{border-top:1px solid #152038;}
+.mr{display:flex;gap:10px;align-items:flex-start;padding:9px 2px;border-bottom:1px solid #152038;cursor:pointer;}
+.mr.sel{background:color-mix(in srgb,var(--accent) 10%,transparent);}
+.mr input{margin-top:3px;width:18px;height:18px;flex:none;accent-color:var(--accent);}
+.mt{min-width:0;flex:1;}
+.r1{display:flex;justify-content:space-between;gap:8px;}
+.r1 b{color:#fff;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.r1 span{color:var(--muted);font-size:12px;flex:none;font-variant-numeric:tabular-nums;}
+.r2{color:#cbd5e1;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px;}
+.r3{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;}
+.bd{font-size:10.5px;border-radius:6px;padding:1px 6px;border:1px solid var(--border);color:var(--muted);}
+.bd.nl{border-color:#a78bfa66;color:#c4b5fd;}
+.bd.ek{border-color:#22c55e66;color:#86efac;}
+.bd.w{border-color:#f59e0b66;color:#fcd34d;}
+.bar{position:sticky;bottom:0;z-index:4;background:linear-gradient(0deg,var(--bg) 70%,transparent);padding:14px 0 calc(10px + env(safe-area-inset-bottom));}
+.bar .in{background:#101b31;border:1px solid var(--accent);border-radius:14px;padding:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;box-shadow:0 6px 24px #0008;}
+.bar .n{color:#fff;font-weight:700;font-size:13px;margin-right:4px;}
+.ab{background:#0c1426;border:1px solid var(--border);color:#e2e8f0;border-radius:9px;padding:8px 11px;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap;}
+.ab:disabled{opacity:.35;cursor:default;}
+.ab.rot{border-color:#ef444488;color:#fecaca;}
+.ab.gr{border-color:#22c55e77;color:#bbf7d0;}
+.ab.x{margin-left:auto;}
+.au{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #152038;font-size:13px;}
+.au:first-of-type{border-top:none;}
+.au .tx{flex:1;min-width:0;color:#e2e8f0;}
+.au small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px;}
+.au small.f{color:#fca5a5;}
+.ng{border:1px solid var(--border);border-radius:12px;background:#0c1426;padding:11px 12px;margin-bottom:10px;}
+.ng .h{display:flex;justify-content:space-between;gap:8px;align-items:baseline;}
+.ng .h b{color:#fff;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ng .h span{color:#c4b5fd;font-weight:700;font-size:13px;flex:none;}
+.ng .a{color:var(--muted);font-size:11.5px;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ng .l{color:#cbd5e1;font-size:12.5px;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ng .b{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;}
+.rg{display:flex;gap:8px;align-items:center;padding:9px 0;border-top:1px solid #152038;font-size:13px;}
+.rg:first-of-type{border-top:none;}
+.rg .ad{flex:1;min-width:0;color:#fff;overflow:hidden;text-overflow:ellipsis;}
+.rg.aus .ad{color:var(--muted);text-decoration:line-through;}
+.rg select,.nf select{background:#0c1426;border:1px solid var(--border);color:#e2e8f0;border-radius:8px;padding:6px;font-family:inherit;font-size:12.5px;}
+.nf{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
+.nf input{flex:1;min-width:180px;}
+.pr{display:flex;gap:10px;padding:7px 0;border-top:1px solid #152038;font-size:12.5px;}
+.pr:first-of-type{border-top:none;}
+.pr .z{color:var(--muted);min-width:86px;font-variant-numeric:tabular-nums;}
+.pr .x{min-width:22px;text-align:center;}
+.pr .t{flex:1;min-width:0;color:#e2e8f0;}
+.pr .t small{display:block;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.step{display:flex;gap:12px;margin:12px 0;}
+.step .n{flex:none;width:26px;height:26px;border-radius:50%;border:1px solid var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;}
+.step .t{font-size:13.5px;line-height:1.6;color:#e2e8f0;min-width:0;}
+.step .t div{color:var(--muted);font-size:12.5px;margin-top:3px;}
+.step code,.note code{background:#0c1426;border:1px solid var(--border);border-radius:6px;padding:1px 5px;font-size:12px;color:#e2e8f0;word-break:break-all;}
+a.dl{display:inline-block;margin:6px 8px 0 0;color:#fff;background:#0c1426;border:1px solid var(--accent);border-radius:9px;padding:7px 11px;text-decoration:none;font-size:13px;}
+.note{font-size:12.5px;line-height:1.6;color:var(--muted);}
+.gz{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.65;color:#e2e8f0;}
+@media(max-width:560px){.ab{padding:8px 9px;font-size:12.5px;}.ab.x{margin-left:0;}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div id="top"></div>
+<div class="content" id="main"></div>
+</div>
+<script src="../assets/cockpit.js"></script>
+<script src="logic.js"></script>
+<script>
+(function(){
+"use strict";
+var C=window.Cockpit,P=window.POST,AREA="post",A=P.AKTIONEN;
+C.registerMerge(AREA,P.merge);
+var data=P.norm(C.getLocal(AREA,P.blank));
+var TABS=[["ungelesen","📥 Ungelesen"],["newsletter","📰 Newsletter"],["regeln","⚙ Regeln"],["protokoll","🧾 Protokoll"],["einrichtung","🔧 Einrichtung"]];
+var h0=(location.hash||"").slice(1);
+var st={tab:TABS.some(function(t){return t[0]===h0;})?h0:(data.stand?"ungelesen":"einrichtung"),k:"",q:"",sel:{},msg:null};
+var esc=C.esc;
+function jetzt(){return Date.now();}
+function persist(){data._summary=P.summary(data);C.save(AREA,data);}
+function kName(k){var x=data.konten[k];return x&&x.name?x.name:k;}
+function domain(u){var m=String(u||"").match(/^https:\/\/([^\/?#]+)/i);if(m)return m[1];m=String(u||"").match(/^mailto:[^@]*@([^?]+)/i);return m?m[1]:"";}
+/* nur, was ausgewählt UND gerade sichtbar ist – nach Filterwechsel wirkt nichts Verstecktes mit */
+function auswahl(){var sicht={};P.liste(data,{k:st.k,q:st.q}).forEach(function(m){sicht[m.id]=1;});
+  return Object.keys(st.sel).filter(function(id){return st.sel[id]&&sicht[id];});}
+function mailVon(id){for(var i=0;i<data.mails.length;i++)if(data.mails[i].id===id)return data.mails[i];return null;}
+
+function render(){
+  document.getElementById("top").innerHTML=C.topbar({title:"Post",icon:"✉️",sub:"Ungelesene Mails · Aufräumen",accent:"#818cf8",accent2:"#6366f1",eye:false});C.paintStatus();
+  var h='<div class="tabs">'+TABS.map(function(t){return '<button class="tab'+(st.tab===t[0]?" on":"")+'" onclick="PO.tab(\''+t[0]+'\')">'+t[1]+"</button>";}).join("")+"</div>";
+  if(st.msg){h+='<div class="msg'+(st.msg.err?" err":"")+'">'+esc(st.msg.t)+"</div>";st.msg=null;}
+  if(st.tab!=="einrichtung")h+=kopf();
+  if(!data.stand&&st.tab!=="einrichtung")h+='<div class="empty"><div class="big">✉️</div>Noch kein Abgleich vom PC.<div style="margin-top:12px"><button class="btn" onclick="PO.tab(\'einrichtung\')">Einrichten</button></div></div>';
+  else h+=({ungelesen:vUngelesen,newsletter:vNewsletter,regeln:vRegeln,protokoll:vProtokoll,einrichtung:vEinrichtung}[st.tab])();
+  document.getElementById("main").innerHTML=h;
+  leiste();
+}
+/* Stand und Postfach-Auswahl */
+function kopf(){if(!data.stand)return "";var j=jetzt(),alt=j-data.stand>30*60e3,z=P.zahlen(data);
+  var h='<div class="st"><span>Abgleich vom PC: <b class="'+(alt?"alt":"")+'">'+P.vor(data.stand,j)+"</b>"+(alt?" – PC aus? Aufgabe „Cockpit Post“ prüfen":"")+"</span>"+
+    (z.wartend?"<span>⏳ <b>"+z.wartend+"</b> Mail"+(z.wartend>1?"s":"")+" warten auf den PC</span>":"")+"</div>";
+  var ks=Object.keys(data.konten);if(ks.length<1)return h;
+  h+='<div class="kk"><button class="'+(st.k?"":"on")+'" onclick="PO.k(\'\')">Alle <b>'+z.ung+"</b></button>"+ks.map(function(k){var x=data.konten[k];
+    return '<button class="'+(st.k===k?"on":"")+(x.fehler?" rot":"")+'" onclick="PO.k(\''+esc(k)+'\')" title="'+esc(x.fehler||x.adr||"")+'">'+(x.fehler?"⚠ ":"")+esc(x.name||k)+" <b>"+(+x.ungelesen||0)+"</b></button>";}).join("")+"</div>";
+  return h;}
+
+/* ---------- Ungelesen ---------- */
+function vUngelesen(){var l=P.liste(data,{k:st.k,q:st.q}),h=wartePanel();
+  h+='<div class="panel"><input class="su" type="search" placeholder="Absender oder Betreff filtern …" value="'+esc(st.q)+'" oninput="PO.q(this.value)" autocomplete="off">';
+  h+='<div id="liste">'+listeHtml(l)+"</div></div>";
+  var mehr=Object.keys(data.konten).filter(function(k){var x=data.konten[k];return (!st.k||st.k===k)&&(+x.ungelesen||0)>(+x.gelistet||0);});
+  if(mehr.length)h+='<div class="note">'+mehr.map(function(k){var x=data.konten[k];return esc(x.name||k)+": die neuesten "+x.gelistet+" von "+x.ungelesen+" ungelesenen";}).join(" · ")+" – nach dem Aufräumen rücken ältere nach.</div>";
+  return h;}
+function listeHtml(l){if(!l.length)return '<div class="empty" style="padding:26px 0"><div class="big">🎉</div>'+(st.q?"Nichts gefunden.":"Keine ungelesenen Mails.")+"</div>";
+  var alle=l.every(function(m){return st.sel[m.id];});
+  return '<div class="lk"><label><input type="checkbox" '+(alle?"checked":"")+' onchange="PO.alle(this.checked)"> alle '+l.length+" auswählen</label></div>"+
+    '<div class="ml">'+l.map(zeile).join("")+"</div>";}
+function zeile(m){var s=!!st.sel[m.id];
+  return '<label class="mr'+(s?" sel":"")+'" data-id="'+esc(m.id)+'"><input type="checkbox" '+(s?"checked":"")+' onchange="PO.sel(\''+esc(m.id)+'\',this.checked)">'+
+    '<div class="mt"><div class="r1"><b title="'+esc(m.a)+'">'+esc(m.von)+"</b><span>"+esc(P.datumKurz(m.d,jetzt()))+'</span></div><div class="r2">'+esc(m.b)+'</div><div class="r3">'+
+    (Object.keys(data.konten).length>1?'<span class="bd">'+esc(kName(m.k))+"</span>":"")+(m.nl?'<span class="bd nl">Newsletter</span>':"")+(m.ek?'<span class="bd ek">Ein-Klick-Abmeldung</span>':"")+"</div></div></label>";}
+/* Aktionsleiste für die Auswahl */
+function leiste(){var alt=document.getElementById("bar");if(alt)alt.remove();
+  if(st.tab!=="ungelesen")return;var ids=auswahl();if(!ids.length)return;
+  var ek=ids.filter(function(id){var m=mailVon(id);return m&&m.ek;}).length;
+  var d=document.createElement("div");d.id="bar";d.className="bar";
+  d.innerHTML='<div class="in"><span class="n">'+ids.length+" ausgewählt</span>"+
+    '<button class="ab" onclick="PO.los(\'papierkorb\')">🗑 Papierkorb</button>'+
+    '<button class="ab" onclick="PO.los(\'spam\')">🚫 Spam</button>'+
+    '<button class="ab" onclick="PO.los(\'gelesen\')">✓ Gelesen</button>'+
+    '<button class="ab gr" onclick="PO.los(\'abmelden\')"'+(ek?"":" disabled")+' title="Nur Mails mit geprüfter Ein-Klick-Abmeldung">✉✕ Abmelden'+(ek&&ek<ids.length?" ("+ek+")":"")+"</button>"+
+    '<button class="ab rot" onclick="PO.los(\'loeschen\')">💥 Löschen</button>'+
+    '<button class="ab x" onclick="PO.keine()" aria-label="Auswahl aufheben">✕</button></div>';
+  document.querySelector(".wrap").appendChild(d);}
+/* Aufträge: wartend und zuletzt erledigt */
+function wartePanel(){var ids=Object.keys(data.auftraege).sort(function(a,b){return (data.auftraege[b].t||0)-(data.auftraege[a].t||0);});
+  var w=ids.filter(function(a){var z=P.zustand(data,a);return z==="wartet"||z==="laeuft";}),f=ids.filter(function(a){return P.zustand(data,a)==="fertig";}).slice(0,6);
+  if(!w.length&&!f.length)return "";
+  var h='<div class="panel">';
+  if(w.length)h+="<h3>⏳ Wartet auf den PC</h3>"+w.map(function(aid){var a=data.auftraege[aid],x=A[a.aktion]||{};
+    return '<div class="au"><span>'+x.ic+'</span><div class="tx">'+(a.n||(a.mails||[]).length)+" Mail"+((a.n||0)===1?"":"s")+" "+esc(x.lang||a.aktion)+"<small>"+P.vor(a.t,jetzt())+(P.zustand(data,aid)==="laeuft"?" · teilweise erledigt":" · spätestens 5 Min. nach dem nächsten PC-Lauf")+"</small></div>"+
+      (P.zustand(data,aid)==="wartet"?'<button class="ab" onclick="PO.storno(\''+aid+'\')">Stornieren</button>':"")+"</div>";}).join("");
+  if(f.length)h+='<details'+(w.length?"":" open")+' style="margin-top:'+(w.length?"10":"0")+'px"><summary class="small muted" style="cursor:pointer">Zuletzt erledigt</summary>'+f.map(function(aid){var a=data.auftraege[aid],e=data.erledigt[aid]||{},x=A[a.aktion]||{};
+    return '<div class="au"><span>'+x.ic+'</span><div class="tx">'+(+e.ok||0)+" von "+(a.n||(a.mails||[]).length)+" "+esc(x.lang||a.aktion)+"<small>"+P.vor(e.t||a.t,jetzt())+"</small>"+
+      ((e.info||[]).length?'<small class="f">'+(e.info||[]).map(esc).join("<br>")+"</small>":"")+"</div></div>";}).join("")+"</details>";
+  return h+"</div>";}
+
+/* ---------- Newsletter nach Absender ---------- */
+function vNewsletter(){var g=P.absender(data,{k:st.k});
+  if(!g.length)return '<div class="empty"><div class="big">📭</div>Keine ungelesenen Newsletter.</div>';
+  var h='<div class="note" style="margin-bottom:10px">Erkannt an der Kopfzeile <code>List-Unsubscribe</code>. „Abmelden“ nur, wenn der Absender die geprüfte Ein-Klick-Abmeldung (RFC 8058) anbietet und dein Mailanbieter seine DKIM-Signatur bestätigt hat – sonst kannst du den Abmelde-Link von Hand öffnen.</div>';
+  return h+g.map(function(x,i){var regel=data.regeln[x.a]&&!data.regeln[x.a].aus;
+    return '<div class="ng"><div class="h"><b>'+esc(x.von)+"</b><span>"+x.ids.length+'</span></div><div class="a">'+esc(x.a)+(Object.keys(data.konten).length>1?" · "+esc(kName(x.k)):"")+'</div><div class="l">'+esc(x.letzter.b)+'</div><div class="b">'+
+      '<button class="ab" onclick="PO.gruppe('+i+',\'papierkorb\')">🗑 '+(x.ids.length>1?"Alle "+x.ids.length+" ":"")+"Papierkorb</button>"+
+      (x.ek?'<button class="ab gr" onclick="PO.gruppe('+i+',\'abmelden\')">✉✕ Abmelden + Papierkorb</button>':(P.linkOk(x.ab)?'<button class="ab" onclick="PO.link('+i+')">🔗 Abmelde-Link öffnen</button>':""))+
+      (regel?'<span class="bd w" style="align-self:center">Regel: '+esc((A[data.regeln[x.a].aktion]||{}).n||"")+"</span>":(P.adresseOk(x.a)?'<button class="ab" onclick="PO.immer('+i+')">⚙ Immer Papierkorb</button>':""))+
+      "</div></div>";}).join("");}
+
+/* ---------- Regeln ---------- */
+function vRegeln(){var l=Object.keys(data.regeln).filter(function(a){return !data.regeln[a].weg;}).sort();
+  var opt=function(sel){return P.REGEL_AKTIONEN.map(function(a){return '<option value="'+a+'"'+(sel===a?" selected":"")+">"+A[a].n+"</option>";}).join("");};
+  var h='<div class="panel"><h3>Absender-Regeln</h3><div class="note" style="margin-bottom:8px">Bei jedem Abgleich bekommen alle Mails <b>genau dieser Adresse</b> im Posteingang die Aktion – in allen Postfächern. Endgültig löschen und Abmelden gibt es als Regel bewusst nicht.</div>';
+  h+=l.length?l.map(function(a){var r=data.regeln[a],e=a.replace(/'/g,"");
+    return '<div class="rg'+(r.aus?" aus":"")+'"><span class="ad" title="'+esc(a)+'">'+esc(a)+'</span><select onchange="PO.rAkt(\''+esc(e)+'\',this.value)">'+opt(r.aktion)+"</select>"+
+      '<button class="ab" onclick="PO.rAus(\''+esc(e)+'\')">'+(r.aus?"▶ An":"⏸ Pause")+'</button><button class="ab rot" onclick="PO.rWeg(\''+esc(e)+'\')" aria-label="Regel entfernen">✕</button></div>';}).join(""):'<div class="small muted">Noch keine Regel. Am schnellsten im Reiter „Newsletter“ mit „Immer Papierkorb“.</div>';
+  h+='<div class="nf"><input id="nAdr" class="su" type="email" placeholder="absender@beispiel.de" autocomplete="off"><select id="nAkt">'+opt("papierkorb")+'</select><button class="ab gr" onclick="PO.rNeu()">＋ Regel</button></div></div>';
+  return h;}
+
+/* ---------- Protokoll ---------- */
+function vProtokoll(){var l=data.protokoll.filter(function(p){return !st.k||p.k===st.k;});
+  if(!l.length)return '<div class="empty"><div class="big">🧾</div>Noch nichts aufgeräumt.</div>';
+  var d=function(t){var x=new Date(t);return ("0"+x.getDate()).slice(-2)+"."+("0"+(x.getMonth()+1)).slice(-2)+". "+("0"+x.getHours()).slice(-2)+":"+("0"+x.getMinutes()).slice(-2);};
+  return '<div class="panel"><div class="note" style="margin-bottom:8px">Die letzten '+data.protokoll.length+' Änderungen aus Aufträgen und Regeln. Vollständig – auch was Claude erledigt hat – steht in <code>post_aktionen.log</code> neben dem Skript.</div>'+
+    l.map(function(p){var x=A[p.x]||{ic:"•",n:p.x};
+      return '<div class="pr"><span class="z">'+d(p.t)+'</span><span class="x" title="'+esc(x.n)+'">'+x.ic+'</span><div class="t">'+esc(p.von||p.a)+(p.q==="regel"?' <span class="bd">Regel</span>':"")+
+        (Object.keys(data.konten).length>1?' <span class="bd">'+esc(kName(p.k))+"</span>":"")+"<small>"+esc(p.b||"")+"</small></div></div>";}).join("")+"</div>";}
+
+/* ---------- Einrichtung ---------- */
+function vEinrichtung(){var w="../dokumente/werkzeug/",ok=!!data.stand;
+  var h='<div class="panel"><h3>✉️ Post – läuft von selbst am PC</h3><div class="note">Ein Skript auf deinem PC meldet sich alle 5 Minuten per IMAP bei deinen Postfächern an, erledigt die Aufträge von hier, wendet deine Regeln an und schreibt Absender und Betreff der ungelesenen Mails ins private Daten-Repo. Passwörter bleiben in der Windows-Anmeldeinformationsverwaltung, Mailtexte verlassen den PC nie.</div>'+
+    '<div class="step"><div class="n">1</div><div class="t">Beide Dateien in denselben Ordner wie <code>cockpit_klima.py</code> legen:<div><a class="dl" href="'+w+'cockpit_post.py" download>⬇ cockpit_post.py</a><a class="dl" href="'+w+'Cockpit-Post-einrichten.bat" download>⬇ Cockpit-Post-einrichten.bat</a><br>Chrome warnt bei .bat-Dateien – „Behalten“ wählen.</div></div></div>'+
+    '<div class="step"><div class="n">2</div><div class="t">Postfächer vorbereiten:<div>• <b>GMX</b>: Einstellungen → POP3/IMAP Abruf → „POP3 und IMAP Zugriff erlauben“.<br>• <b>Gmail</b>: Google-Konto → Sicherheit → App-Passwörter (braucht die Bestätigung in zwei Schritten). Das normale Passwort funktioniert nicht.<br>• <b>Strato</b>: nichts zu tun, Server <code>imap.strato.de</code>.</div></div></div>'+
+    '<div class="step"><div class="n">3</div><div class="t">In dem Ordner eine Eingabeaufforderung öffnen und <code>python cockpit_post.py --einrichten</code> starten.<div>Fragt Adressen und Passwörter ab (Eingabe unsichtbar) und prüft am Ende jedes Postfach. Später jederzeit: <code>python cockpit_post.py --test</code>.</div></div></div>'+
+    '<div class="step"><div class="n">4</div><div class="t">Token: Das Skript nimmt <code>COCKPIT_KLIMA_TOKEN</code> mit, den es für das Raumklima schon gibt (Zugriff nur auf das Daten-Repo). Eigener Token geht als Windows-Variable <code>COCKPIT_POST_TOKEN</code>.</div></div>'+
+    '<div class="step"><div class="n'+(ok?" ok":"")+'">'+(ok?"✓":"5")+'</div><div class="t">Doppelklick auf <code>Cockpit-Post-einrichten.bat</code> – legt die Aufgabe „Cockpit Post“ an (alle 5 Minuten, unsichtbar).'+
+      (ok?"<div>Letzter Abgleich: <b>"+P.vor(data.stand,jetzt())+"</b>"+(data.fehler.length?' · <span style="color:#f87171">'+data.fehler.map(esc).join("; ")+"</span>":" · ohne Fehler")+"</div>":'<div>Entfernen: <code>schtasks /delete /tn "Cockpit Post" /f</code></div>')+"</div></div>"+
+    '<div class="step"><div class="n">6</div><div class="t">Optional für Claude: <code>python cockpit_post.py --claude-einrichten</code>, dann die Claude-Desktop-App neu starten.<div>Claude kann dann Mails auflisten, lesen, in Papierkorb/Spam/Ordner verschieben, als gelesen markieren und Antwortentwürfe ablegen – aber nichts senden, nichts endgültig löschen und niemanden abmelden.</div></div></div></div>';
+  h+='<div class="panel"><h3>Eingebaute Grenzen</h3><ul class="gz">'+
+    "<li>Es gibt im Skript keinen Code zum Senden, zum Leeren des Papierkorbs oder zum Löschen von Ordnern.</li>"+
+    "<li>Aufträge von hier gelten nur für Mails, die der PC selbst gelistet hat – höchstens 300 je Lauf.</li>"+
+    "<li><b>Endgültig löschen</b> verschiebt erst in den Papierkorb und löscht dort genau diese Mails. Nicht rückgängig zu machen.</li>"+
+    "<li><b>Abmelden</b> nur per Ein-Klick nach RFC 8058, nur über HTTPS und nie an Geräte im Heimnetz. Die Adresse liest der PC frisch aus der Mail.</li>"+
+    "<li>Jede Änderung steht im Protokoll hier und vollständig in <code>post_aktionen.log</code>.</li></ul></div>";
+  return h;}
+
+/* ---------- Aktionen ---------- */
+function anlegen(aktion,ids){var id=P.auftrag(data,aktion,ids,jetzt());if(id){persist();}return id;}
+/* Abmelden: je Absender nur eine Mail abmelden (die neueste mit Ein-Klick), die übrigen in den Papierkorb */
+function abmeldenMit(ids){var je={},rest=[];ids.forEach(function(id){var m=mailVon(id);if(!m)return;
+  if(m.ek&&(!je[m.a]||(m.d||"")>(je[m.a].d||"")))je[m.a]=m;});
+  var ab=Object.keys(je).map(function(a){return je[a].id;});ids.forEach(function(id){if(ab.indexOf(id)<0)rest.push(id);});
+  return {ab:ab,rest:rest,absender:Object.keys(je)};}
+function fertig(n,text){try{window.scrollTo(0,0);}catch(e){}st.sel={};st.msg={t:n+" Mail"+(n===1?"":"s")+" "+text+" – der PC erledigt das beim nächsten Abgleich (alle 5 Min.)."};render();}
+
+window.PO={
+  tab:function(t){st.tab=t;st.sel={};try{history.replaceState(null,"",t==="ungelesen"?location.pathname:"#"+t);}catch(e){}render();},
+  k:function(k){st.k=k;st.sel={};render();},
+  q:function(v){st.q=v;var e=document.getElementById("liste");if(e)e.innerHTML=listeHtml(P.liste(data,{k:st.k,q:st.q}));},
+  sel:function(id,an){if(an)st.sel[id]=true;else delete st.sel[id];
+    var r=document.querySelector('.mr[data-id="'+id.replace(/"/g,"")+'"]');if(r)r.classList.toggle("sel",!!an);leiste();},
+  alle:function(an){P.liste(data,{k:st.k,q:st.q}).forEach(function(m){if(an)st.sel[m.id]=true;else delete st.sel[m.id];});
+    var e=document.getElementById("liste");if(e)e.innerHTML=listeHtml(P.liste(data,{k:st.k,q:st.q}));leiste();},
+  keine:function(){st.sel={};render();},
+  los:function(aktion){var ids=auswahl();if(!ids.length)return;
+    if(aktion==="loeschen"&&!confirm(ids.length+" Mail"+(ids.length===1?"":"s")+" endgültig löschen?\n\nDas lässt sich nicht rückgängig machen. Für „weg, aber zur Not wiederholbar“ lieber den Papierkorb nehmen."))return;
+    if(aktion==="abmelden"){var x=abmeldenMit(ids);if(!x.ab.length)return;
+      if(!confirm("Bei "+x.absender.length+" Absender"+(x.absender.length===1?"":"n")+" abmelden (Ein-Klick nach RFC 8058)?\n\n"+x.absender.slice(0,8).join("\n")+(x.absender.length>8?"\n…":"")+"\n\nAlle "+ids.length+" ausgewählten Mails kommen in den Papierkorb."))return;
+      anlegen("abmelden",x.ab);if(x.rest.length)anlegen("papierkorb",x.rest);fertig(ids.length,"abmelden bzw. in den Papierkorb");return;}
+    if(anlegen(aktion,ids))fertig(ids.length,A[aktion].lang);},
+  storno:function(aid){if(P.stornieren(data,aid,jetzt())){persist();st.msg={t:"Auftrag storniert."};}render();},
+  gruppe:function(i,aktion){var g=P.absender(data,{k:st.k})[i];if(!g)return;
+    if(aktion==="abmelden"){var x=abmeldenMit(g.ids);if(!x.ab.length)return;
+      if(!confirm("Bei „"+g.von+"“ abmelden und "+g.ids.length+" Mail"+(g.ids.length===1?"":"s")+" in den Papierkorb?"))return;
+      anlegen("abmelden",x.ab);if(x.rest.length)anlegen("papierkorb",x.rest);fertig(g.ids.length,"abmelden bzw. in den Papierkorb");return;}
+    if(anlegen("papierkorb",g.ids))fertig(g.ids.length,"in den Papierkorb");},
+  link:function(i){var g=P.absender(data,{k:st.k})[i];if(!g||!P.linkOk(g.ab))return;
+    if(!confirm("Abmelde-"+(/^mailto:/i.test(g.ab)?"Mail an ":"Seite von ")+domain(g.ab)+" öffnen?\n\nDer Link stammt aus der Mail. Nur öffnen, wenn du den Absender kennst – bei unbekannten Absendern lieber „Spam“."))return;
+    window.open(g.ab,"_blank","noopener,noreferrer");},
+  immer:function(i){var g=P.absender(data,{k:st.k})[i];if(!g)return;
+    if(!confirm("Alle Mails von "+g.a+" künftig automatisch in den Papierkorb?\n\nGilt ab dem nächsten Abgleich, auch für die jetzt vorhandenen."))return;
+    if(P.regel(data,g.a,"papierkorb",jetzt())){persist();st.msg={t:"Regel angelegt: "+g.a+" → Papierkorb."};}render();},
+  rAkt:function(a,akt){if(data.regeln[a]&&P.regel(data,a,akt,jetzt())){persist();}render();},
+  rAus:function(a){var r=data.regeln[a];if(r&&P.regelAus(data,a,!r.aus,jetzt()))persist();render();},
+  rWeg:function(a){var r=data.regeln[a];if(!r||!confirm("Regel für "+a+" entfernen?"))return;data.regeln[a]=Object.assign({},r,{aus:true,weg:true,t:jetzt()});persist();render();},
+  rNeu:function(){var a=(document.getElementById("nAdr").value||"").trim().toLowerCase(),akt=document.getElementById("nAkt").value;
+    if(!P.adresseOk(a)){st.msg={t:"Bitte eine vollständige Absender-Adresse eintragen (z. B. news@beispiel.de).",err:true};render();return;}
+    if(P.regel(data,a,akt,jetzt())){persist();st.msg={t:"Regel angelegt: "+a+" → "+A[akt].n+"."};}render();}
+};
+render();
+C.autoPull([AREA],function(a,d){data=P.norm(d);var da={};data.mails.forEach(function(m){da[m.id]=1;});
+  Object.keys(st.sel).forEach(function(id){if(!da[id])delete st.sel[id];});render();});
+})();
+</script>
+</body>
+</html>

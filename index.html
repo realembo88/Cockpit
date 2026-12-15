@@ -76,6 +76,7 @@
 <script src="vorsorge/logic.js"></script>
 <script src="abfall/logic.js"></script>
 <script src="haus/klima.js"></script>
+<script src="post/logic.js"></script>
 <script src="leitplanken/logic.js"></script>
 <script>
 (function(){
@@ -89,6 +90,7 @@ var AREAS=[
   {id:"ferienwohnung",name:"Ferienwohnung",icon:"🏡",color:"#2dd4bf",href:"ferienwohnung/index.html"},
   {id:"vertraege",name:"Verträge & Fristen",icon:"📑",color:"#f59e0b",href:"vertraege/index.html"},
   {id:"memo",name:"Memo & Einkauf",icon:"📝",color:"#facc15",href:"memo/index.html"},
+  {id:"post",name:"Post",icon:"✉️",color:"#818cf8",href:"post/index.html"},
   {id:"haus",name:"Haus",icon:"🏘️",color:"#fb923c",href:"haus/index.html"},
   {id:"energie",name:"Energie",icon:"🏠",color:"var(--c-energie)",href:"energie/index.html"},
   {id:"auto",name:"Auto",icon:"🚗",color:"var(--c-auto)",href:"auto/index.html"},
@@ -109,6 +111,7 @@ function summary(area){
   if(area.id==="auto"&&d)return autoSummary(d);
   if(area.id==="vertraege"&&d&&window.VERTR)return VERTR.summary(d,C.getLocal("haus",null),C.getLocal("auto",null));
   if(area.id==="memo"&&d&&window.MEMO)return MEMO.summary(d);
+  if(area.id==="post"&&d&&window.POST)return POST.summary(d);
   if(area.id==="vorsorge"&&d&&window.VORS)return VORS.summary(d);
   if(area.id==="abfall"&&d&&window.ABFALL)return ABFALL.summary(d); /* hängt vom heutigen Tag ab, daher nicht _summary */
   if(area.id==="leitplanken"&&window.LEIT){try{return LEIT.summary(d||LEIT.blank(),LEIT.kontext(C));}catch(x){}}
@@ -136,6 +139,7 @@ function heuteListe(){
   /* Memo & Einkaufsliste: offene Notizen einzeln (abhakbar), Einkaufsliste als ein Punkt */
   if(window.MEMO){try{MEMO.heute(C.getLocal("memo",null),t).forEach(function(e){add(e.ic,e.txt,e.sub,e.prio,e.href,e.rot,e.haken?e.id:null);});}catch(x){}}
   /* Raumklima: schwache Batterie, Melder offline, keine Messung seit einem Tag */
+  if(window.POST){try{POST.hinweise(C.getLocal("post",null),Date.now()).forEach(function(x){add(x.ic,x.txt,x.sub,x.prio,"post/index.html",x.rot);});}catch(x){}}
   if(window.KLIMA){try{KLIMA.hinweise(KLIMA.norm(C.getLocal("klima",null)),Date.now()).forEach(function(x){add(x.ic,x.txt,x.sub,x.prio,"haus/index.html#klima",x.rot);});}catch(x){}}
   /* Notvorrat: Durchsicht etwa halbjährlich (erst, wenn der Bereich genutzt wird) */
   if(window.VORS){try{var vo=C.getLocal("vorsorge",null);if(vo&&vo.durchsicht&&VORS.faellig(vo,t))add("🎒","Notvorrat durchsehen","zuletzt "+V.de(vo.durchsicht)+" · Haltbarkeit prüfen, Wasser tauschen",12,"vorsorge/index.html");}catch(x){}}
@@ -213,7 +217,7 @@ function heuteListe(){
   return out.sort(function(a,b){return a.prio-b.prio;});
 }
 /* ---------- Einheitliche Kachelwerte, Gruppen, Auf einen Blick ---------- */
-var GRUPPEN=[{t:"📋 Alltag",ids:["dokumente","vertraege","memo","auto","training","zaehler"]},{t:"💶 Geld",ids:["finanzen","leitplanken","edelmetall","trend","steuer","turtle"]},{t:"🏘️ Haus & Energie",ids:["haus","energie","ferienwohnung","vorsorge","abfall"]}];
+var GRUPPEN=[{t:"📋 Alltag",ids:["dokumente","post","vertraege","memo","auto","training","zaehler"]},{t:"💶 Geld",ids:["finanzen","leitplanken","edelmetall","trend","steuer","turtle"]},{t:"🏘️ Haus & Energie",ids:["haus","energie","ferienwohnung","vorsorge","abfall"]}];
 function ohneCent(x){return String(x||"").replace(/(\d{1,3}(?:\.\d{3})*),(\d{2})\s?€/g,function(m,a,b){var n=Math.round(parseFloat(a.replace(/\./g,"")+"."+b));return n.toLocaleString("de-DE")+" €";});}
 function einheitlich(a,s){var k=String(s.k||""),t=String(s.s||""),f=null;
   var g=t.match(/^(.*?)\s*(Guthaben|Nachzahlung)\s+([\d.,]+ €)(.*)$/);
