@@ -69,6 +69,24 @@ body.prev-on #prev{display:grid;position:fixed;inset:0;z-index:50;background:#06
 .bzc.gr{background:#22c55e1f;color:#86efac;} .bzc.warn{background:#f59e0b22;color:#fcd34d;}
 .bzc button{background:transparent;border:none;color:inherit;font-size:11px;cursor:pointer;padding:0 0 0 2px;opacity:.75;font-family:inherit;}
 .bzc button:hover{opacity:1;}
+.az-k{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 2px;}
+.az-k div{flex:1;min-width:120px;background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:8px 10px;}
+.az-k b{display:block;color:#fff;font-size:16px;font-variant-numeric:tabular-nums;}
+.az-k span{font-size:11px;color:var(--muted);}
+.az-r{display:flex;gap:10px;padding:9px 2px;border-top:1px solid #152038;align-items:flex-start;}
+.az-r:first-child{border-top:none;}
+.az-r input{margin-top:2px;width:18px;height:18px;flex:none;accent-color:#0ea5e9;}
+.az-r .l{flex:1;min-width:0;cursor:pointer;} .az-r .l b{color:#fff;font-size:13px;font-weight:600;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.az-r .l div{font-size:11px;color:var(--muted);margin-top:3px;}
+.az-r .r{text-align:right;white-space:nowrap;font-size:13px;color:#e2e8f0;font-variant-numeric:tabular-nums;}
+.az-s{font-size:10px;border-radius:8px;padding:2px 7px;white-space:nowrap;background:#1e293b;color:#cbd5e1;}
+.az-s.eingereicht{background:#0ea5e922;color:#7dd3fc;} .az-s.erstattet{background:#22c55e22;color:#86efac;} .az-s.nein{opacity:.6;}
+.az-s.gelb{background:#f59e0b22;color:#fcd34d;} .az-s.rot,.az-s.vorbei{background:#ef444422;color:#fca5a5;}
+.az-bar{position:sticky;bottom:0;z-index:4;background:linear-gradient(0deg,var(--bg) 70%,transparent);padding:14px 0 calc(8px + env(safe-area-inset-bottom));}
+.az-bar .in{background:#0b1a2e;border:1px solid #0ea5e9;border-radius:14px;padding:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;box-shadow:0 6px 24px #0008;}
+.az-bar .n{color:#fff;font-weight:700;font-size:13px;margin-right:4px;}
+.az-erg{border:1px solid #22c55e66;background:#052e1a;border-radius:12px;padding:12px;margin-bottom:14px;font-size:13px;color:#bbf7d0;line-height:1.5;}
+.az-erg .f{color:#fca5a5;font-size:12px;margin-top:6px;}
 </style>
 </head>
 <body>
@@ -80,6 +98,7 @@ body.prev-on #prev{display:grid;position:fixed;inset:0;z-index:50;background:#06
 <div id="prev"></div>
 <script src="../assets/cockpit.js"></script>
 <script src="logic.js"></script>
+<script src="beihilfe.js"></script>
 <script src="../finanzen/einkauf.js"></script>
 <script src="../finanzen/logic.js"></script>
 <script src="../vertraege/logic.js"></script>
@@ -99,6 +118,9 @@ C.registerMerge(AREA,merge);
 C.registerMerge("einkaeufe",EINK.merge);
 C.registerMerge("zuordnung",D.zuMerge);
 var data=norm(C.getLocal(AREA,blank));
+C.registerMerge("beihilfe",BHI.merge);
+var bh=BHI.norm(C.getLocal("beihilfe",BHI.blank));
+function persistBh(){C.save("beihilfe",bh);}
 function persist(){data.upd=Date.now();data._summary=summaryFor(data);C.save(AREA,data);}
 function summaryFor(d){return D.dokSummary(d);}
 
@@ -106,7 +128,7 @@ function summaryFor(d){return D.dokSummary(d);}
 function loadEdits(){try{return JSON.parse(localStorage.getItem(EDIT_KEY)||"{}")||{};}catch(e){return {};}}
 function saveEdits(){try{localStorage.setItem(EDIT_KEY,JSON.stringify(st.edit));}catch(e){}}
 
-var st={tab:"eingang",perm:"…",root:null,rootName:"",pdfs:null,vor:null,edit:loadEdits(),open:{},run:null,flash:null,q:"",fy:"",fb:"alle",fst:false,fohne:false,bz:null,tx:[],txVon:"",zuErg:null,zuWahl:null,limit:60,test:null,prevName:null,prevUrl:null};
+var st={az:{f:"offen",sel:{},erg:null},tab:"eingang",perm:"…",root:null,rootName:"",pdfs:null,vor:null,edit:loadEdits(),open:{},run:null,flash:null,q:"",fy:"",fb:"alle",fst:false,fohne:false,bz:null,tx:[],txVon:"",zuErg:null,zuWahl:null,limit:60,test:null,prevName:null,prevUrl:null};
 function flash(t,warn){st.flash={t:t,warn:!!warn};render();clearTimeout(flash.tm);flash.tm=setTimeout(function(){st.flash=null;render();},warn?6000:3000);}
 function esc(s){return C.esc(s);}
 function konfig(){return (st.vor&&st.vor.konfig)||data.konfig||{empfaenger:{},archiv:{Privat:[],Geschaeftlich:[]},stb:{Privat:[],Geschaeftlich:[]}};}
@@ -173,13 +195,15 @@ function warte(cmd,label,id,ms){
 /* ---------- Rahmen ---------- */
 function render(){
   document.getElementById("top").innerHTML=C.topbar({title:"Dokumente",icon:"📂",sub:"Scannen · Ablegen · Verknüpfen",accent:"#38bdf8",accent2:"#0284c7"});C.paintStatus();
-  var tabs=[["eingang","📥 Eingang"+(st.pdfs&&st.pdfs.length?" ("+st.pdfs.length+")":"")],["archiv","🗂 Archiv"],["einr","⚙️ Einrichtung"]];
+  var nAz=BHI.offene(bh,BHI.rechnungen(bh,data.index,konfig())).length;
+  var tabs=[["eingang","📥 Eingang"+(st.pdfs&&st.pdfs.length?" ("+st.pdfs.length+")":"")],["archiv","🗂 Archiv"],["arzt","🩺 Arztrechnungen"+(nAz?" ("+nAz+")":"")],["einr","⚙️ Einrichtung"]];
   document.getElementById("tabs").innerHTML=tabs.map(function(t){return '<button class="tab'+(st.tab===t[0]?" on":"")+'" onclick="D2.tab(\''+t[0]+'\')">'+t[1]+"</button>";}).join("");
   var h="";if(st.flash)h+='<div class="flash'+(st.flash.warn?" warn":"")+'">'+esc(st.flash.t)+"</div>";
   if(st.run){var pc=st.run.n?Math.round(st.run.i/st.run.n*100):0;h+='<div class="run">⏳ <b>'+esc(st.run.label)+"</b> läuft im Konsolenfenster am PC.<br>"+esc(st.run.msg)+(st.run.n?'<div class="bar"><i style="width:'+pc+'%"></i></div>':"")+'<div style="margin-top:8px"><button class="mini" onclick="D2.cancel()">Nicht mehr warten</button></div></div>';}
-  try{h+=({eingang:vEingang,archiv:vArchiv,einr:vEinr}[st.tab])();}
+  try{h+=({eingang:vEingang,archiv:vArchiv,arzt:vArzt,einr:vEinr}[st.tab])();}
   catch(e){if(window.console)console.error(e);h+='<div class="panel" style="border-color:#f8717166"><b style="color:#fca5a5">⚠ Anzeige-Fehler</b><div class="note" style="margin:6px 0 10px">'+esc(e&&e.message||e)+'</div><button class="mini" onclick="location.reload()">↻ Seite neu laden</button></div>';}
   document.getElementById("main").innerHTML=h;
+  azLeiste();
 }
 function connectHint(){
   if(st.perm==="unsupported")return '<div class="panel"><b style="color:#7dd3fc">'+(D.mobil()?"Analysieren und Ablegen laufen am PC":"Ablegen geht am PC in Chrome")+"</b>"+
@@ -357,6 +381,62 @@ function vArchiv(){
 }
 
 /* ---------- Einrichtung ---------- */
+/* ---------- 🩺 Arztrechnungen (Beihilfe / Versicherung) ---------- */
+function azListe(){return BHI.rechnungen(bh,data.index,konfig());}
+function azSicht(L){var f=st.az.f;return L.filter(function(e){var z=BHI.zustand(bh,e);
+  if(f==="offen")return z==="offen";if(f==="alle")return true;return BHI.jahr(e)===f;});}
+function azAuswahl(){var sicht={};azSicht(azListe()).forEach(function(e){sicht[e.id]=e;});return Object.keys(st.az.sel).filter(function(id){return st.az.sel[id]&&sicht[id];}).map(function(id){return sicht[id];});}
+function vArzt(){var k=BHI.kategorie(bh,konfig()),L=azListe(),jetzt=Date.now();
+  var opt=BHI.kategorien(konfig()).map(function(x){return '<option'+(x===k?" selected":"")+' value="'+esc(x)+'">'+esc(x.replace(/_/g," "))+"</option>";}).join("");
+  var einst='<details style="margin-top:10px"><summary class="note" style="cursor:pointer">⚙ Kategorie und Frist</summary><div class="g2" style="margin-top:8px">'+
+    '<div><div class="lbl">Archiv-Kategorie</div><select class="sel" onchange="D2.azKat(this.value)">'+(k?"":'<option value="">– wählen –</option>')+opt+"</select></div>"+
+    '<div><div class="lbl">Antragsfrist (Monate ab Rechnungsdatum)</div><input class="inp" type="number" min="1" max="60" value="'+bh.einst.monate+'" onchange="D2.azMon(this.value)"></div>'+
+    '<div><div class="lbl">Vorwarnung (Tage vor Fristende)</div><input class="inp" type="number" min="0" max="365" value="'+bh.einst.vorlauf+'" onchange="D2.azVor(this.value)"></div></div>'+
+    '<div class="note" style="margin-top:8px">Bayerische Beihilfe: Antrag innerhalb eines Jahres nach Rechnungsdatum, maßgeblich ist der Eingang bei der Beihilfestelle (BayBhV § 48 Abs. 6). Fristen der Versicherung stehen im Vertrag.</div></details>';
+  if(!k)return '<div class="panel"><h3>🩺 Arztrechnungen</h3><div class="note">In der Ablage gibt es keine Kategorie mit „Arzt“ im Namen. Bitte die Kategorie wählen, in der die Arztrechnungen liegen.</div>'+einst+"</div>";
+  var off=BHI.offene(bh,L),fr=BHI.fristen(bh,L,jetzt).filter(function(x){return x.rest!=null;}),erst=fr[0],pers=BHI.person(L,konfig());
+  var h=st.az.erg?azErgebnis():"";
+  h+='<div class="panel"><h3>🩺 Arztrechnungen'+(pers?" – "+esc(pers):"")+'</h3><div class="note">Ordner <code>02_Archiv/Privat/'+esc(k)+'</code> – dorthin legt die Ablage sie schon automatisch. Hier siehst du, was eingereicht ist, und baust die Gesamtdatei zum Hochladen.</div>'+
+    '<div class="az-k"><div><b>'+off.length+'</b><span>offen</span></div><div><b>'+BHI.eur(BHI.summe(off))+'</b><span>offen gesamt</span></div>'+
+    '<div><b style="color:'+(erst?({vorbei:"#f87171",rot:"#f87171",gelb:"#fbbf24"}[BHI.stufe(erst.rest,bh)]||"#fff"):"#fff")+'">'+(erst?BHI.de(erst.ende):"–")+'</b><span>'+(erst?"nächstes Fristende"+(erst.rest<0?" (vorbei)":erst.rest<=60?" · in "+erst.rest+" Tagen":""):"keine offene Frist")+"</span></div></div>"+einst+"</div>";
+  var alt=BHI.altbestand(bh,L,jetzt);
+  if(alt.length&&!bh.einst.altOk){var vj=new Date(jetzt).getFullYear()-1;
+    h+='<div class="panel" style="border-color:#f59e0b66"><b style="color:#fcd34d">'+alt.length+" Rechnung"+(alt.length===1?"":"en")+" bis "+vj+(alt.length===1?" steht":" stehen")+' noch auf „offen“</b>'+
+      '<div class="note" style="margin:6px 0 10px">Wurden sie schon eingereicht? Dann einmal markieren – sonst warnt das Cockpit wegen der Fristen.</div>'+
+      '<div class="acts"><button class="mini on" onclick="D2.azAlt(true)">📤 Ja, bis 31.12.'+vj+' als eingereicht markieren</button><button class="mini" onclick="D2.azAlt(false)">Nein, bleiben offen</button></div></div>';}
+  var js=Object.keys(BHI.jahre(L)).filter(function(j){return /^\d{4}$/.test(j);}).sort().reverse();
+  h+='<div class="filt">'+[["offen","Offen ("+off.length+")"],["alle","Alle ("+L.length+")"]].concat(js.map(function(j){return [j,j];})).map(function(b){return '<button class="pill'+(st.az.f===b[0]?" on":"")+'" onclick="D2.azF(\''+b[0]+'\')">'+b[1]+"</button>";}).join("")+"</div>";
+  var S=azSicht(L);
+  if(!S.length)h+='<div class="panel"><div class="note">'+(st.az.f==="offen"?"Keine offenen Arztrechnungen. 🎉":"Keine Rechnungen in dieser Auswahl.")+"</div></div>";
+  else{var alle=S.every(function(e){return st.az.sel[e.id];});
+    h+='<div class="panel"><div class="lk" style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><label class="note" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" '+(alle?"checked":"")+' onchange="D2.azAlle(this.checked)"> alle '+S.length+' auswählen</label><span class="note" style="margin-left:auto">Summe '+BHI.eur(BHI.summe(S))+"</span></div>"+
+      S.map(function(e){var z=BHI.zustand(bh,e),s=bh.status[e.id]||{},b=BHI.betrag(e),fe=z==="offen"?BHI.fristEnde(e,bh):"",stf=fe?BHI.stufe(BHI.tageBis(fe,jetzt),bh):"";
+        return '<div class="az-r"><input type="checkbox" '+(st.az.sel[e.id]?"checked":"")+' onchange="D2.azSel(\''+e.id+'\',this.checked)">'+
+          '<div class="l" onclick="D2.open(\''+e.id+'\')" title="PDF öffnen"><b>'+esc(D.titel(e))+"</b><div>"+D.de(e.datum)+(e.art?" · "+esc(e.art):"")+
+          ' <span class="az-s '+z+'">'+BHI.STATUS[z].ic+" "+BHI.STATUS[z].n+(s.am&&!s.alt?" "+BHI.de(s.am):"")+"</span>"+
+          (fe?' <span class="az-s '+stf+'">Frist '+BHI.de(fe)+"</span>":"")+"</div></div>"+
+          '<div class="r">'+(b==null?'<span class="note">kein Betrag</span>':BHI.eur(b))+"</div></div>";}).join("")+"</div>";}
+  var pk=Object.keys(bh.pakete).map(function(id){return bh.pakete[id];}).sort(function(a,b){return b.t-a.t;});
+  if(pk.length)h+='<details class="panel"><summary class="note" style="cursor:pointer">📄 Erstellte Gesamtdateien ('+pk.length+")</summary>"+pk.map(function(p){
+    return '<div class="row"><div class="l"><b>'+BHI.de(p.am)+" · "+p.n+" Beleg"+(p.n===1?"":"e")+"</b><div>"+esc(p.datei||"")+'</div></div><div class="r">'+BHI.eur(p.summe||0)+"</div></div>";}).join("")+"</details>";
+  return h;}
+function azErgebnis(){var r=st.az.erg;
+  return '<div class="az-erg">✓ <b>Gesamtdatei erstellt</b>: '+r.n+" Beleg"+(r.n===1?"":"e")+", "+r.seiten+" Seiten, Summe "+BHI.eur(r.summe)+
+    (r.pfad?'<br><span class="note" style="color:#86efac">Gespeichert unter <code>'+esc(r.pfad)+"</code></span>":"")+
+    (r.fehler.length?'<div class="f">Nicht übernommen ('+r.fehler.length+"): "+r.fehler.map(function(f){return esc(D.titel(f.e))+" – "+esc(f.msg);}).join("; ")+"</div>":"")+
+    '<div class="acts"><button class="mini" onclick="D2.azZeig()">👁 Öffnen</button><button class="mini" onclick="D2.azLaden()">⬇ Herunterladen</button>'+
+    (r.markiert?'<span class="note" style="align-self:center;color:#86efac">📤 als eingereicht markiert</span>':'<button class="mini on" onclick="D2.azEingereicht()">📤 Die '+r.n+" als eingereicht markieren</button>")+
+    '<button class="mini" onclick="D2.azErgWeg()">✕</button></div>'+
+    (r.markiert?"":'<div class="note" style="margin-top:6px;color:#86efac">Erst markieren, wenn die Datei hochgeladen ist (z. B. über Beihilfe-Online im Mitarbeiterservice Bayern).</div>')+"</div>";}
+function azLeiste(){var alt=document.getElementById("azbar");if(alt)alt.remove();if(st.tab!=="arzt")return;var a=azAuswahl();if(!a.length)return;
+  var pc=!!st.root,d=document.createElement("div");d.id="azbar";d.className="az-bar";
+  d.innerHTML='<div class="in"><span class="n">'+a.length+" ausgewählt · "+BHI.eur(BHI.summe(a))+"</span>"+
+    '<button class="mini on" onclick="D2.azPdf()"'+(pc?"":' disabled title="Nur am PC mit verbundenem Ablage-Ordner"')+'>📄 Gesamtdatei</button>'+
+    '<button class="mini" onclick="D2.azSet(\'eingereicht\')">📤 eingereicht</button><button class="mini" onclick="D2.azSet(\'erstattet\')">✓ erstattet</button>'+
+    '<button class="mini" onclick="D2.azSet(\'offen\')">○ offen</button><button class="mini" onclick="D2.azSet(\'nein\')">⊘ nicht einreichen</button>'+
+    '<button class="mini" style="margin-left:auto" onclick="D2.azKeine()">✕</button>'+(pc?"":'<div class="note" style="width:100%">Die Gesamtdatei entsteht am PC (dort liegen die PDFs).</div>')+"</div>";
+  document.querySelector(".wrap").appendChild(d);}
+
 function vEinr(){
   var ok1=(st.perm==="granted"||st.perm==="prompt"||st.perm==="fehler")&&!!st.rootName,t=st.test;
   if(st.perm==="unsupported"&&D.mobil())return '<div class="panel"><h3>Am Handy nichts zu tun</h3><div class="note" style="font-size:12px">Die Einrichtung gilt nur für den Chrome am PC, in dem der Ablage-Ordner verbunden ist – dort läuft auch das Python-Skript. '+
@@ -479,13 +559,44 @@ window.D2={
   zuReset:function(did){var e=data.index.filter(function(x){return x.id===did;})[0];if(!e)return;var zu=C.getLocal("zuordnung",null),ab=D.abgelehnt(zu,data.index,e);
     C.save("zuordnung",D.zuZurueck(zu,ab));st.bz=null;flash("✓ "+ab.length+" Ablehnungen zurückgesetzt – neu zugeordnet");},
   zu:function(tid,did,ok){var z=D.zuNorm(C.getLocal("zuordnung",null));z.paare[tid+"|"+did]={ok:!!ok,t:Date.now()};C.save("zuordnung",z);st.bz=null;flash(ok?"Zuordnung bestätigt ✓":"Zuordnung gelöst – kommt nicht wieder");},fbon:function(){st.fbon=!st.fbon;render();},more:function(){st.limit+=60;render();},
+  azF:function(f){st.az.f=f;st.az.sel={};render();},
+  azSel:function(id,an){if(an)st.az.sel[id]=true;else delete st.az.sel[id];azLeiste();},
+  azAlle:function(an){azSicht(azListe()).forEach(function(e){if(an)st.az.sel[e.id]=true;else delete st.az.sel[e.id];});render();},
+  azKeine:function(){st.az.sel={};render();},
+  azSet:function(s){var a=azAuswahl();if(!a.length)return;
+    var n=BHI.setzen(bh,a.map(function(e){return e.id;}),s,{},Date.now());persistBh();st.az.sel={};flash("✓ "+n+" Rechnung"+(n===1?"":"en")+": "+BHI.STATUS[s].n);},
+  azAlt:function(ja){var L=azListe(),alt=BHI.altbestand(bh,L,Date.now());
+    if(ja){BHI.setzen(bh,alt.map(function(e){return e.id;}),"eingereicht",{am:"",alt:true},Date.now());}
+    BHI.einst(bh,{altOk:true},Date.now());persistBh();flash(ja?"✓ "+alt.length+" ältere Rechnungen als eingereicht markiert":"Ältere Rechnungen bleiben offen");},
+  azKat:function(v){BHI.einst(bh,{kat:v},Date.now());persistBh();st.az.sel={};render();},
+  azMon:function(v){BHI.einst(bh,{monate:Math.max(1,Math.min(60,+v||12))},Date.now());persistBh();render();},
+  azVor:function(v){BHI.einst(bh,{vorlauf:Math.max(0,Math.min(365,+v||0))},Date.now());persistBh();render();},
+  azPdf:function(){var a=azAuswahl();if(!a.length)return;if(!st.root){flash("⚠ Die Gesamtdatei geht nur am PC mit verbundenem Ablage-Ordner",true);return;}
+    if(st.az.lauf)return;st.az.lauf=true;flash("Gesamtdatei wird erstellt …");
+    var L=azListe(),info={titel:"Zusammenstellung Arztrechnungen",person:BHI.person(L,konfig()),erstellt:BHI.de(BHI.heuteIso())};
+    var lese=function(pfad){return D.file(st.root,pfad).then(function(f){return f.arrayBuffer();});};
+    BHI.gesamtdatei(a,lese,info).then(async function(r){
+      var name=BHI.dateiName(BHI.kategorie(bh,konfig()),Date.now()),ordner=BHI.zielOrdner(Date.now()),pfad="";
+      try{var d=await D.dir(st.root,ordner,true),n=name,i=1;for(;;){try{await d.getFileHandle(n);n=name.replace(/(\.pdf)$/,"_"+(i++)+"$1");}catch(x){break;}}
+        var fh=await d.getFileHandle(n,{create:true}),w=await fh.createWritable();await w.write(r.bytes);await w.close();pfad=ordner.join("/")+"/"+n;name=n;}
+      catch(x){flash("⚠ Speichern im Ablage-Ordner ging nicht ("+(x.message||x)+") – bitte herunterladen",true);}
+      var pid=BHI.paket(bh,r.ok,pfad||name,Date.now());persistBh();
+      if(st.az.erg&&st.az.erg.url)URL.revokeObjectURL(st.az.erg.url);
+      st.az.erg={n:r.ok.length,seiten:r.seiten,summe:BHI.summe(r.ok),fehler:r.fehler,pfad:pfad,name:name,pid:pid,ids:r.ok.map(function(e){return e.id;}),
+        url:URL.createObjectURL(new Blob([r.bytes],{type:"application/pdf"}))};
+      st.az.sel={};st.az.lauf=false;st.flash=null;render();window.scrollTo(0,0);})
+    .catch(function(x){st.az.lauf=false;flash("⚠ "+(x.message||x),true);});},
+  azZeig:function(){var r=st.az.erg;if(r&&r.url)window.open(r.url,"_blank","noopener");},
+  azLaden:function(){var r=st.az.erg;if(!r||!r.url)return;var a=document.createElement("a");a.href=r.url;a.download=r.name;document.body.appendChild(a);a.click();a.remove();},
+  azEingereicht:function(){var r=st.az.erg;if(!r)return;var n=BHI.setzen(bh,r.ids,"eingereicht",{p:r.pid},Date.now());persistBh();r.markiert=true;flash("✓ "+n+" als eingereicht markiert");},
+  azErgWeg:function(){var r=st.az.erg;if(r&&r.url)URL.revokeObjectURL(r.url);st.az.erg=null;render();},
   open:function(id){var e=data.index.filter(function(x){return x.id===id;})[0];if(!e)return;D.oeffnen(e).then(function(){if(st.perm==="prompt")init();},function(err){flash("⚠ "+(err.message||err),true);});}
 };
 document.addEventListener("keydown",function(e){if(e.key==="Escape"&&st.prevName)D2.closePrev();});
-function hashTab(){if(location.hash==="#offen"){st.tab="archiv";st.foffen=true;return true;}return false;}
+function hashTab(){if(location.hash==="#offen"){st.tab="archiv";st.foffen=true;return true;}if(location.hash==="#arzt"){st.tab="arzt";return true;}return false;}
 hashTab();window.addEventListener("hashchange",function(){if(hashTab())render();});
 render();init();
-C.autoPull([AREA,"einkaeufe","zuordnung","finanzen","vertraege","auto","haus","energie"],function(a,d){if(a===AREA)data=norm(d);if(a!=="einkaeufe"){st.bz=null;st.op=null;render();}});
+C.autoPull([AREA,"beihilfe","einkaeufe","zuordnung","finanzen","vertraege","auto","haus","energie"],function(a,d){if(a===AREA)data=norm(d);if(a==="beihilfe")bh=BHI.norm(d);if(a!=="einkaeufe"){st.bz=null;st.op=null;render();}});
 })();
 </script>
 </body>
