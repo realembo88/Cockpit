@@ -7,7 +7,10 @@
    Datenbereich beihilfe:
      einst   {kat, monate (Antragsfrist ab Rechnungsdatum), vorlauf (Tage Vorwarnung), altOk, t}
      status  {dokId:{s: offen|eingereicht|erstattet|nein, am?: JJJJ-MM-TT, p?: paketId, t}}
-     pakete  {pid:{t, am, docs:[dokId], n, summe, datei}}   – erzeugte Gesamtdateien */
+     pakete  {pid:{t, am, docs:[dokId], n, summe, datei}}   – erzeugte Gesamtdateien
+     korr    {dokId:{f:{absender?,betreff?,datum?,betrag?}, zurueck?, archiv, t, ue?, fx?}}
+             Korrekturen: gelten sofort in Liste, Frist und Gesamtdatei; am PC schreibt das Ablage-Skript sie
+             ins Verzeichnis (Befehl „korrigieren“, ue = t der übernommenen Fassung, fx = Fehlermeldung) */
 var BHI=(function(){
 "use strict";
 var PDFLIB="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js";
@@ -23,20 +26,25 @@ var KEINE_RECHNUNG=/antrag|bescheid|mitteilung|versicherungsschein|bescheinigung
 var ORDNER="03_Einreichungen";
 
 function obj(x){return x&&typeof x==="object"&&!Array.isArray(x)?x:{};}
-function blank(){return {einst:{kat:"",monate:12,vorlauf:60,altOk:false,t:0},status:{},pakete:{}};}
+function blank(){return {einst:{kat:"",monate:12,vorlauf:60,altOk:false,t:0},status:{},pakete:{},korr:{}};}
 function norm(d){d=obj(d);var b=blank(),e=obj(d.einst);
   b.einst={kat:String(e.kat||""),monate:Math.max(1,Math.min(60,+e.monate||12)),vorlauf:Math.max(0,Math.min(365,e.vorlauf==null?60:+e.vorlauf||0)),altOk:!!e.altOk,t:+e.t||0};
-  b.status=obj(d.status);b.pakete=obj(d.pakete);return b;}
+  b.status=obj(d.status);b.pakete=obj(d.pakete);b.korr=obj(d.korr);return b;}
 function byT(a,b){var o=Object.assign({},a);Object.keys(b).forEach(function(k){if(!o[k]||(+(b[k]||{}).t||0)>=(+(o[k]||{}).t||0))o[k]=b[k];});return o;}
 function merge(l,r){l=norm(l);r=norm(r);
-  return {einst:r.einst.t>l.einst.t?r.einst:l.einst,status:byT(l.status,r.status),pakete:byT(l.pakete,r.pakete)};}
+  return {einst:r.einst.t>l.einst.t?r.einst:l.einst,status:byT(l.status,r.status),pakete:byT(l.pakete,r.pakete),korr:byT(l.korr,r.korr)};}
 
 /* ---------- Liste ---------- */
 function kategorien(konfig){return ((obj(konfig).archiv||{}).Privat)||[];}
 function kategorie(d,konfig){if(d.einst.kat)return d.einst.kat;return kategorien(konfig).filter(function(k){return /arzt/i.test(k);})[0]||"";}
 function betrag(e){var v=e.betrag!=null?e.betrag:e.zahlbetrag;return v==null||isNaN(+v)?null:Math.abs(+v);}
+/* Korrektur über den Eintrag legen (Kopie); _korr: eigene Korrektur aktiv, _offen: noch nicht im Verzeichnis */
+function anwenden(d,e){var k=d.korr[e.id];if(!k)return e;var o=Object.assign({},e);
+  if(!k.zurueck){Object.keys(obj(k.f)).forEach(function(f){if(KORR_FELDER.indexOf(f)>-1)o[f]=k.f[f];});o._korr=true;}
+  if(!(+k.ue>=+k.t))o._offen=true;if(k.fx)o._fx=k.fx;return o;}
 function rechnungen(d,idx,konfig){var k=kategorie(d,konfig);if(!k)return [];
   return (idx||[]).filter(function(e){return e&&e.id&&e.kategorie===k&&e.bereich!=="Geschaeftlich"&&!KEINE_RECHNUNG.test(e.art||"");})
+    .map(function(e){return anwenden(d,e);})
     .sort(function(a,b){return String(b.datum||"").localeCompare(String(a.datum||""))||String(a.datei||"").localeCompare(String(b.datei||""));});}
 function zustand(d,e){var s=d.status[e.id];return s&&STATUS[s.s]?s.s:"offen";}
 function jahr(e){return e.datum?String(e.datum).slice(0,4):"";}
@@ -71,6 +79,32 @@ function setzen(d,ids,s,opt,jetzt){if(!STATUS[s])return 0;opt=opt||{};var t=jetz
 function einst(d,neu,jetzt){d.einst=Object.assign({},d.einst,neu,{t:jetzt||Date.now()});return d.einst;}
 function paket(d,liste,datei,jetzt){var t=jetzt||Date.now(),id="p"+t.toString(36);
   d.pakete[id]={t:t,am:heuteIso(t),docs:liste.map(function(e){return e.id;}),n:liste.length,summe:summe(liste),datei:datei||""};return id;}
+
+/* ---------- Korrekturen ---------- */
+var KORR_FELDER=["absender","betreff","datum","betrag"];
+function zahl(v){if(v==null||String(v).trim()==="")return null;var t=String(v).trim().replace(/\s|€/g,"");
+  if(/,\d{1,2}$/.test(t))t=t.replace(/\./g,"").replace(",",".");else if(/^\d{1,3}(\.\d{3})+$/.test(t))t=t.replace(/\./g,"");
+  var n=+t;return isFinite(n)?Math.round(n*100)/100:NaN;}
+function gleich(a,b){return String(a==null?"":a).replace(/_/g," ").trim()===String(b==null?"":b).replace(/_/g," ").trim();}
+/* neu: {absender, betreff, datum, betrag (Text oder Zahl)}; orig: Eintrag aus dem Verzeichnis. Liefert Fehlertext oder "" */
+function korrigieren(d,orig,neu,jetzt){var f={},v;neu=obj(neu);
+  ["absender","betreff"].forEach(function(k){if(k in neu){v=String(neu[k]||"").replace(/\s+/g," ").trim().slice(0,120);if(!gleich(v,orig[k]))f[k]=v;}});
+  if(("absender" in f&&!f.absender))return "Rechnungssteller darf nicht leer sein";
+  if("datum" in neu){v=String(neu.datum||"").trim();var dt=new Date(v+"T12:00:00");if(!/^\d{4}-\d{2}-\d{2}$/.test(v)||isNaN(dt)||iso(dt)!==v)return "Bitte ein gültiges Datum eingeben";if(v!==String(orig.datum||""))f.datum=v;}
+  if("betrag" in neu){v=zahl(neu.betrag);if(v!==null&&(isNaN(v)||v<0||v>=1e6))return "Bitte einen gültigen Betrag eingeben (z. B. 45,50)";
+    var alt=orig.betrag!=null?orig.betrag:orig.zahlbetrag;if(!(v===null&&alt==null)&&v!==(alt==null?null:Math.round(Math.abs(+alt)*100)/100))f.betrag=v;}
+  var t=jetzt||Date.now();
+  /* nichts mehr abweichend vom Verzeichnis: eine noch nicht übertragene Korrektur ist damit hinfällig (kein Zurücksetzen auslösen) */
+  if(!Object.keys(f).length){if(d.korr[orig.id])d.korr[orig.id]={f:{},archiv:orig.archiv,t:t,ue:t};return "";}
+  d.korr[orig.id]={f:f,archiv:orig.archiv,t:t};return "";}
+function zuruecksetzen(d,orig,jetzt){d.korr[orig.id]={zurueck:true,archiv:orig.archiv,t:jetzt||Date.now()};}
+function korrOffen(d){return Object.keys(d.korr).filter(function(id){var k=d.korr[id];return k&&!(+k.ue>=+k.t);});}
+/* Inhalt für _cockpit/korrektur.json */
+function korrAuftrag(d,id){return {id:id,erstellt:new Date().toISOString(),korrekturen:korrOffen(d).map(function(did){var k=d.korr[did];
+  return k.zurueck?{id:did,archiv:k.archiv,t:k.t,zuruecksetzen:true}:{id:did,archiv:k.archiv,t:k.t,felder:k.f};})};}
+/* Rückmeldung des Skripts eintragen; gilt nur für die Fassung, die übertragen wurde */
+function korrErgebnis(d,liste){var ok=0,fehl=0;(liste||[]).forEach(function(r){var k=d.korr[r.id];if(!k||+k.t!==+r.t)return;
+  if(r.ok){k.ue=k.t;delete k.fx;ok++;}else{k.fx=String(r.meldung||"nicht übernommen").slice(0,120);fehl++;}});return {ok:ok,fehl:fehl};}
 
 /* ---------- Startseite: „Heute & demnächst“ ---------- */
 function eur(v){return (Math.round(v*100)/100).toLocaleString("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";}
@@ -139,6 +173,7 @@ function zielOrdner(jetzt){return [ORDNER,String(new Date(jetzt||Date.now()).get
 
 return {STATUS:STATUS,ORDNER:ORDNER,blank:blank,norm:norm,merge:merge,kategorien:kategorien,kategorie:kategorie,betrag:betrag,rechnungen:rechnungen,
   zustand:zustand,jahr:jahr,person:person,fristEnde:fristEnde,tageBis:tageBis,fristen:fristen,stufe:stufe,summe:summe,jahre:jahre,offene:offene,
-  altbestand:altbestand,setzen:setzen,einst:einst,paket:paket,hinweise:hinweise,eur:eur,de:de,heuteIso:heuteIso,ansi:ansi,absender:absender,
+  altbestand:altbestand,setzen:setzen,anwenden:anwenden,zahl:zahl,korrigieren:korrigieren,zuruecksetzen:zuruecksetzen,korrOffen:korrOffen,
+  korrAuftrag:korrAuftrag,korrErgebnis:korrErgebnis,einst:einst,paket:paket,hinweise:hinweise,eur:eur,de:de,heuteIso:heuteIso,ansi:ansi,absender:absender,
   gesamtdatei:gesamtdatei,dateiName:dateiName,zielOrdner:zielOrdner};
 })();

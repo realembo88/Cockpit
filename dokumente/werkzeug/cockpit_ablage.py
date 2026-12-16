@@ -25,6 +25,7 @@ d. h. Aenderungen dort gelten automatisch auch fuer das Cockpit.
 Austausch mit dem Cockpit ueber den Ordner <Ablage>/_cockpit/:
   vorschlaege.json  Analyse-Ergebnisse je PDF im Eingang
   auftrag.json      vom Cockpit freigegebene Dokumente (wird nach dem Ablegen geloescht)
+  korrektur.json    im Cockpit korrigierte Angaben (Absender, Betreff, Datum, Betrag) fuers Verzeichnis
   index.json        Verzeichnis der abgelegten Dokumente (nur Metadaten, keine Inhalte)
   einkaeufe.json    Kassenbons mit Laden, Summe, Zahlart und Artikeln (Einkaufs-Statistik)
   laeden.json       eigene Ladennamen aus dem Cockpit (gelesener Name -> Name)
@@ -677,7 +678,8 @@ def lade_index() -> dict:
 
 def speichere_index(m: dict):
     liste = sorted(m.values(), key=lambda e: (e.get("datum") or "", e.get("archiv") or ""), reverse=True)
-    schreibe_json(KANAL / "index.json", {"version": 1, "aktualisiert": jetzt(), "konfig": konfig(), "dokumente": liste})
+    schreibe_json(KANAL / "index.json", {"version": 1, "aktualisiert": jetzt(), "konfig": konfig(), "befehle": sorted(BEFEHLE),
+                                         "dokumente": liste})
 
 
 def lade_vorschlaege() -> dict:
@@ -1760,8 +1762,97 @@ def cmd_konsole(id_):
     return erg
 
 
+KORR_TEXT = ("absender", "betreff")
+
+
+def pruefe_korrektur(f: dict) -> dict:
+    """Nur bekannte Felder, gepruefte Werte. Texte wie im Verzeichnis mit _ statt Leerzeichen."""
+    neu = {}
+    for feld in KORR_TEXT:
+        if feld in f:
+            t = re.sub(r"\s+", "_", str(f.get(feld) or "").strip())
+            t = re.sub(r"[\x00-\x1f<>]", "", t)[:120]
+            if not t and feld == "absender":
+                raise Fehler("absender darf nicht leer sein")
+            neu[feld] = t
+    if "datum" in f:
+        d = str(f.get("datum") or "").strip()
+        try:
+            datetime.strptime(d, "%Y-%m-%d")
+        except ValueError:
+            raise Fehler(f"Datum '{d}' ist ungueltig (JJJJ-MM-TT)")
+        neu["datum"] = d
+    if "betrag" in f:
+        b = f.get("betrag")
+        if b is None or b == "":
+            neu["betrag"] = None
+        else:
+            try:
+                b = round(float(b), 2)
+            except (TypeError, ValueError):
+                raise Fehler(f"Betrag '{b}' ist keine Zahl")
+            if not 0 <= b < 1_000_000:
+                raise Fehler(f"Betrag {b} ist unplausibel")
+            neu["betrag"] = b
+    return neu
+
+
+def cmd_korrigieren(id_):
+    """Im Cockpit korrigierte Angaben (Absender, Betreff, Datum, Betrag) ins Verzeichnis uebernehmen.
+    Datei, Dateiname und Ablageort bleiben unveraendert. Der urspruengliche Wert jedes Feldes wird beim
+    ersten Korrigieren in "korrektur_vorher" gemerkt - "zuruecksetzen" stellt ihn wieder her."""
+    auftrag = lies_json(KANAL / "korrektur.json", None)
+    if not auftrag or not isinstance(auftrag.get("korrekturen"), list):
+        raise Fehler("Keine Korrekturen vom Cockpit gefunden (korrektur.json fehlt oder ist leer).")
+    if id_ and auftrag.get("id") and auftrag["id"] != id_:
+        raise Fehler("korrektur.json gehoert zu einem anderen Auftrag - bitte im Cockpit erneut uebertragen.")
+    idx = lade_index()
+    nach_id = {e.get("id"): k for k, e in idx.items()}
+    ergebnisse, ok = [], 0
+    for k in auftrag["korrekturen"][:500]:
+        if not isinstance(k, dict):
+            continue
+        did = str(k.get("id") or "")
+        schluessel = k.get("archiv") if k.get("archiv") in idx else nach_id.get(did)
+        if not schluessel:
+            ergebnisse.append({"id": did, "t": k.get("t"), "ok": False, "meldung": "nicht (mehr) im Verzeichnis"})
+            continue
+        e = idx[schluessel]
+        vorher = dict(e.get("korrektur_vorher") or {})
+        if k.get("zuruecksetzen"):
+            for feld, wert in vorher.items():
+                e[feld] = wert
+            e.pop("korrektur_vorher", None)
+            e.pop("korrigiert", None)
+            protokoll([f"KORREKTUR zurueckgesetzt  {schluessel}"])
+        else:
+            try:
+                neu = pruefe_korrektur(k.get("felder") or {})
+            except Fehler as x:
+                ergebnisse.append({"id": did, "t": k.get("t"), "ok": False, "meldung": str(x)})
+                continue
+            for feld, wert in neu.items():
+                if feld not in vorher:
+                    vorher[feld] = e.get(feld)
+                e[feld] = wert
+            e["korrektur_vorher"] = vorher
+            e["korrigiert"] = jetzt()
+            protokoll([f"KORREKTUR {', '.join(sorted(neu))}  {schluessel}"])
+        ergebnisse.append({"id": did, "t": k.get("t"), "ok": True})
+        ok += 1
+    speichere_index(idx)
+    try:
+        (KANAL / "korrektur.json").unlink()
+    except OSError:
+        pass
+    fehl = len(ergebnisse) - ok
+    print(f"  {ok} Korrektur(en) uebernommen" + (f", {fehl} nicht" if fehl else "") + ".")
+    return {"meldung": f"{ok} Korrektur(en) ins Verzeichnis uebernommen" + (f", {fehl} nicht" if fehl else "") + ".",
+            "korrekturen": ergebnisse, "ohne_warten": not fehl}
+
+
 BEFEHLE = {"test": cmd_test, "analyse": cmd_analyse, "ablegen": cmd_ablegen, "index": cmd_index, "nachlesen": cmd_nachlesen, "konsole": cmd_konsole,
-           "hausmeister": cmd_hausmeister, "sicherung": cmd_sicherung}
+           "hausmeister": cmd_hausmeister, "sicherung": cmd_sicherung, "korrigieren": cmd_korrigieren}
 
 
 def lies_aufruf(argv):

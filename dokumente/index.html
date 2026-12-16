@@ -85,6 +85,10 @@ body.prev-on #prev{display:grid;position:fixed;inset:0;z-index:50;background:#06
 .az-bar{position:sticky;bottom:0;z-index:4;background:linear-gradient(0deg,var(--bg) 70%,transparent);padding:14px 0 calc(8px + env(safe-area-inset-bottom));}
 .az-bar .in{background:#0b1a2e;border:1px solid #0ea5e9;border-radius:14px;padding:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;box-shadow:0 6px 24px #0008;}
 .az-bar .n{color:#fff;font-weight:700;font-size:13px;margin-right:4px;}
+.az-ed{background:var(--panel2);border:1px solid #0ea5e966;border-radius:12px;padding:12px;margin:4px 0 8px 28px;}
+.az-ed .g2{margin-bottom:8px;}
+.az-ed .f{color:#fca5a5;font-size:12px;margin:4px 0;}
+.az-s.korr{background:#a78bfa22;color:#c4b5fd;} .az-s.wartet{background:#f59e0b22;color:#fcd34d;}
 .az-erg{border:1px solid #22c55e66;background:#052e1a;border-radius:12px;padding:12px;margin-bottom:14px;font-size:13px;color:#bbf7d0;line-height:1.5;}
 .az-erg .f{color:#fca5a5;font-size:12px;margin-top:6px;}
 </style>
@@ -157,7 +161,7 @@ function reload(){if(!st.root)return Promise.resolve();
     /* Kassenbons für die Einkaufs-Statistik (Finanzen → Einkäufe) übernehmen */
     var ek=EINK.fromFile(C.getLocal("einkaeufe",null),a[3]);if(ek)C.save("einkaeufe",ek);
     st.vor=a[0]||{dateien:{},konfig:null};st.pdfs=a[2];
-    var idx=a[1],changed=false;
+    var idx=a[1],changed=false;st.befehle=idx&&Array.isArray(idx.befehle)?idx.befehle:null;
     if(idx&&Array.isArray(idx.dokumente)&&String(idx.aktualisiert||"")!==String(data.aktualisiert||"")){data.index=idx.dokumente;data.aktualisiert=idx.aktualisiert||"";changed=true;}
     var k=(idx&&idx.konfig)||(st.vor&&st.vor.konfig);if(k&&JSON.stringify(k)!==JSON.stringify(data.konfig)){data.konfig=k;changed=true;}
     var n=st.pdfs?st.pdfs.length:null;if(n!==data.eingang){data.eingang=n;changed=true;}
@@ -395,7 +399,7 @@ function vArzt(){var k=BHI.kategorie(bh,konfig()),L=azListe(),jetzt=Date.now();
     '<div class="note" style="margin-top:8px">Bayerische Beihilfe: Antrag innerhalb eines Jahres nach Rechnungsdatum, maßgeblich ist der Eingang bei der Beihilfestelle (BayBhV § 48 Abs. 6). Fristen der Versicherung stehen im Vertrag.</div></details>';
   if(!k)return '<div class="panel"><h3>🩺 Arztrechnungen</h3><div class="note">In der Ablage gibt es keine Kategorie mit „Arzt“ im Namen. Bitte die Kategorie wählen, in der die Arztrechnungen liegen.</div>'+einst+"</div>";
   var off=BHI.offene(bh,L),fr=BHI.fristen(bh,L,jetzt).filter(function(x){return x.rest!=null;}),erst=fr[0],pers=BHI.person(L,konfig());
-  var h=st.az.erg?azErgebnis():"";
+  var h=(st.az.erg?azErgebnis():"")+azKorrPanel();
   h+='<div class="panel"><h3>🩺 Arztrechnungen'+(pers?" – "+esc(pers):"")+'</h3><div class="note">Ordner <code>02_Archiv/Privat/'+esc(k)+'</code> – dorthin legt die Ablage sie schon automatisch. Hier siehst du, was eingereicht ist, und baust die Gesamtdatei zum Hochladen.</div>'+
     '<div class="az-k"><div><b>'+off.length+'</b><span>offen</span></div><div><b>'+BHI.eur(BHI.summe(off))+'</b><span>offen gesamt</span></div>'+
     '<div><b style="color:'+(erst?({vorbei:"#f87171",rot:"#f87171",gelb:"#fbbf24"}[BHI.stufe(erst.rest,bh)]||"#fff"):"#fff")+'">'+(erst?BHI.de(erst.ende):"–")+'</b><span>'+(erst?"nächstes Fristende"+(erst.rest<0?" (vorbei)":erst.rest<=60?" · in "+erst.rest+" Tagen":""):"keine offene Frist")+"</span></div></div>"+einst+"</div>";
@@ -414,12 +418,46 @@ function vArzt(){var k=BHI.kategorie(bh,konfig()),L=azListe(),jetzt=Date.now();
         return '<div class="az-r"><input type="checkbox" '+(st.az.sel[e.id]?"checked":"")+' onchange="D2.azSel(\''+e.id+'\',this.checked)">'+
           '<div class="l" onclick="D2.open(\''+e.id+'\')" title="PDF öffnen"><b>'+esc(D.titel(e))+"</b><div>"+D.de(e.datum)+(e.art?" · "+esc(e.art):"")+
           ' <span class="az-s '+z+'">'+BHI.STATUS[z].ic+" "+BHI.STATUS[z].n+(s.am&&!s.alt?" "+BHI.de(s.am):"")+"</span>"+
-          (fe?' <span class="az-s '+stf+'">Frist '+BHI.de(fe)+"</span>":"")+"</div></div>"+
-          '<div class="r">'+(b==null?'<span class="note">kein Betrag</span>':BHI.eur(b))+"</div></div>";}).join("")+"</div>";}
+          (fe?' <span class="az-s '+stf+'">Frist '+BHI.de(fe)+"</span>":"")+
+          (e._korr||e.korrigiert?' <span class="az-s korr" title="Von Hand korrigiert">✎ korrigiert</span>':"")+
+          (e._offen?' <span class="az-s wartet" title="'+(e._fx?esc(e._fx):"Wird am PC ins Verzeichnis übernommen")+'">'+(e._fx?"⚠ nicht übernommen":"⏳ Verzeichnis")+"</span>":"")+"</div></div>"+
+          '<div class="r">'+(b==null?'<span class="note" style="color:#fbbf24">kein Betrag</span>':BHI.eur(b))+
+          '<div><button class="mini" style="margin-top:4px" onclick="D2.azEd(\''+e.id+'\')" aria-label="Angaben korrigieren">✏️</button></div></div></div>'+
+          (st.az.ed===e.id?azEditor(e):"");}).join("")+"</div>";}
   var pk=Object.keys(bh.pakete).map(function(id){return bh.pakete[id];}).sort(function(a,b){return b.t-a.t;});
   if(pk.length)h+='<details class="panel"><summary class="note" style="cursor:pointer">📄 Erstellte Gesamtdateien ('+pk.length+")</summary>"+pk.map(function(p){
     return '<div class="row"><div class="l"><b>'+BHI.de(p.am)+" · "+p.n+" Beleg"+(p.n===1?"":"e")+"</b><div>"+esc(p.datei||"")+'</div></div><div class="r">'+BHI.eur(p.summe||0)+"</div></div>";}).join("")+"</details>";
   return h;}
+function azEditor(e){var roh=(data.index||[]).filter(function(x){return x.id===e.id;})[0]||e,b=BHI.betrag(e),fx=st.az.edFx||"";
+  var zur=!!(bh.korr[e.id]&&!bh.korr[e.id].zurueck)||!!roh.korrigiert;
+  return '<div class="az-ed"><div class="g2">'+
+    '<div><div class="lbl">Rechnungssteller</div><input class="inp" id="azAbs" value="'+esc(String(e.absender||"").replace(/_/g," "))+'" maxlength="120"></div>'+
+    '<div><div class="lbl">Betreff</div><input class="inp" id="azBet" value="'+esc(String(e.betreff||"").replace(/_/g," "))+'" maxlength="120"></div>'+
+    '<div><div class="lbl">Rechnungsdatum</div><input class="inp" id="azDat" type="date" value="'+esc(String(e.datum||"").slice(0,10))+'"></div>'+
+    '<div><div class="lbl">Betrag (€)</div><input class="inp" id="azBtr" inputmode="decimal" placeholder="z. B. 45,50" value="'+(b==null?"":String(b.toFixed(2)).replace(".",","))+'"></div></div>'+
+    (fx?'<div class="f">⚠ '+esc(fx)+"</div>":"")+
+    '<div class="note" style="margin-bottom:8px">Die PDF und ihr Dateiname bleiben, wie sie sind. Die Werte gelten sofort hier und in der Gesamtdatei; am PC kommen sie auch ins Verzeichnis der Ablage (Archiv, Steuer).</div>'+
+    '<div class="acts"><button class="mini on" onclick="D2.azEdOk(\''+e.id+'\')">✓ Speichern</button><button class="mini" onclick="D2.azEd(null)">Abbrechen</button>'+
+    (zur?'<button class="mini" onclick="D2.azEdZurueck(\''+e.id+'\')">↺ Ausgelesene Werte wiederherstellen</button>':"")+"</div></div>";}
+function azKorrPanel(){var n=BHI.korrOffen(bh).length;if(!n)return "";var fx=BHI.korrOffen(bh).filter(function(id){return bh.korr[id].fx;}).length;
+  var alt=st.befehle&&st.befehle.indexOf("korrigieren")<0;
+  return '<div class="panel" style="border-color:#f59e0b66"><b style="color:#fcd34d">✎ '+n+" Korrektur"+(n===1?"":"en")+" noch nicht im Verzeichnis der Ablage</b>"+
+    '<div class="note" style="margin:6px 0 '+(st.root?"10":"0")+'px">'+(fx?fx+" davon mit Fehler – Details am ⚠ der Zeile. ":"")+
+    (!st.root?"Sie gelten hier schon. Ins Verzeichnis kommen sie, sobald du sie am PC überträgst.":alt?"Dein Ablage-Skript kennt das Übertragen noch nicht: unter ⚙️ Einrichtung die neue cockpit_ablage.py herunterladen und neben ablage.py legen.":"Am PC überträgt das Ablage-Skript sie ins Verzeichnis – dann zeigen auch Archiv und Steuer die richtigen Werte.")+"</div>"+
+    (st.root&&!alt?'<button class="mini on" onclick="D2.azKorrUeb()">⇪ Jetzt übertragen</button>':"")+"</div>";}
+function azKorrUebertragen(){var ids=BHI.korrOffen(bh);if(!ids.length||!st.root||st.run)return;
+  if(st.befehle&&st.befehle.indexOf("korrigieren")<0){render();return;}
+  var id=D.newId(),auftrag=BHI.korrAuftrag(bh,id);
+  D.writeJSON(st.root,"_cockpit/korrektur.json",auftrag).then(function(){
+    st.run={cmd:"korrigieren",label:"Korrekturen ins Verzeichnis übernehmen",msg:"Wird gestartet …",i:0,n:0};render();D.start("korrigieren",id);
+    var p=D.poll(st.root,id,function(s){st.run.msg=s.meldung||"läuft …";render();},3*60000);st.run.p=p;
+    return p.then(function(s){st.run=null;
+      if(s.status==="fertig"){var r=BHI.korrErgebnis(bh,s.ergebnis&&s.ergebnis.korrekturen);persistBh();
+        flash((r.fehl?"⚠ ":"✓ ")+r.ok+" Korrektur"+(r.ok===1?"":"en")+" im Verzeichnis"+(r.fehl?", "+r.fehl+" nicht übernommen":""),!!r.fehl);}
+      else if(s.status==="timeout")flash("⚠ Keine Rückmeldung vom PC. Ist die neue cockpit_ablage.py schon neben ablage.py? (⚙️ Einrichtung → Download)",true);
+      else if(s.status==="fehler")flash("⚠ "+(s.meldung||"Fehler beim Übertragen"),true);
+      render();return reload();});})
+  .catch(function(e){flash("⚠ Korrekturen konnten nicht geschrieben werden: "+(e.message||e),true);});}
 function azErgebnis(){var r=st.az.erg;
   return '<div class="az-erg">✓ <b>Gesamtdatei erstellt</b>: '+r.n+" Beleg"+(r.n===1?"":"e")+", "+r.seiten+" Seiten, Summe "+BHI.eur(r.summe)+
     (r.pfad?'<br><span class="note" style="color:#86efac">Gespeichert unter <code>'+esc(r.pfad)+"</code></span>":"")+
@@ -559,6 +597,19 @@ window.D2={
   zuReset:function(did){var e=data.index.filter(function(x){return x.id===did;})[0];if(!e)return;var zu=C.getLocal("zuordnung",null),ab=D.abgelehnt(zu,data.index,e);
     C.save("zuordnung",D.zuZurueck(zu,ab));st.bz=null;flash("✓ "+ab.length+" Ablehnungen zurückgesetzt – neu zugeordnet");},
   zu:function(tid,did,ok){var z=D.zuNorm(C.getLocal("zuordnung",null));z.paare[tid+"|"+did]={ok:!!ok,t:Date.now()};C.save("zuordnung",z);st.bz=null;flash(ok?"Zuordnung bestätigt ✓":"Zuordnung gelöst – kommt nicht wieder");},fbon:function(){st.fbon=!st.fbon;render();},more:function(){st.limit+=60;render();},
+  azEd:function(id){st.az.ed=st.az.ed===id?null:id;st.az.edFx="";render();},
+  azEdOk:function(id){var roh=(data.index||[]).filter(function(x){return x.id===id;})[0];if(!roh)return;
+    var v=function(k){var el=document.getElementById(k);return el?el.value:"";};
+    var fx=BHI.korrigieren(bh,roh,{absender:v("azAbs"),betreff:v("azBet"),datum:v("azDat"),betrag:v("azBtr")},Date.now());
+    if(fx){st.az.edFx=fx;render();return;}
+    persistBh();st.az.ed=null;st.az.edFx="";
+    if(st.root&&!st.run&&!(st.befehle&&st.befehle.indexOf("korrigieren")<0)){azKorrUebertragen();return;}
+    flash(st.root?"✓ Gespeichert":"✓ Gespeichert – kommt beim nächsten Übertragen am PC ins Verzeichnis");},
+  azEdZurueck:function(id){var roh=(data.index||[]).filter(function(x){return x.id===id;})[0];if(!roh)return;
+    if(!confirm("Die von Hand eingetragenen Werte verwerfen und wieder die ausgelesenen verwenden?"))return;
+    BHI.zuruecksetzen(bh,roh,Date.now());persistBh();st.az.ed=null;
+    if(st.root&&!st.run&&!(st.befehle&&st.befehle.indexOf("korrigieren")<0)){azKorrUebertragen();return;}flash("✓ Zurückgesetzt");},
+  azKorrUeb:function(){azKorrUebertragen();},
   azF:function(f){st.az.f=f;st.az.sel={};render();},
   azSel:function(id,an){if(an)st.az.sel[id]=true;else delete st.az.sel[id];azLeiste();},
   azAlle:function(an){azSicht(azListe()).forEach(function(e){if(an)st.az.sel[e.id]=true;else delete st.az.sel[e.id];});render();},
