@@ -454,7 +454,7 @@ function vHiit(){
       opts+='<option value="__new">✏️ Eigene Übung anlegen …</option>';
       h+='<div class="hx"><span class="no">'+(i+1)+'</span><span class="dot" style="background:'+H.GCOL[e.m]+'"></span><span class="nm"><select onchange="T.hPick('+i+',this.value)" aria-label="Übung '+(i+1)+'">'+opts+"</select>"+(tags.length?'<span class="tags">'+tags.map(function(t){return '<span class="tag">'+t+"</span>";}).join("")+"</span>":"")+'</span><button class="x" onclick="T.hSwap('+i+')" title="Andere Übung" aria-label="Tauschen">🔄</button><button class="x" onclick="T.hRm('+i+')" aria-label="Entfernen">✕</button></div>';});
     h+='<div class="legend">'+Object.keys(H.GROUPS).map(function(g){return '<span><i style="background:'+H.GCOL[g]+'"></i>'+H.GROUPS[g]+"</span>";}).join("")+"</div>";
-    h+='<div class="row2" style="margin-top:12px"><button class="btn ghost" onclick="T.hAdd()">＋ Übung</button><button class="btn ghost" onclick="T.hBuild()">🎲 Neu mischen</button></div>';
+    h+='<div class="row2" style="margin-top:12px"><button class="btn ghost" onclick="T.hAdd()">＋ Übung</button><button class="btn ghost" onclick="T.hMix()" title="Dieselben Übungen in neuer Reihenfolge">🔀 Reihenfolge mischen</button></div>';
     if(!SA){var dtn=(d.tn||[]).filter(tnById),lt=lastTn();h+='<div class="lbl" style="margin-top:12px">👥 Wer ist dabei?'+(dtn.length?" ("+dtn.length+")":"")+"</div>"+tnChips(dtn,"T.hTn")+
       (!dtn.length&&lt.length?'<button class="mini" onclick="T.hTnLast()">wie letztes Mal: '+C.esc(lt.map(tnName).join(", "))+"</button>":"");}
     h+='<button class="btn amb full" style="margin-top:10px;font-size:17px;padding:16px" onclick="T.hStart()">▶ Start</button>';
@@ -870,7 +870,11 @@ Object.assign(window.T,{
   hVoice:function(v){hset("voice",typeof v==="boolean"?v:!hcfg().voice);render();},
   
   hReset:function(){var c=hcfg();["work","rest","rounds","prep"].forEach(function(k){c[k]=HDEF[k];});c.t=Date.now();data.hiitCfg=c;persist();render();},
-  hBuild:function(){var c=hcfg(),alt=draft();st.hd={tn:(alt.tn||[]).slice(),mode:c.mode,focus:c.focus,list:H.build({mode:c.mode,focus:c.focus,n:Math.min(nMax(c.mode),Math.max(8,c.n)),bench:c.bench,gear:c.gear,recent:recentHiit()})};saveDraft();render();
+  hMix:function(){var d=draft();if((d.list||[]).length<2)return;d.list=H.reorder(d.list,d.mode);saveDraft();render();flash("🔀 Neue Reihenfolge – dieselben Übungen");},
+  hBuild:function(){var c=hcfg(),alt=draft();
+    /* Schutz vor versehentlichem Ersetzen: nur fragen, wenn schon ein Training zusammengestellt ist */
+    if((alt.list||[]).length&&!confirm("Neues Training erstellen?\n\nDie aktuellen "+alt.list.length+" Übungen werden durch eine neue Auswahl ersetzt.\n\nNur die Reihenfolge ändern: „🔀 Reihenfolge mischen“."))return;
+    st.hd={tn:(alt.tn||[]).slice(),mode:c.mode,focus:c.focus,list:H.build({mode:c.mode,focus:c.focus,n:Math.min(nMax(c.mode),Math.max(8,c.n)),bench:c.bench,gear:c.gear,recent:recentHiit()})};saveDraft();render();
     var el=document.querySelectorAll(".panel")[1];if(el)el.scrollIntoView({behavior:"smooth",block:"start"});},
   hSwap:function(i){var d=draft(),nn=H.swap(d.list,i,hopt());if(!nn){flash("Keine weitere passende Übung gefunden",true);return;}d.list[i]=nn;saveDraft();render();},
   hPick:function(i,v){if(v==="__new"){T.hcOpen(i);return;}var d=draft();d.list[i]=v;saveDraft();render();},

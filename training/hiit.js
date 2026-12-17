@@ -140,6 +140,16 @@ function build(opt){
   else list=arrange(pickBody(n,focus,o));
   return list.map(function(e){return e.n;});
 }
+/* Nur die Reihenfolge neu mischen – dieselben Übungen, nach denselben Regeln wie beim Erstellen
+   (keine zwei aus derselben Hauptgruppe hintereinander, Geräte-Übungen gleichmäßig verteilt). Liefert möglichst eine andere Reihenfolge. */
+function reorder(names,mode){var items=(names||[]).map(function(n){return {n:n,e:find(n)};});if(items.length<2)return (names||[]).slice();
+  var m=function(x){return {n:x.n,m:x.e.m,gear:x.e.gear};},alle=items.map(m),best=null;
+  for(var t=0;t<20;t++){var out;
+    if(mode==="bank"||mode==="stationen"){var body=alle.filter(function(x){return !x.gear;}),ex=alle.filter(function(x){return x.gear;});
+      out=ex.length&&body.length?spread(arrange(body),mode==="bank"?shuffle(ex):arrange(ex)):arrange(alle);}
+    else out=arrange(alle);
+    var r=out.map(function(x){return x.n;});best=r;if(r.join("|")!==names.join("|"))break;}
+  return best;}
 /* Mögliche Übungen für einen Platz (für Tauschen / Auswahl) */
 function slotPool(list,i,opt){var cur=find(list[i]),used={};list.forEach(function(n,j){if(j!==i)used[n]=1;});
   var focus=opt.focus||"gesamt",mode=opt.mode||"eigen",a;
@@ -224,6 +234,6 @@ function Timer(cfg,list,onTick,onEnd){
 }
 
 window.HIIT={CAT:CAT,GEARS:GEARS,GEAR_ICON:GEAR_ICON,GROUPS:GROUPS,GCOL:GCOL,FOCI:FOCI,MODES:MODES,
-  find:find,build:build,swap:swap,slotPool:slotPool,segments:segments,totalSecs:totalSecs,Timer:Timer,SND:SND,say:say,
+  find:find,build:build,reorder:reorder,swap:swap,slotPool:slotPool,segments:segments,totalSecs:totalSecs,Timer:Timer,SND:SND,say:say,
   setVoice:function(v){voiceOn=!!v;},setCustom:setCustom,setGear:setGear,isBaseGear:isBaseGear,BASE_GEARS:BASE_GEARS};
 })();
