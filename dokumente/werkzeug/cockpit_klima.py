@@ -20,7 +20,11 @@ Aufruf:
   python cockpit_klima.py                 einmal messen und hochladen
   python cockpit_klima.py --test          nur messen und anzeigen, nichts hochladen
   python cockpit_klima.py --bridge 192.168.x.x
-                                          eine (weitere) Bridge anmelden – runden Knopf drücken
+                                          eine (weitere) Bridge anmelden – runden Knopf drücken.
+                                          Ist es eine schon bekannte Bridge mit neuer IP-Adresse,
+                                          wird nur die Adresse geändert (kein Knopf nötig).
+Hat eine Bridge eine neue IP-Adresse bekommen (z. B. nach einem Routerwechsel), sucht das Skript
+sie selbst wieder (über discovery.meethue.com) und trägt die neue Adresse in hue_config.json ein.
 Stündlich läuft es über die Aufgabe „Cockpit Raumklima“ (Cockpit-Raumklima-einrichten.bat).
 """
 
@@ -55,6 +59,8 @@ CONFIG_DATEI = HIER / "hue_config.json"
 LOG_DATEI = HIER / "klima.log"
 DATEI = "klima.json"           # im Daten-Repo
 STANDARD_REPO = "realembo88/cockpit-daten"
+SUCHE_URL = "https://discovery.meethue.com/"   # Philips: IP-Adressen der Bridges im eigenen Heimnetz
+SUCHE_ABSTAND = 1800                           # höchstens alle 30 Min. fragen (Philips begrenzt die Abfragen)
 TAGE_STUNDENWERTE = 62         # ältere Tage werden zu Tageswerten (min, max, Mittel) zusammengefasst
 
 # Die Bridge nutzt ein selbstsigniertes Zertifikat → Prüfung nur für die Bridge (Heimnetz) abschalten.
@@ -78,12 +84,12 @@ def log(text):
 
 
 # ---------------------------------------------------------------- Hue
-def http_json(url, daten=None, header=None, bridge=False, methode=None):
+def http_json(url, daten=None, header=None, bridge=False, methode=None, timeout=15):
     anfrage = urllib.request.Request(url, headers=header or {}, method=methode)
     if daten is not None:
         anfrage.data = json.dumps(daten).encode("utf-8")
         anfrage.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(anfrage, timeout=15, context=BRIDGE_SSL if bridge else None) as antwort:
+    with urllib.request.urlopen(anfrage, timeout=timeout, context=BRIDGE_SSL if bridge else None) as antwort:
         return json.loads(antwort.read().decode("utf-8"))
 
 
@@ -98,8 +104,56 @@ def config_laden():
     return {"bridges": []}
 
 
+def config_speichern(cfg):
+    CONFIG_DATEI.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+
+def schluessel_gilt(ip, schluessel):
+    """True, wenn unter dieser IP eine Bridge antwortet, die diesen Schlüssel kennt (der Schlüssel gilt nur an seiner Bridge)."""
+    try:
+        http_json(f"https://{ip}/clip/v2/resource/bridge", header={"hue-application-key": schluessel}, bridge=True, timeout=6)
+        return True
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+
+
+def bridges_im_netz(cfg):
+    """IP-Adressen der Hue Bridges im eigenen Heimnetz laut Philips – höchstens alle 30 Min. neu gefragt."""
+    if time.time() - cfg.get("suche_t", 0) < SUCHE_ABSTAND:
+        return list(cfg.get("suche_ips") or [])
+    try:
+        liste = http_json(SUCHE_URL, timeout=10)
+    except (urllib.error.URLError, OSError, ValueError):
+        liste = []
+    ips = [x.get("internalipaddress") for x in (liste if isinstance(liste, list) else []) if x.get("internalipaddress")]
+    cfg["suche_t"], cfg["suche_ips"] = int(time.time()), ips
+    return ips
+
+
+def wiederfinden(cfg, b):
+    """Sucht eine nicht erreichbare Bridge unter einer anderen IP. Liefert die neue IP oder None."""
+    belegt = {x.get("ip") for x in cfg["bridges"] if x is not b}
+    for ip in bridges_im_netz(cfg):
+        if ip and ip != b.get("ip") and ip not in belegt and schluessel_gilt(ip, b["schluessel"]):
+            return ip
+    return None
+
+
 def bridge_anmelden(ip):
-    """Registriert das Skript an einer Bridge (runder Knopf). Speichert den Schlüssel in hue_config.json."""
+    """Registriert das Skript an einer Bridge (runder Knopf). Speichert den Schlüssel in hue_config.json.
+    Kennt eine schon eingerichtete Bridge ihren Schlüssel unter dieser IP, ist sie nur umgezogen: dann nur die IP ändern."""
+    cfg = config_laden()
+    for b in cfg["bridges"]:
+        if schluessel_gilt(ip, b["schluessel"]):
+            if b.get("ip") == ip:
+                print(f"Bridge {ip} ist schon eingerichtet.")
+            else:
+                print(f"Bridge {ip} war bisher unter {b.get('ip')} eingetragen – Adresse geändert, kein Knopf nötig.")
+                log(f"Bridge umgezogen: {b.get('ip')} → {ip} (von Hand)")
+                cfg["bridges"] = [x for x in cfg["bridges"] if x is b or x.get("ip") != ip]
+                b["ip"] = ip
+                config_speichern(cfg)
+            return True
     print(f"Bitte jetzt den runden Knopf auf der Bridge {ip} drücken ...")
     for _ in range(30):
         try:
@@ -111,7 +165,7 @@ def bridge_anmelden(ip):
         if "success" in eintrag:
             cfg = config_laden()
             cfg["bridges"] = [b for b in cfg["bridges"] if b.get("ip") != ip] + [{"ip": ip, "schluessel": eintrag["success"]["username"]}]
-            CONFIG_DATEI.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+            config_speichern(cfg)
             print("  Verbindung hergestellt und in hue_config.json gespeichert.")
             return True
         if eintrag.get("error", {}).get("type") != 101:  # 101 = Knopf noch nicht gedrückt
@@ -197,7 +251,16 @@ def alle_lesen(cfg):
     out, fehler, lampen, gelesen = [], [], [], []
     for b in cfg["bridges"]:
         try:
-            bname, werte, lp = bridge_lesen(b)
+            try:
+                bname, werte, lp = bridge_lesen(b)
+            except (urllib.error.URLError, OSError, ValueError, KeyError) as weg:   # auch fremdes Gerät unter der alten IP
+                neu = wiederfinden(cfg, b)
+                if not neu:
+                    raise weg
+                log(f"Bridge umgezogen: {b.get('ip')} → {neu} – Adresse in hue_config.json geändert.")
+                b["ip"] = neu
+                bname, werte, lp = bridge_lesen(b)
+            b["hue_name"] = bname.strip()
             for w in werte:
                 w["bridge"] = bname
             for l in lp:
@@ -205,6 +268,7 @@ def alle_lesen(cfg):
             out += werte
             lampen += lp
             gelesen.append(bname)
+            print(f"  Bridge „{bname}“ unter {b.get('ip')}: {len(werte)} Melder")
         except urllib.error.HTTPError as e:
             fehler.append(f"Bridge {b.get('ip')}: " + ("Zugangsschlüssel ungültig – mit --bridge neu anmelden" if e.code in (401, 403) else f"Fehler {e.code}"))
         except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
@@ -328,7 +392,13 @@ def main():
     if not cfg["bridges"]:
         log("FEHLER: Keine Bridge eingerichtet – hue_config.json neben das Skript legen oder mit --bridge 192.168.x.x anmelden.")
         return 1
+    vorher = json.dumps(cfg, sort_keys=True)
     werte, fehler, lampen, gelesen = alle_lesen(cfg)
+    if json.dumps(cfg, sort_keys=True) != vorher:
+        try:
+            config_speichern(cfg)
+        except OSError as e:
+            log(f"WARNUNG: hue_config.json nicht gespeichert: {e}")
     for f in fehler:
         log("WARNUNG: " + f)
     if not werte:
