@@ -590,7 +590,9 @@ function jq(x){return esc(String(x).replace(/\\/g,"\\\\").replace(/'/g,"\\'"));}
 function belegCheck(r){var f=HS.belegFehlt(data,st.y),alle=r.pos.filter(function(p){var o=HS.kostObj(data,st.y,p.k,false);return p.betrag>0||HS.belegSumme(o).anz;}).length;
   if(!alle&&!f.length)return "";var n=r.pos.filter(function(p){return HS.belegSumme(HS.kostObj(data,st.y,p.k,false)).anz;}).length;
   return '<div class="panel" style="border-color:'+(f.length?"#38bdf855":"#22c55e55")+'"><b style="font-size:13px;color:'+(f.length?"#7dd3fc":"#4ade80")+'">📎 Belege '+st.y+": "+n+" von "+Math.max(alle,n+f.length)+" Kostenarten belegt</b>"+
-    (f.length?'<div class="chk">Noch ohne Beleg: '+f.map(function(p){return esc(p.n);}).join(", ")+'. Vorschläge stehen direkt bei der Kostenart; mit „＋ Beleg suchen“ findest du jedes Dokument im Archiv.</div>':'<div class="chk">Alle Kostenarten haben einen Beleg. ✓</div>')+"</div>";}
+    (f.length?'<div class="chk">Noch ohne Beleg: '+f.map(function(p){return esc(p.n);}).join(", ")+'. Vorschläge stehen direkt bei der Kostenart; mit „＋ Beleg suchen“ findest du jedes Dokument im Archiv.</div>':'<div class="chk">Alle Kostenarten haben einen Beleg. ✓</div>')+kopieHinweis()+"</div>";}
+function kopieHinweis(){var v=HS.belegVerzeichnis(data,st.y,window.DOKS?DOKS.index():[]),k=HS.belegKopien(v),ids={};v.forEach(function(r){ids[r.id]=1;});var n=Object.keys(ids).length;if(!n)return "";
+  return '<div class="chk">📎 Als Kopie in der Abrechnung: '+k.length+" von "+n+" Belegen. Auf Kopien sind z. B. Kunden- und Vertragsnummern oder Bankdaten zu sehen – einzelne Belege mit „Kopie“ abwählen.</div>";}
 function belegBlock(p,BX){if(!BX)return "";var k=jq(p.k),o=HS.kostObj(data,st.y,p.k,false)||{},L=HS.belegLinks(o),S=HS.belegSumme(o),h='<div class="bl">';
   if(L.length){var diff=o.manuell&&S.n&&Math.abs(S.summe-p.betrag)>=0.01;
     h+='<div class="bl-h">📎 '+L.length+(L.length===1?" Beleg":" Belege")+(S.n?" · Summe "+eur(S.summe):"")+(S.offen?" · "+S.offen+" ohne Betrag":"")+
@@ -598,6 +600,7 @@ function belegBlock(p,BX){if(!BX)return "";var k=jq(p.k),o=HS.kostObj(data,st.y,
     L.forEach(function(x){var e=BX.by[x.id],z=e&&BX.zu&&BX.zu.doc[x.id],tot=e?HS.belegBetrag(e):null,id=jq(x.id);
       h+='<div class="bl-r"><div class="l">'+esc(x.ti||"Dokument")+'<div class="s">'+de(x.d)+(tot!=null&&x.b!=null&&Math.abs(tot-x.b)>0.01?" · Anteil von "+eur(tot):"")+(z&&z.art!=="vorschlag"?" · 💶 bezahlt "+de(z.t.d):"")+(!e?" · nicht mehr im Archiv":"")+"</div></div>"+
         '<input class="inp" inputmode="decimal" placeholder="Betrag" value="'+(x.b!=null?C.num(x.b,2):"")+'" onchange="H2.bAnteil(\''+k+'\',\''+id+'\',this.value)">'+
+        (e?'<button class="mini'+(x.kopie!==false?" ok":"")+'" title="'+(x.kopie!==false?"Liegt der Abrechnung als Kopie bei – antippen zum Abwählen":"Keine Kopie in der Abrechnung – antippen zum Beilegen")+'" onclick="H2.bKopie(\''+k+'\',\''+id+'\','+(x.kopie===false?1:0)+')">'+(x.kopie!==false?"📎 Kopie":"Kopie")+"</button>":"")+
         (e?'<button class="mini" title="Öffnen" onclick="H2.docOpen(\''+id+'\')">📄</button>':"")+'<button class="mini" title="Verknüpfung lösen" onclick="H2.bLoes(\''+k+'\',\''+id+'\')">✕</button></div>';});}
   HS.belegVorschlaege(data,st.y,p.k,BX.idx,3).forEach(function(v){var id=jq(v.e.id);
     h+='<div class="bl-v">💡 '+esc(DOKS.titel(v.e))+' <span style="color:var(--muted)">('+DOKS.de(v.e.datum)+(v.betrag!=null?" · "+eur(v.betrag):" · ohne Betrag")+(v.hinweis?" · "+esc(v.hinweis):"")+")</span>"+
@@ -751,7 +754,8 @@ function docHtml(id){
   h+="<p>"+(s.saldo>=0?A.ueberw+" den Nachzahlungsbetrag innerhalb von "+esc(e.frist||"30")+" Tagen nach Zugang dieser Abrechnung"+(e.bank?" auf folgendes Konto: "+esc(e.bank):"")+".":"Das Guthaben erstatten wir "+A.dir+" innerhalb von "+esc(e.frist||"30")+" Tagen bzw. verrechnen es nach Absprache.")+"</p>";
   if(nv.betrag)h+="<p>Auf Grundlage dieser Abrechnung passen wir die monatliche Betriebskostenvorauszahlung "+(nv.ab?"ab "+de(nv.ab)+" ":"")+"auf <b>"+raw(+nv.betrag)+"</b> an (§ 560 Abs. 4 BGB).</p>";
   h+='<p style="margin-top:26px">'+A.gruss+'</p><p style="margin-top:34px">'+esc(vm[0]||"")+"</p>";
-  h+='<p class="sub" style="margin-top:22px">Anlage: Erläuterungen und Hinweise zur Abrechnung</p>';
+  var bv=HS.belegVerzeichnis(data,st.y,window.DOKS?DOKS.index():[]),kop=HS.belegKopien(bv);
+  h+='<p class="sub" style="margin-top:22px">Anlagen: Erläuterungen und Hinweise zur Abrechnung'+(bv.length?", Belegverzeichnis":"")+(kop.length?", Kopien von "+kop.length+(kop.length===1?" Beleg":" Belegen"):"")+"</p>";
   /* Anlage: beim Drucken immer auf einer neuen Seite */
   var notes=r.pos.filter(function(p){return p.betrag&&p.info;});
   h+='<div class="seite2"><div class="sub">Betriebskostenabrechnung '+st.y+" · Wohnung "+esc(s.unit)+" · Anlage</div><h2>Erläuterungen</h2>";
@@ -760,13 +764,56 @@ function docHtml(id){
   notes.forEach(function(p){h+="<p><b>"+esc(p.n)+":</b> "+esc(p.info)+"</p>";});
   h+='<div class="box"><b>Hinweise zu den Verteilerschlüsseln:</b> Flächenabhängige Kosten werden nach Wohnfläche und Nutzungstagen verteilt (Gesamtfläche '+C.num(r.F,2)+" m², "+r.D+" Tage). Wasser und Abwasser werden nach Personentagen verteilt (Personen × Tage aller Wohnungen; die Ferienwohnung nach tatsächlicher Belegung"+(j.fewoFix!=null&&j.fewoFix!==""?", hier pauschal "+esc(j.fewoFix)+" Person pro Tag":" laut Buchungssystem: Nächte × Gäste")+"). Der Strom wird nach dem Zähler "+A.deiner+" Wohnung abgerechnet. "+
     "Die Rechnungen und Belege "+A.kann+" nach Terminabsprache einsehen. Einwendungen gegen diese Abrechnung sind spätestens bis zum Ablauf des zwölften Monats nach Zugang mitzuteilen (§ 556 Abs. 3 BGB).</div>";
-  var bv=[];r.pos.filter(function(p){return p.betrag;}).forEach(function(p){HS.belegLinks(HS.kostObj(data,st.y,p.k,false)).sort(function(a,b){return String(a.d).localeCompare(String(b.d));}).forEach(function(x){bv.push({p:p,x:x});});});
-  if(bv.length)h+='<h2 style="margin-top:30px">Anlage: Belegverzeichnis '+st.y+'</h2><table><tr><th>Kostenart</th><th>Beleg</th><th>Datum</th><th class="r">Betrag</th></tr>'+
-    bv.map(function(q){return "<tr><td>"+esc(q.p.n)+"</td><td>"+esc(q.x.ti||"")+"</td><td>"+de(q.x.d)+'</td><td class="r">'+(q.x.b!=null?raw(+q.x.b):"–")+"</td></tr>";}).join("")+
-    '</table><p class="sub" style="margin-top:6px">Die Belege können nach Terminabsprache eingesehen werden.</p>';
+  if(bv.length){var mitNr=kop.length>0,versch=bv.some(function(q){return q.gesamt!=null&&q.b!=null&&Math.abs(q.gesamt-q.b)>=0.01;});
+    h+='<h2 style="margin-top:30px">Anlage: Belegverzeichnis '+st.y+"</h2><table><tr>"+(mitNr?'<th>Nr.</th>':"")+"<th>Kostenart</th><th>Rechnungssteller / Beleg</th><th>Datum</th>"+(versch?'<th class="r">Rechnungsbetrag</th>':"")+'<th class="r">angesetzt</th></tr>'+
+    bv.map(function(q){return "<tr>"+(mitNr?"<td>"+(q.nr||"–")+"</td>":"")+"<td>"+esc(q.n)+"</td><td>"+esc(q.ti||"")+"</td><td>"+de(q.d)+"</td>"+(versch?'<td class="r">'+(q.gesamt!=null?raw(q.gesamt):"–")+"</td>":"")+'<td class="r">'+(q.b!=null?raw(q.b):"–")+"</td></tr>";}).join("")+"</table>"+
+    '<p class="sub" style="margin-top:6px">'+(mitNr?"Die Belege mit Nummer liegen als Kopie bei (Anlage „Belegkopien“, in dieser Reihenfolge). ":"")+
+      (versch?"Weicht der angesetzte Betrag vom Rechnungsbetrag ab, enthält der Beleg auch andere oder nicht umlagefähige Kosten; angesetzt ist nur der umlagefähige Anteil. ":"")+
+      "Alle Originalbelege können nach Terminabsprache eingesehen werden.</p>";}
   h+="</div></div>";
   return h;
 }
+
+/* ---------- Belegkopien als PDF (pdf-lib, nur am PC mit verbundenem Ablage-Ordner) ---------- */
+var PDFLIB="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",pdfLaden=null;
+function pdfLib(){if(window.PDFLib)return Promise.resolve(window.PDFLib);if(pdfLaden)return pdfLaden;
+  pdfLaden=new Promise(function(ok,fail){var sc=document.createElement("script");sc.src=PDFLIB;
+    sc.onload=function(){window.PDFLib?ok(window.PDFLib):fail(new Error("PDF-Werkzeug nicht verfügbar"));};
+    sc.onerror=function(){pdfLaden=null;fail(new Error("PDF-Werkzeug konnte nicht geladen werden (offline?)"));};document.head.appendChild(sc);});return pdfLaden;}
+/* Standardschriften kennen nur WinAnsi */
+function ansi(t){return String(t==null?"":t).replace(/_/g," ").replace(/[–—]/g,"-").replace(/[^\x20-\x7e\xa0-\xff€„“”‚‘’…•]/g,"?");}
+function kurz(t,font,size,max){t=ansi(t);if(font.widthOfTextAtSize(t,size)<=max)return t;while(t.length>1&&font.widthOfTextAtSize(t+"…",size)>max)t=t.slice(0,-1);return t+"…";}
+/* kop: HS.belegKopien(…); vorne: ArrayBuffer der gespeicherten Abrechnung (oder null). Ergebnis {bytes,n,seiten,fehler:[{r,msg}]} */
+async function belegPdf(kop,info,vorne){var L=await pdfLib(),root=await DOKS.root(true);
+  if(!root)throw new Error("Der Ablage-Ordner ist auf diesem Gerät nicht verbunden (Dokumente → Einrichtung). Belegkopien gehen nur am PC.");
+  var pdf=await L.PDFDocument.create(),font=await pdf.embedFont(L.StandardFonts.Helvetica),fett=await pdf.embedFont(L.StandardFonts.HelveticaBold),grau=L.rgb(0.35,0.35,0.35);
+  pdf.setTitle(ansi(info.titel+(info.wohnung?" - "+info.wohnung:"")));pdf.setProducer("Cockpit");pdf.setCreator("Cockpit");
+  if(vorne){var a;try{a=await L.PDFDocument.load(vorne,{ignoreEncryption:true});}catch(x){throw new Error("Die gewählte Datei ist keine lesbare PDF.");}
+    (await pdf.copyPages(a,a.getPageIndices())).forEach(function(pg){pdf.addPage(pg);});}
+  var quellen=[],fehler=[];
+  for(var i=0;i<kop.length;i++){var r=kop[i];try{var f=await DOKS.file(root,r.archiv);quellen.push({r:r,doc:await L.PDFDocument.load(await f.arrayBuffer(),{ignoreEncryption:true})});}
+    catch(x){fehler.push({r:r,msg:(x&&x.message)||String(x)});}}
+  if(!quellen.length)throw new Error("Keiner der Belege ließ sich aus dem Ablage-Ordner lesen.");
+  /* Deckblatt der Anlage */
+  var W=595.28,H=841.89,X=50,RR=W-50,y,seite;
+  function kopf(erste){seite=pdf.addPage([W,H]);y=H-60;
+    if(erste){seite.drawText(ansi(info.titel),{x:X,y:y,size:15,font:fett});y-=20;if(info.wohnung){seite.drawText(ansi(info.wohnung),{x:X,y:y,size:11,font:font});y-=16;}
+      seite.drawText(ansi("Kopien von "+quellen.length+" Beleg"+(quellen.length===1?"":"en")+" in der Reihenfolge des Belegverzeichnisses. Die Originale können nach Terminabsprache eingesehen werden."),{x:X,y:y,size:9,font:font,color:grau});y-=26;}
+    else{seite.drawText(ansi(info.titel+" (Fortsetzung)"),{x:X,y:y,size:11,font:fett});y-=24;}
+    [["Nr.",X],["Datum",X+32],["Kostenart",X+100],["Rechnungssteller / Beleg",X+230]].forEach(function(c){seite.drawText(c[0],{x:c[1],y:y,size:9,font:fett});});
+    y-=6;seite.drawLine({start:{x:X,y:y},end:{x:RR,y:y},thickness:0.6,color:grau});y-=14;}
+  kopf(true);
+  quellen.forEach(function(q){if(y<60)kopf(false);var r=q.r;
+    seite.drawText(String(r.nr),{x:X,y:y,size:9,font:font});seite.drawText(ansi(de(r.d)),{x:X+32,y:y,size:9,font:font});
+    seite.drawText(kurz(r.arten.join(", "),font,9,124),{x:X+100,y:y,size:9,font:font});seite.drawText(kurz(r.ti,font,9,RR-X-230),{x:X+230,y:y,size:9,font:font});y-=15;});
+  /* Belege, jede Seite oben mit „Beleg Nr. …“ gekennzeichnet */
+  for(var j=0;j<quellen.length;j++){var q=quellen[j];
+    try{var pages=await pdf.copyPages(q.doc,q.doc.getPageIndices());
+      pages.forEach(function(pg,ix){pdf.addPage(pg);var rot=pg.getRotation().angle%360;if(rot)return;var sz=pg.getSize(),t=kurz("Beleg Nr. "+q.r.nr+" - "+q.r.arten.join(", ")+(pages.length>1?" (Seite "+(ix+1)+"/"+pages.length+")":""),font,8,sz.width-40),tw=font.widthOfTextAtSize(t,8);
+        pg.drawRectangle({x:sz.width-tw-22,y:sz.height-17,width:tw+12,height:12,color:L.rgb(1,1,1),opacity:0.9});pg.drawText(t,{x:sz.width-tw-16,y:sz.height-14,size:8,font:font,color:L.rgb(0.2,0.2,0.2)});});q.ok=true;}
+    catch(x){fehler.push({r:q.r,msg:(x&&x.message)||String(x)});}}
+  var n=quellen.filter(function(q){return q.ok;}).length;if(!n)throw new Error("Keiner der Belege ließ sich übernehmen.");
+  return {bytes:await pdf.save(),n:n,seiten:pdf.getPageCount(),fehler:fehler};}
 
 /* ---------- Aktionen ---------- */
 function pnum(v){var n=C.parseNum(v);return isNaN(n)?null:n;}
@@ -835,9 +882,22 @@ window.H2={
   vzIst:function(id,v){var j=J();j.vzIst=j.vzIst||{};var n=pnum(v);if(n==null)delete j.vzIst[id];else j.vzIst[id]=n;touch();persist();render();},
   neueVz:function(id,k,v){var j=J();j.neueVz=j.neueVz||{};var o=j.neueVz[id]=j.neueVz[id]||{};o[k]=k==="betrag"?pnum(v):v;if(k==="betrag"&&o.betrag==null)delete j.neueVz[id];touch();persist();render();},
   vers:function(id){var j=J();j.versandt=j.versandt||{};if(j.versandt[id]){if(!confirm("Markierung „versandt“ entfernen?"))return;delete j.versandt[id];}else j.versandt[id]=C.today();touch();persist();render();},
-  print:function(id){document.getElementById("docOverlay").innerHTML='<div class="doc-bar"><button class="btn" onclick="window.print()">🖨 Drucken / als PDF speichern</button><button class="btn ghost" onclick="H2.closeDoc()">Schließen</button><span class="small" style="opacity:.7">'+DRUCK_TIPP+'</span></div>'+docHtml(id);
+  print:function(id){st.printFor=id;var kop=HS.belegKopien(HS.belegVerzeichnis(data,st.y,window.DOKS?DOKS.index():[]));
+    document.getElementById("docOverlay").innerHTML='<div class="doc-bar" style="flex-wrap:wrap"><button class="btn" onclick="window.print()">🖨 '+(kop.length?"1. ":"")+'Drucken / als PDF speichern</button>'+
+      (kop.length?'<label class="btn" style="cursor:pointer;background:#0d9488">📎 2. Belegkopien an diese PDF anhängen<input type="file" accept=".pdf,application/pdf" style="display:none" onchange="H2.kopAn(this)"></label><button class="btn ghost" onclick="H2.kopAn(null)">📎 Nur Belegkopien als PDF</button>':"")+
+      '<button class="btn ghost" onclick="H2.closeDoc()">Schließen</button><span class="small" style="opacity:.7;flex-basis:100%">'+DRUCK_TIPP+(kop.length?" Danach mit „2.“ die gespeicherte PDF wählen – die "+kop.length+" Belegkopien werden hinten angehängt und als neue Datei heruntergeladen.":"")+'</span><span id="kopMsg" class="small" style="flex-basis:100%"></span></div>'+docHtml(id);
     var s=R().mieter.filter(function(x){return x.id===id;})[0];docTitel("Betriebskostenabrechnung "+st.y+(s?" "+s.unit:""));
     document.body.classList.add("doc-on");window.scrollTo(0,0);},
+  bKopie:function(k,id,an){if(HS.belegKopie(data,st.y,k,id,!!an)){touch();persist();render();}},
+  kopAn:function(inp){var f=inp&&inp.files&&inp.files[0];if(inp){inp.value="";if(!f)return;}if(st.kopLauf)return;
+    var id=st.printFor,s=R().mieter.filter(function(x){return x.id===id;})[0],kop=HS.belegKopien(HS.belegVerzeichnis(data,st.y,DOKS.index()));if(!kop.length)return;
+    var msg=function(t,warn){var m=document.getElementById("kopMsg");if(m){m.textContent=t;m.style.color=warn?"#fbbf24":"#5eead4";}};
+    st.kopLauf=true;msg("Belegkopien werden zusammengestellt …");
+    (f?f.arrayBuffer():Promise.resolve(null)).then(function(vorne){return belegPdf(kop,{titel:"Anlage: Belegkopien zur Betriebskostenabrechnung "+st.y,wohnung:s?"Wohnung "+s.unit+(s.name?" · "+s.name:""):""},vorne);})
+      .then(function(r){var name=f?f.name.replace(/\.pdf$/i,"")+"_mit_Belegen.pdf":"Belegkopien_Betriebskosten_"+st.y+(s?"_"+String(s.unit).replace(/[^A-Za-z0-9_-]/g,""):"")+".pdf";
+        var u=URL.createObjectURL(new Blob([r.bytes],{type:"application/pdf"})),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u);},60000);
+        st.kopLauf=false;msg("✓ „"+name+"“ heruntergeladen – "+r.n+" Beleg"+(r.n===1?"":"e")+", "+r.seiten+" Seiten."+(r.fehler.length?" Nicht lesbar: "+r.fehler.map(function(x){return "Nr. "+x.r.nr;}).join(", ")+".":""),r.fehler.length>0);})
+      .catch(function(x){st.kopLauf=false;msg("⚠ "+(x.message||x),true);});},
   closeDoc:function(){document.body.classList.remove("doc-on");document.getElementById("docOverlay").innerHTML="";docTitel(null);},
   unit:function(i,k,v){var u=data.einheiten[i];if(!u)return;var old=u.k;u[k]=k==="flaeche"?pnum(v):v.trim();
     if(k==="k"&&old!==u.k)data.belegung.forEach(function(b){if(b.unit===old){b.unit=u.k;b.upd=Date.now();}});data.einst.upd=Date.now();persist();render();},

@@ -213,6 +213,22 @@ function belegSync(o){var s=belegSumme(o);if(!o.manuell&&s.n)o.betrag=s.summe;re
 /* alle Verknüpfungen: {docId:[{y,k,n,b}]} – für das Archiv und die Steuer */
 function belegIndex(data){var out={};Object.keys((data&&data.jahre)||{}).forEach(function(y){posList(data,+y).forEach(function(p){var o=kostObj(data,+y,p.k,false);
   belegLinks(o).forEach(function(x){(out[x.id]=out[x.id]||[]).push({y:+y,k:p.k,n:p.n,b:x.b==null?null:+x.b,ti:x.ti,d:x.d});});});});return out;}
+/* Belegverzeichnis einer Abrechnung: alle verknüpften Belege der angesetzten Kostenarten (Reihenfolge der Kostenarten, darin nach Datum).
+   kopie: Beleg liegt der Abrechnung als Kopie bei (Standard ja, je Beleg abwählbar über belege[id].kopie=false).
+   nr: Nummer der Kopie in der Anlage – nur wenn die Datei im Archiv liegt; ein Sammelbescheid für mehrere Kostenarten bekommt eine Nummer und liegt einmal bei.
+   gesamt: Rechnungsbetrag laut Archiv (kann größer sein als der angesetzte Betrag b). */
+function belegVerzeichnis(data,y,idx){var by={},out=[],nrVon={},nr=0;(idx||[]).forEach(function(e){by[e.id]=e;});
+  posList(data,y).filter(function(p){return p.betrag;}).forEach(function(p){
+    belegLinks(kostObj(data,y,p.k,false)).sort(function(a,b){return String(a.d||"").localeCompare(String(b.d||""));}).forEach(function(x){var e=by[x.id];
+      out.push({k:p.k,n:p.n,id:x.id,ti:x.ti||(e?beleg_titel(e):"Dokument"),d:x.d||(e&&e.datum)||"",b:x.b==null||isNaN(x.b)?null:+x.b,
+        gesamt:e?beleg_betrag(e):null,archiv:e&&e.archiv?e.archiv:null,kopie:x.kopie!==false});});});
+  out.forEach(function(r){if(!r.kopie||!r.archiv)return;if(!nrVon[r.id])nrVon[r.id]=++nr;r.nr=nrVon[r.id];});
+  return out;}
+/* Die Kopien in Anlage-Reihenfolge, jedes Dokument einmal (Kostenarten eines Sammelbescheids zusammengefasst) */
+function belegKopien(liste){var by={},out=[];(liste||[]).forEach(function(r){if(!r.nr)return;if(!by[r.id]){by[r.id]=Object.assign({},r,{arten:[r.n]});out.push(by[r.id]);}
+  else if(by[r.id].arten.indexOf(r.n)<0)by[r.id].arten.push(r.n);});return out.sort(function(a,b){return a.nr-b.nr;});}
+function belegKopie(data,y,k,id,an){var o=kostObj(data,y,k,false),x=o&&o.belege&&o.belege[id];if(!x)return false;
+  if(an)delete x.kopie;else x.kopie=false;x.t=Date.now();return true;}
 /* Anteil eines Dokuments, der noch nicht auf andere Kostenarten desselben Jahres verteilt ist (Sammelbescheid) */
 function belegRest(data,y,k,e){var tot=beleg_betrag(e);if(tot==null)return null;var verteilt=0;
   posList(data,y).forEach(function(p){if(p.k===k)return;var o=kostObj(data,y,p.k,false),x=o&&o.belege&&o.belege[e.id];if(x&&!x.del&&x.b!=null)verteilt+=+x.b;});
@@ -259,7 +275,7 @@ function belegVorschlaege(data,y,k,idx,max){y=+y;var p=posList(data,y).filter(fu
 function belegFehlt(data,y){var prev=posList(data,y-1),out=[];posList(data,y).forEach(function(p){var o=kostObj(data,y,p.k,false),q=prev.filter(function(x){return x.k===p.k;})[0];
   if(!(p.betrag>0||(q&&q.betrag>0)))return;if(!belegSumme(o).anz)out.push(p);});return out;}
 
-return {BELEG_KW:BELEG_KW,DAUER:DAUER,belegJahr:belegJahr,kostObj:kostObj,belegLinks:belegLinks,belegSumme:belegSumme,belegSync:belegSync,belegIndex:belegIndex,belegRest:belegRest,
+return {BELEG_KW:BELEG_KW,DAUER:DAUER,belegJahr:belegJahr,kostObj:kostObj,belegLinks:belegLinks,belegVerzeichnis:belegVerzeichnis,belegKopien:belegKopien,belegKopie:belegKopie,belegSumme:belegSumme,belegSync:belegSync,belegIndex:belegIndex,belegRest:belegRest,
   belegVerknuepfen:belegVerknuepfen,belegLoesen:belegLoesen,belegVorschlaege:belegVorschlaege,belegFehlt:belegFehlt,belegTitel:beleg_titel,belegBetrag:beleg_betrag,
   POS:POS,SCHL:SCHL,ART:ART,calc:calc,segments:segments,units:units,smoobuPT:smoobuPT,readingAt:readingAt,verbrauch:verbrauch,
   kontoSumme:kontoSumme,kontoZeitraum:kontoZeitraum,fromEnergie:fromEnergie,restAusEnergie:restAusEnergie,wasserAusEnergie:wasserAusEnergie,REST_Q:REST_Q,posList:posList,days:days,addD:addD,de:de,iso:iso,yearDays:yearDays,r2:r2};
