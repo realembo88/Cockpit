@@ -86,6 +86,16 @@ function verteilung(x,ids){var wt=[0,0,0,0,0,0,0],std=[],i;for(i=0;i<24;i++)std.
   var ts=zeiten(x,ids),erst=ts[0],mon=erst?Math.max(1,(Date.now()-erst)/(30.44*DAY)):0;
   return {wt:wt,std:std,n:ts.length,proMonat:mon?ts.length/mon:0};}
 
+/* Jahresvergleich: Anzahl je Monat und Jahr. „bisHeute“ zählt vom 1.1. bis zum selben Kalendertag wie heute,
+   damit das laufende Jahr fair mit den Vorjahren verglichen wird. Jahre ohne Eintrag zwischen dem ersten und dem
+   laufenden Jahr erscheinen mit 0. */
+function jahre(x,ids,now){now=new Date(now||Date.now());var tm=now.getMonth(),td=now.getDate(),J={},y;
+  function leer(){return {m:[0,0,0,0,0,0,0,0,0,0,0,0],summe:0,bisHeute:0};}
+  var ts=zeiten(x,ids).filter(function(t){return t<=now.getTime();});
+  ts.forEach(function(t){var d=new Date(t),j=J[d.getFullYear()]=J[d.getFullYear()]||leer(),mo=d.getMonth();j.m[mo]++;j.summe++;if(mo<tm||(mo===tm&&d.getDate()<=td))j.bisHeute++;});
+  if(ts.length)for(y=new Date(ts[0]).getFullYear();y<=now.getFullYear();y++)if(!J[y])J[y]=leer();
+  return {jahre:Object.keys(J).map(Number).sort(function(a,b){return a-b;}),j:J,heute:{m:tm,d:td,jahr:now.getFullYear()}};}
+
 /* Kachel auf der Startseite – bewusst ohne Namen */
 function summary(x,now){x=norm(x);var sl=serienListe(x);if(!sl.length){var n=aktiv(x.eintraege).length;return n?{k:n+" Einträge",s:"ThingCounter"}:{k:"—",s:"Noch keine Zähler"};}
   var rs=sl.map(function(s){return serie(x,s,now);}),neu=rs.filter(function(r){return r.neuerRekord;}).length;
@@ -93,6 +103,6 @@ function summary(x,now){x=norm(x);var sl=serienListe(x);if(!sl.length){var n=akt
   return {k:sl.length+(sl.length===1?" Serie":" Serien"),s:neu?"🏆 "+neu+" neuer Rekord läuft":bis!=null?"nächster Rekord in "+Math.max(1,Math.ceil(bis/DAY))+" Tagen":"läuft"};}
 
 return {STUFEN:STUFEN,WT:WT,LILA:LILA,MON:MON,DAY:DAY,blank:blank,norm:norm,merge:merge,aktiv:aktiv,neueId:neueId,themenListe:themenListe,serienListe:serienListe,ohneSerie:ohneSerie,
-  importDatei:importDatei,zeiten:zeiten,serie:serie,farbe:farbe,dauerText:dauerText,tageText:tageText,spalten:spalten,monate:monate,verteilung:verteilung,summary:summary};
+  importDatei:importDatei,zeiten:zeiten,serie:serie,farbe:farbe,dauerText:dauerText,tageText:tageText,spalten:spalten,monate:monate,verteilung:verteilung,jahre:jahre,summary:summary};
 })();
 if(typeof window!=="undefined")window.ZAEHLER=ZAEHLER;

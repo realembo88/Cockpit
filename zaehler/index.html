@@ -94,11 +94,11 @@ function thema(id){return data.themen[id];}
 /* ---------- Rahmen ---------- */
 function render(){
   document.getElementById("top").innerHTML=C.topbar({title:"ThingCounter",icon:"🎯",sub:"Serien · Rekorde · Auswertung",accent:"#14b8a6",accent2:"#0d9488",eye:false});C.paintStatus();
-  var tabs=[["start","🎯 Serien"],["monate","📅 Monate"],["auswertung","📊 Auswertung"],["verlauf","🕘 Verlauf"],["einst","⚙️"]];
+  var tabs=[["start","🎯 Serien"],["monate","📅 Monate"],["jahre","📆 Jahre"],["auswertung","📊 Auswertung"],["verlauf","🕘 Verlauf"],["einst","⚙️"]];
   document.getElementById("tabs").innerHTML=tabs.map(function(t){return '<button class="tab'+(st.tab===t[0]?" on":"")+'" onclick="Z2.tab(\''+t[0]+'\')">'+t[1]+"</button>";}).join("");
   var h="";if(st.flash)h+='<div class="flash'+(st.flash.warn?" warn":"")+'">'+esc(st.flash.t)+(st.undo?' · <a href="#" style="color:#fff" onclick="Z2.undo();return false">Rückgängig</a>':"")+"</div>";
   if(!Z.themenListe(data).length&&st.tab!=="einst")h+='<div class="empty"><div class="big">🎯</div>Noch keine Zähler.<br><span class="small">Unter ⚙️ eine Datei einlesen (Export aus „How Long Since“ oder Startdatei) oder Zähler anlegen.</span><br><button class="btn" style="margin-top:14px;background:#14b8a6" onclick="Z2.tab(\'einst\')">Einrichten</button></div>';
-  else h+=({start:vStart,monate:vMonate,auswertung:vAuswertung,verlauf:vVerlauf,einst:vEinst}[st.tab])();
+  else h+=({start:vStart,monate:vMonate,jahre:vJahre,auswertung:vAuswertung,verlauf:vVerlauf,einst:vEinst}[st.tab])();
   document.getElementById("main").innerHTML=h;
 }
 
@@ -157,7 +157,7 @@ function vMonate(){var n=st.mAnz||12,m=Z.monate(data,n,Date.now()),mx={};
     '<div class="note" style="margin-top:8px">⏱ = Serie (Summe ihrer Zähler). Je kräftiger die Farbe, desto mehr im Vergleich zum stärksten Monat dieser Spalte.</div></div>';
   /* Balken je Spalte */
   m.spalten.forEach(function(s,i){if(!m.monate.some(function(x){return x.c[s.id];}))return;var pts=m.monate.slice().reverse().map(function(x){return {label:x.name,value:x.c[s.id]||0,color:"rgb("+SPF[i%SPF.length]+")"};});
-    h+='<div class="panel"><h3>'+esc(s.name)+"</h3>"+C.barChart(pts,{h:150,ganz:true,fmt:function(v){return String(Math.round(v));}})+"</div>";});
+    h+='<div class="panel"><h3>'+esc(s.name)+"</h3>"+C.barChart(pts,{h:150,step:5,fmt:function(v){return String(Math.round(v));}})+"</div>";});
   return h;}
 
 /* ---------- Auswertung Wochentag / Uhrzeit ---------- */
@@ -170,10 +170,40 @@ function vAuswertung(){var l=auswahlListe();if(!st.aw||!l.some(function(x){retur
   var ab=v.std.slice(17,24).reduce(function(s,x){return s+x;},0);
   h+='<div class="kz"><div><b>'+v.n+"</b><span>Einträge gesamt</span></div><div><b>"+String(Math.round(v.proMonat*10)/10).replace(".",",")+"</b><span>Ø pro Monat</span></div>"+
     "<div><b>"+(v.n?Z.WT[wmax]:"–")+"</b><span>häufigster Wochentag</span></div><div><b>"+(v.n?smax+"–"+(smax+1)+" Uhr":"–")+"</b><span>häufigste Uhrzeit</span></div></div>";
-  h+='<div class="panel"><h3>Wochentag</h3>'+C.barChart(v.wt.map(function(n,i){return {label:Z.WT[i],value:n,color:i>=4?"#f472b6":"#38bdf8"};}),{h:160,ganz:true,fmt:function(x){return String(Math.round(x));}})+
+  h+='<div class="panel"><h3>Wochentag</h3>'+C.barChart(v.wt.map(function(n,i){return {label:Z.WT[i],value:n,color:i>=4?"#f472b6":"#38bdf8"};}),{h:160,step:5,fmt:function(x){return String(Math.round(x));}})+
     '<div class="note">'+(v.n?Math.round(100*(v.wt[4]+v.wt[5]+v.wt[6])/v.n)+" % von Freitag bis Sonntag.":"")+"</div></div>";
-  h+='<div class="panel"><h3>Uhrzeit (Stunde des Tages)</h3>'+C.barChart(v.std.map(function(n,i){return {label:String(i),value:n,color:i>=17?"#fb923c":"#38bdf8"};}),{h:160,ganz:true,fmt:function(x){return String(Math.round(x));}})+
+  h+='<div class="panel"><h3>Uhrzeit (Stunde des Tages)</h3>'+C.barChart(v.std.map(function(n,i){return {label:String(i),value:n,color:i>=17?"#fb923c":"#38bdf8"};}),{h:160,step:5,fmt:function(x){return String(Math.round(x));}})+
     '<div class="note">'+(v.n?Math.round(100*ab/v.n)+" % zwischen 17 und 24 Uhr.":"")+"</div></div>";
+  return h;}
+
+/* ---------- Jahresvergleich ---------- */
+var JF=["#64748b","#60a5fa","#c084fc","#14b8a6"];   /* ältestes … laufendes Jahr */
+function jahrFarben(l){return l.map(function(y,i){return JF[Math.max(0,JF.length-l.length+i)];});}
+/* Balken je Monat, nebeneinander je Jahr; y-Achse in 5er-Schritten (bei vielen Linien 10er, 20er …) */
+function jahrChart(r,l,f){var W=340,H=190,pL=30,pR=8,pT=12,pB=28,iW=W-pL-pR,iH=H-pT-pB,mx=0;
+  l.forEach(function(y){r.j[y].m.forEach(function(v){if(v>mx)mx=v;});});
+  var stp=5;while(Math.ceil(mx/stp)>8)stp*=2;var top=Math.max(stp,Math.ceil(mx/stp)*stp),y=function(v){return pT+iH*(1-v/top);};
+  var s='<svg viewBox="0 0 '+W+" "+H+'" width="100%" role="img">';
+  for(var g=0;g<=top;g+=stp)s+='<line x1="'+pL+'" x2="'+(W-pR)+'" y1="'+y(g)+'" y2="'+y(g)+'" stroke="#1e2a4a" stroke-dasharray="3 3"/><text x="'+(pL-5)+'" y="'+(y(g)+3)+'" fill="#5c7aaa" font-size="9" text-anchor="end">'+g+"</text>";
+  var gw=iW/12,bw=Math.min(9,gw*0.82/l.length);
+  for(var m=0;m<12;m++){var x0=pL+gw*m+(gw-bw*l.length)/2;
+    l.forEach(function(yr,i){var v=r.j[yr].m[m],zuk=yr===r.heute.jahr&&m>r.heute.m;if(zuk)return;
+      s+='<rect x="'+(x0+i*bw).toFixed(1)+'" y="'+y(v).toFixed(1)+'" width="'+Math.max(1,bw-1).toFixed(1)+'" height="'+Math.max(v?1:0,y(0)-y(v)).toFixed(1)+'" rx="1.5" fill="'+f[i]+'"><title>'+Z.MON[m]+" "+yr+": "+v+"</title></rect>";});
+    s+='<text x="'+(pL+gw*(m+.5))+'" y="'+(H-12)+'" fill="#5c7aaa" font-size="9" text-anchor="middle">'+Z.MON[m].charAt(0)+"</text>";}
+  return s+"</svg>";}
+function vJahre(){var l=auswahlListe();if(!st.aw||!l.some(function(x){return x.id===st.aw;}))st.aw=l[0]&&l[0].id;var a=l.filter(function(x){return x.id===st.aw;})[0];
+  var h='<div class="filt">'+l.map(function(x){return '<button class="pill'+(x.id===st.aw?" on":"")+'" onclick="Z2.aw(\''+jsq(x.id)+'\')">'+esc(x.name)+"</button>";}).join("")+"</div>";
+  if(!a)return h;var r=Z.jahre(data,a.themen,Date.now());if(!r.jahre.length)return h+'<div class="panel"><div class="note">Noch keine Einträge.</div></div>';
+  var l4=r.jahre.slice(-4),f=jahrFarben(l4),jj=r.heute.jahr,vj=jj-1,stich=r.heute.d+"."+(r.heute.m+1)+".";
+  var a1=r.j[jj]?r.j[jj].bisHeute:0,a0=r.j[vj]?r.j[vj].bisHeute:null;
+  h+='<div class="kz"><div><b>'+a1+"</b><span>"+jj+" bis heute (1.1.–"+stich+")</span></div>"+
+    "<div><b>"+(a0==null?"–":a0)+"</b><span>"+vj+" im selben Zeitraum"+"</span></div></div>"+(a0==null?"":'<div class="note" style="margin:-4px 0 12px">'+jj+" bisher "+(a1===a0?"gleich viele Einträge wie ":!a0?"neu, im Vorjahr keine Einträge – ":Math.abs(Math.round(100*(a1-a0)/a0))+" %"+(a1>a0?" mehr als ":" weniger als "))+vj+".</div>");
+  h+='<div class="panel"><h3>Je Monat</h3>'+jahrChart(r,l4,f)+'<div class="note" style="display:flex;gap:12px;flex-wrap:wrap">'+l4.map(function(y,i){return '<span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:'+f[i]+';margin-right:4px"></i>'+y+"</span>";}).join("")+"</div></div>";
+  h+='<div class="panel"><h3>Tabelle</h3><table class="mt"><tr><th>Monat</th>'+l4.map(function(y,i){return '<th style="color:'+f[i]+'">'+y+"</th>";}).join("")+"</tr>"+
+    Z.MON.map(function(mn,m){return "<tr><td>"+mn+"</td>"+l4.map(function(y){var z=y===jj&&m>r.heute.m;return "<td>"+(z?"":r.j[y].m[m]||"·")+"</td>";}).join("")+"</tr>";}).join("")+
+    "<tr><td><b>1.1.–"+stich+"</b></td>"+l4.map(function(y){return "<td><b>"+r.j[y].bisHeute+"</b></td>";}).join("")+"</tr>"+
+    "<tr><td><b>ganzes Jahr</b></td>"+l4.map(function(y){return "<td><b>"+(y===jj?"–":r.j[y].summe)+"</b></td>";}).join("")+"</tr></table>"+
+    '<div class="note" style="margin-top:8px">„1.1.–'+stich+'“ vergleicht jedes Jahr bis zum heutigen Kalendertag – so ist das laufende Jahr fair vergleichbar.'+(r.jahre.length>4?" Gezeigt sind die letzten vier Jahre.":"")+"</div></div>";
   return h;}
 
 /* ---------- Verlauf ---------- */
