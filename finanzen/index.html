@@ -323,12 +323,15 @@ function eurShow(year,keys,name){
 var VM=window.VERM,VAREA="vermoegen",vdata=VM?VM.norm(C.getLocal(VAREA,VM.blank)):null,KURSE_URL="https://raw.githubusercontent.com/realembo88/Cockpit/kurse/kurse.json",KURSE_KEY="cockpit:vermoegen:kurse";
 if(VM)C.registerMerge(VAREA,VM.merge);
 function lsJ(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}}
-function kurseLokal(){var k=lsJ(KURSE_KEY);return k&&k.ts?k:null;}
+/* Kurse im Speicher halten – der Browser-Speicher kann voll sein (große Bereiche wie Finanzen und Dokumente) */
+var kurseMem=null;
+function kurseLokal(){if(kurseMem)return kurseMem;var k=lsJ(KURSE_KEY);return k&&k.ts?k:null;}
 function kurseLaden(zwang){var k=kurseLokal(),fehlt=k&&VM.positionen(vdata).some(function(p){return p.sym&&p.art!=="konto"&&!k[p.sym];});
   if(!zwang&&k&&!fehlt&&Date.now()-k.ts<10*60e3)return;if(!zwang&&fehlt&&st.vFehltT&&Date.now()-st.vFehltT<5*60e3)return;if(fehlt)st.vFehltT=Date.now();if(st.vLaedt)return;st.vLaedt=true;
-  fetch(KURSE_URL+"?t="+Math.floor(Date.now()/60e3),{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(j){st.vLaedt=false;
-    if(j&&j.ts){try{localStorage.setItem(KURSE_KEY,JSON.stringify(j));}catch(e){}}if(st.tab==="vermoegen")render();if(zwang)flash(j&&j.ts?"Kurse aktualisiert":"Kurse gerade nicht erreichbar",!(j&&j.ts));})
-    .catch(function(){st.vLaedt=false;if(zwang)flash("Kurse gerade nicht erreichbar",true);});}
+  fetch(KURSE_URL+"?t="+Math.floor(Date.now()/60e3),{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();}).then(function(j){st.vLaedt=false;
+    if(j&&j.ts){kurseMem=j;st.vKursFehler="";try{localStorage.setItem(KURSE_KEY,JSON.stringify(j));}catch(e){}}else st.vKursFehler="leere Antwort";
+    if(st.tab==="vermoegen")render();if(zwang)flash(j&&j.ts?"Kurse aktualisiert":"Kurse gerade nicht erreichbar",!(j&&j.ts));})
+    .catch(function(e){st.vLaedt=false;st.vKursFehler=(e&&e.message)||"nicht erreichbar";if(st.tab==="vermoegen")render();if(zwang)flash("Kurse gerade nicht erreichbar",true);});}
 function edelQuellen(){var a=lsJ("cockpit:edelmetall:prices");return a&&a.usd&&a.fx?[{usd:a.usd,fx:a.fx,ts:+a.ts||0,quelle:"Edelmetalle"}]:[];}
 function vErgebnis(){return VM.auswerten(vdata,kurseLokal(),VM.edelmetalle(C.getLocal("edelmetall",null),edelQuellen()));}
 function vZeit(ts){if(!ts)return "";var d=new Date(ts),h=(Date.now()-ts)/36e5;return h<20?"heute "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"):d.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"});}
@@ -354,7 +357,7 @@ function vVerm(){if(!VM)return '<div class="panel">Vermögen nicht verfügbar.</
     h+="</div>";});
   h+=st.vEdit==="neu"?'<div class="panel">'+vForm(null)+"</div>":'<button class="btn" onclick="F2.vEdit(\'neu\')">＋ Position</button> ';
   var k=kurseLokal();h+='<button class="btn ghost" onclick="F2.vKurse()">↻ Kurse laden</button>'+
-    '<div class="small muted" style="margin-top:10px">Kurse: '+(k?"Stand "+vZeit(k.ts)+" (öffentliche Marktdaten, GitHub-Aufgabe)":"noch nicht geladen")+". Kein Kurs für ein Kürzel? Dann im Eintrag einen Kurs von Hand angeben."+
+    '<div class="small muted" style="margin-top:10px">Kurse: '+(k?"Stand "+vZeit(k.ts)+" (öffentliche Marktdaten, GitHub-Aufgabe)":st.vLaedt?"werden geladen …":"noch nicht geladen")+(st.vKursFehler?' <span style="color:#fbbf24">· Abruf fehlgeschlagen: '+C.esc(st.vKursFehler)+"</span>":"")+". Kein Kurs für ein Kürzel? Dann im Eintrag einen Kurs von Hand angeben."+
     (r.fehlt.length?" Ohne Wert: "+esc(r.fehlt.join(", "))+".":"")+"</div>";
   return h;}
 /* Kurs je Stück: öffentliche Marktdaten, daher auch im Diskretionsmodus sichtbar; Fremdwährung zusätzlich im Original */

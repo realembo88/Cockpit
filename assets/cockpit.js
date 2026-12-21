@@ -253,6 +253,9 @@ function versionAt(area,sha){return backend().readAt(area+".json",sha);} /* hier
 /* Lokal:  cockpit:data:<bereich> = {updatedAt, data}
    Remote: <bereich>.json         = {schema, bereich, updatedAt, data} */
 function localRead(area){return lsGet(LOCAL_PREFIX+area);}
+/* Reste entfernter Bereiche (Trendfilter, Leitplanken, Turtle – Dez. 2026) aus dem Browser-Speicher räumen */
+(function(){try{["trend","leitplanken","turtle"].forEach(function(a){[LOCAL_PREFIX,NS+":backup:",NS+":sha:"].forEach(function(p){localStorage.removeItem(p+a);});});
+  for(var i=localStorage.length-1;i>=0;i--){var k=localStorage.key(i);if(/^cockpit:(trend|leitplanken|turtle):/.test(k))localStorage.removeItem(k);}}catch(e){}})();
 /* Vor jedem Überschreiben durch GitHub: letzte lokale Fassung aufheben (1 Stück pro Bereich) */
 function backup(area,rec){if(rec&&rec.data!=null){try{localStorage.setItem(NS+":backup:"+area,JSON.stringify({ts:Date.now(),rec:rec}));}catch(e){}}}
 function getBackup(area){return lsGet(NS+":backup:"+area);}
