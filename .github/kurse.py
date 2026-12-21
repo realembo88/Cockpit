@@ -23,15 +23,19 @@ for _k in ("GME", "DJI"): SYMBOLE[_k].setdefault("cur", "USD")
 def warn(*a):
     print("::warning::" + " ".join(str(x) for x in a)[:300])
 
-def holen(url):
-    req = urllib.request.Request(url, headers=UA)
+# Yahoo antwortet auf Browser-Kennungen von GitHub-Servern oft mit 429 – eine eigene Kennung plus kurze Pause hilft
+UA_YAHOO = {"User-Agent": "cockpit-kurse/1.0 (+https://github.com/realembo88/Cockpit)", "Accept": "application/json,*/*"}
+
+def holen(url, kopf=None):
+    req = urllib.request.Request(url, headers=kopf or UA)
     with urllib.request.urlopen(req, timeout=20) as r:
         return r.read().decode("utf-8", "replace")
 
 def yahoo(sym, rng):
     for host in ("query1", "query2"):
         try:
-            j = json.loads(holen("https://%s.finance.yahoo.com/v8/finance/chart/%s?interval=1d&range=%s" % (host, sym, rng)))
+            time.sleep(1.5)
+            j = json.loads(holen("https://%s.finance.yahoo.com/v8/finance/chart/%s?interval=1d&range=%s" % (host, sym, rng), UA_YAHOO))
             res = j["chart"]["result"][0]; m = res["meta"]
             if not (m.get("regularMarketPrice") or 0) > 0: continue
             ts = res.get("timestamp") or []; cl = ((res.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
