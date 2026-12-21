@@ -43,3 +43,18 @@ test("Fehlender Kurs, Löschen, Sync nach Zeitstempel", function () {
   VM.setze(m, "e1", { art: "konto", name: "MSCI World", wert: 5 }, T + 9);
   assert.equal("sym" in m.pos.e1, false, "Konto ohne Kürzel und Stück");
 });
+
+test("Konto mit Kontostand aus Finanzen verknüpft", function () {
+  var d = VM.blank();
+  VM.setze(d, "k1", { art: "konto", name: "Rücklagen", konto: "ING-7996", wert: 100, reserve: true }, T);
+  var konten = { "ING-7996": { name: "Extra-Konto Markus", saldo: { d: "2026-12-15", v: 4350 } } };
+  var r = VM.auswerten(d, null, null, konten), x = r.gruppen[0].pos[0];
+  assert.equal(x.wert, 4350);
+  assert.equal(x.auto, "Extra-Konto Markus");
+  assert.equal(r.reserve, 4350);
+  var r2 = VM.auswerten(d, null, null, {}), y = r2.gruppen[0].pos[0];
+  assert.equal(y.wert, 100, "ohne Kontostand: letzter Wert");
+  assert.equal(y.autoFehlt, true);
+  VM.setze(d, "k1", { art: "aktie", name: "X", sym: "X", stueck: 1 }, T + 1);
+  assert.equal("konto" in d.pos.k1, false);
+});

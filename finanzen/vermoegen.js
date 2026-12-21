@@ -1,6 +1,7 @@
 /* Vermögen – Rechenkern (ohne Oberfläche). Nachfolger des Vermögensteils der früheren „Leitplanken“, ohne Regelwerk und Ampeln.
    Datenbereich "vermoegen": {pos:{id:{id, art:"konto"|"etf"|"krypto"|"aktie", name, sym (Kürzel in kurse.json),
      stueck, einstand (Kaufwert gesamt €), wert (nur Konten, €), kurs (von Hand, € je Stück), kursT, reserve (Konto zählt als Notgroschen), t, del}}}
+   konto (Schlüssel eines Kontos aus Finanzen): Kontostand wird automatisch aus dem letzten Kontoauszug übernommen.
    Kurse: kurse.json der GitHub-Aufgabe (.github/kurse.py): {ts, SYM:{price,cur,t,abruf}, fx:{USD,GBP}} – nur öffentliche Marktdaten.
    Edelmetalle kommen ohne Eingabe aus dem Bereich "edelmetall" (Gramm × jüngster bekannter Kurs).
    Sync: je Position gewinnt die jüngere Änderung (t); Löschen = del:true. */
@@ -18,7 +19,7 @@ function n(v){v=typeof v==="number"?v:parseFloat(String(v==null?"":v).replace(/\
 function positionen(d){d=norm(d);return Object.keys(d.pos).map(function(k){return d.pos[k];}).filter(function(p){return p&&!p.del&&p.name;});}
 function neueId(){return "v"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
 function setze(d,id,f,jetzt){d=norm(d);jetzt=jetzt||Date.now();var alt=id&&d.pos[id]&&!d.pos[id].del?d.pos[id]:{id:id||neueId()},p=Object.assign({},alt,f,{t:jetzt});
-  if(p.art==="konto"){delete p.sym;delete p.stueck;delete p.kurs;delete p.kursT;}else{delete p.wert;delete p.reserve;}
+  if(p.art==="konto"){if(!p.konto)delete p.konto;delete p.sym;delete p.stueck;delete p.kurs;delete p.kursT;}else{delete p.wert;delete p.reserve;delete p.konto;}
   Object.keys(p).forEach(function(k){if(p[k]===""||p[k]==null||p[k]===false)delete p[k];});d.pos[p.id]=p;return p;}
 function loeschen(d,id,jetzt){d=norm(d);if(d.pos[id])d.pos[id]={id:id,del:true,t:jetzt||Date.now()};}
 
@@ -37,9 +38,11 @@ function edelmetalle(em,quellen){if(!em||!em.positions)return null;var l=(quelle
   return met.length?{liste:met,ts:pr?+pr.ts||null:null}:null;}
 
 /* Alles zusammenrechnen. kurse: kurse.json (oder null); edel: Ergebnis von edelmetalle() (oder null) */
-function auswerten(d,kurse,edel){var fx=kurse&&kurse.fx,gr={},fehlt=[];ARTEN.forEach(function(a){gr[a.id]={art:a.id,name:a.name,icon:a.icon,pos:[],wert:0,einstand:0,mitEinstand:0};});
+function auswerten(d,kurse,edel,konten){var fx=kurse&&kurse.fx,gr={},fehlt=[];ARTEN.forEach(function(a){gr[a.id]={art:a.id,name:a.name,icon:a.icon,pos:[],wert:0,einstand:0,mitEinstand:0};});
   positionen(d).forEach(function(p){var x={id:p.id,art:gr[p.art]?p.art:"konto",name:p.name,sym:p.sym||"",stueck:n(p.stueck),einstand:p.einstand!=null?n(p.einstand):null,reserve:!!p.reserve,roh:p};
-    if(x.art==="konto"){x.wert=n(p.wert);x.ts=p.t||null;}
+    if(x.art==="konto"){var ko=p.konto&&konten?konten[p.konto]:null;
+      if(ko&&ko.saldo&&ko.saldo.v!=null){x.wert=n(ko.saldo.v);x.ts=Date.parse(ko.saldo.d+"T12:00:00")||null;x.auto=ko.name||p.konto;}
+      else{x.wert=n(p.wert);x.ts=p.t||null;if(p.konto)x.autoFehlt=true;}}
     else{var q=p.sym&&kurse?kurse[p.sym]:null,e=kursEur(q,fx);
       if(e!=null){x.kurs=e;x.ts=(q.t?q.t*1000:q.abruf)||kurse.ts||null;x.quelle=q.src||"Kurse";x.cur=q.cur||"EUR";x.kursOrig=+q.price;
         if(+q.prev>0)x.tag=(q.price/q.prev-1)*100;if(Array.isArray(q.hist))x.hist=q.hist;}
