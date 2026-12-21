@@ -324,7 +324,8 @@ var VM=window.VERM,VAREA="vermoegen",vdata=VM?VM.norm(C.getLocal(VAREA,VM.blank)
 if(VM)C.registerMerge(VAREA,VM.merge);
 function lsJ(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}}
 function kurseLokal(){var k=lsJ(KURSE_KEY);return k&&k.ts?k:null;}
-function kurseLaden(zwang){var k=kurseLokal();if(!zwang&&k&&Date.now()-k.ts<30*60e3)return;if(st.vLaedt)return;st.vLaedt=true;
+function kurseLaden(zwang){var k=kurseLokal(),fehlt=k&&VM.positionen(vdata).some(function(p){return p.sym&&p.art!=="konto"&&!k[p.sym];});
+  if(!zwang&&k&&!fehlt&&Date.now()-k.ts<10*60e3)return;if(!zwang&&fehlt&&st.vFehltT&&Date.now()-st.vFehltT<5*60e3)return;if(fehlt)st.vFehltT=Date.now();if(st.vLaedt)return;st.vLaedt=true;
   fetch(KURSE_URL+"?t="+Math.floor(Date.now()/60e3),{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(j){st.vLaedt=false;
     if(j&&j.ts){try{localStorage.setItem(KURSE_KEY,JSON.stringify(j));}catch(e){}}if(st.tab==="vermoegen")render();if(zwang)flash(j&&j.ts?"Kurse aktualisiert":"Kurse gerade nicht erreichbar",!(j&&j.ts));})
     .catch(function(){st.vLaedt=false;if(zwang)flash("Kurse gerade nicht erreichbar",true);});}
@@ -344,11 +345,11 @@ function vVerm(){if(!VM)return '<div class="panel">Vermögen nicht verfügbar.</
   r.gruppen.forEach(function(g){h+='<div class="panel"><h3 style="display:flex;justify-content:space-between"><span>'+g.icon+" "+esc(g.name)+"</span><span>"+C.eur(g.wert,0)+"</span></h3>";
     g.pos.forEach(function(x){var gv=x.wert!=null&&x.einstand>0&&x.art!=="konto"?x.wert-x.einstand:null,
         det=x.art==="konto"?(x.reserve?"🛟 Notgroschen":"")+(x.ts?(x.reserve?" · ":"")+"Stand "+vZeit(x.ts):""):x.edel?vZahl(x.gramm,1)+" g"+(x.kurs!=null?" · "+C.eur(x.kurs,0)+"/oz":""):
-          vZahl(x.stueck)+" × "+(x.kurs!=null?C.eur(x.kurs,x.kurs<10?3:2):"kein Kurs")+(x.hand?" (von Hand)":x.ts?" · "+vZeit(x.ts):"");
+          (C.priv()?"•••":vZahl(x.stueck))+" × "+(x.kurs!=null?vKurs(x):"kein Kurs")+(x.tag!=null?' <span style="color:'+(x.tag>=0?"#4ade80":"#f87171")+'">'+(x.tag>=0?"▲":"▼")+" "+Math.abs(x.tag).toFixed(2).replace(".",",")+" %</span>":"")+(x.hand?" (von Hand)":x.ts?" · "+vZeit(x.ts):"");
       h+='<div class="row" style="display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line,#1e2a4a)'+(x.edel?"":";cursor:pointer")+'"'+(x.edel?"":' onclick="F2.vEdit(\''+x.id+'\')"')+'>'+
         '<div style="flex:1;min-width:0"><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(x.name)+'</div><div class="small muted">'+det+"</div></div>"+
         '<div style="text-align:right"><div>'+(x.wert!=null?C.eur(x.wert,0):"–")+"</div>"+(gv!=null?'<div class="small" style="color:'+(gv>=0?"#4ade80":"#f87171")+'">'+(gv>=0?"+":"−")+C.eur(Math.abs(gv),0)+"</div>":"")+"</div></div>";
-      if(st.vEdit===x.id)h+=vForm(x.roh);});
+      if(st.vEdit===x.id)h+=vDetail(x)+vForm(x.roh);});
     if(g.art==="edel")h+='<div class="small muted" style="margin-top:6px">Aus 🪙 Edelmetalle übernommen – dort pflegen.</div>';
     h+="</div>";});
   h+=st.vEdit==="neu"?'<div class="panel">'+vForm(null)+"</div>":'<button class="btn" onclick="F2.vEdit(\'neu\')">＋ Position</button> ';
@@ -356,6 +357,12 @@ function vVerm(){if(!VM)return '<div class="panel">Vermögen nicht verfügbar.</
     '<div class="small muted" style="margin-top:10px">Kurse: '+(k?"Stand "+vZeit(k.ts)+" (öffentliche Marktdaten, GitHub-Aufgabe)":"noch nicht geladen")+". Kein Kurs für ein Kürzel? Dann im Eintrag einen Kurs von Hand angeben."+
     (r.fehlt.length?" Ohne Wert: "+esc(r.fehlt.join(", "))+".":"")+"</div>";
   return h;}
+/* Kurs je Stück: öffentliche Marktdaten, daher auch im Diskretionsmodus sichtbar; Fremdwährung zusätzlich im Original */
+function vKurs(x){var e=C.eurRaw(x.kurs,x.kurs<10?3:2),c=x.cur&&x.cur!=="EUR";
+  return e+(c?' <span class="muted">('+(x.cur==="GBp"?C.num(x.kursOrig,2)+" p":C.num(x.kursOrig,2)+" "+(x.cur==="USD"?"$":x.cur))+")</span>":"");}
+function vDetail(x){if(!x.hist||x.hist.length<2)return "";var cur=x.cur==="USD"?"$":x.cur==="GBp"?"p":"€";
+  return '<div style="margin:6px 0 4px"><div class="small muted" style="margin-bottom:4px">Kursverlauf 1 Monat ('+cur+")"+(x.quelle?" · "+C.esc(x.quelle):"")+"</div>"+
+    C.lineChart(x.hist.map(function(p){return {label:p[0].slice(8,10)+"."+p[0].slice(5,7),value:p[1]};}),{color:VFARBE[x.art]||"#22c55e",fmt:function(v){return C.num(v,2)+" "+cur;}})+"</div>";}
 function vForm(p){var esc=C.esc,art=st.vArt||(p&&p.art)||"konto",v=function(x){return x==null?"":String(x).replace(".",",");};
   var h='<div style="padding:10px 0"><div class="filt">'+VM.ARTEN.filter(function(a){return a.id!=="edel";}).map(function(a){return '<button class="pill'+(art===a.id?" on":"")+'" onclick="F2.vArt(\''+a.id+'\')">'+a.icon+" "+a.name+"</button>";}).join("")+"</div>"+
     '<div class="field"><label>Bezeichnung</label><input id="v-name" value="'+esc(p&&p.name||"")+'" placeholder="'+(art==="konto"?"z. B. Tagesgeld ING":art==="etf"?"z. B. MSCI World":art==="krypto"?"Bitcoin":"z. B. Archer Aviation")+'"></div>';

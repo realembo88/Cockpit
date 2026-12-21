@@ -41,7 +41,8 @@ function auswerten(d,kurse,edel){var fx=kurse&&kurse.fx,gr={},fehlt=[];ARTEN.for
   positionen(d).forEach(function(p){var x={id:p.id,art:gr[p.art]?p.art:"konto",name:p.name,sym:p.sym||"",stueck:n(p.stueck),einstand:p.einstand!=null?n(p.einstand):null,reserve:!!p.reserve,roh:p};
     if(x.art==="konto"){x.wert=n(p.wert);x.ts=p.t||null;}
     else{var q=p.sym&&kurse?kurse[p.sym]:null,e=kursEur(q,fx);
-      if(e!=null){x.kurs=e;x.ts=(q.t?q.t*1000:q.abruf)||kurse.ts||null;x.quelle=q.src||"Kurse";}
+      if(e!=null){x.kurs=e;x.ts=(q.t?q.t*1000:q.abruf)||kurse.ts||null;x.quelle=q.src||"Kurse";x.cur=q.cur||"EUR";x.kursOrig=+q.price;
+        if(+q.prev>0)x.tag=(q.price/q.prev-1)*100;if(Array.isArray(q.hist))x.hist=q.hist;}
       else if(n(p.kurs)>0){x.kurs=n(p.kurs);x.ts=p.kursT||null;x.hand=true;}
       x.wert=x.kurs!=null?x.stueck*x.kurs:null;}
     gr[x.art].pos.push(x);});

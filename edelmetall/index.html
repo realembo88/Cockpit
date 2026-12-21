@@ -136,31 +136,6 @@ function loadMetal(sym){return getJ("https://api.gold-api.com/price/"+sym).then(
 var KURSE_URL="https://raw.githubusercontent.com/realembo88/Cockpit/kurse/kurse.json",kursP=null;
 function loadKurse(){if(!kursP)kursP=getJ(KURSE_URL+"?t="+Math.floor(Date.now()/60e3)).then(function(j){return j&&j.ts?j:null;});return kursP;}
 function kursAlt(q){return !q||!q.abruf||Date.now()-q.abruf>4*864e5;}   /* älter als 4 Tage: Action läuft wohl nicht */
-function loadStock(){
-  var sym="GME",yurl="https://query1.finance.yahoo.com/v8/finance/chart/"+sym+"?interval=1d&range=1mo";
-  var proxies=[function(u){return "https://api.allorigins.win/raw?url="+encodeURIComponent(u);}];
-  st.stockErr="";
-  function finnhub(){
-    if(!st.fh){st.stockErr="Aktienkurs gerade nicht abrufbar.";return null;}
-    return getJ("https://finnhub.io/api/v1/quote?symbol="+sym+"&token="+encodeURIComponent(st.fh)).then(function(j){
-      if(j&&j.c>0){st.stock[sym]={price:j.c,prev:j.pc||null,hist:[]};st.stockSrc="Finnhub";}else st.stockErr="Aktienkurs gerade nicht abrufbar.";});
-  }
-  function tryP(i){
-    if(i>=proxies.length)return finnhub();
-    return getJ(proxies[i](yurl)).then(function(j){
-      var res=j&&j.chart&&j.chart.result&&j.chart.result[0];
-      if(!res||!res.meta||typeof res.meta.regularMarketPrice!=="number")return tryP(i+1);
-      var ts=res.timestamp||[],cl=(res.indicators&&res.indicators.quote&&res.indicators.quote[0]&&res.indicators.quote[0].close)||[];
-      var hist=ts.map(function(t,k){return {label:new Date(t*1000).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"}),value:cl[k]};}).filter(function(p){return typeof p.value==="number";});
-      st.stock[sym]={price:res.meta.regularMarketPrice,prev:res.meta.chartPreviousClose||res.meta.previousClose||null,hist:hist};st.stockSrc="Yahoo Finance";
-    });
-  }
-  return loadKurse().then(function(j){var q=j&&j[sym];
-    if(q&&q.price>0&&!kursAlt(q)){
-      st.stock[sym]={price:q.price,prev:q.prev||null,t:q.t?q.t*1000:q.abruf,hist:(q.hist||[]).map(function(x){return {label:x[0].slice(8,10)+"."+x[0].slice(5,7),value:x[1]};})};
-      st.stockSrc=q.src+" (über GitHub)";return;}
-    return tryP(0);});
-}
 /* Dow Jones (^DJI) für das Dow/Gold-Verhältnis: Yahoo über CORS-Proxy, sonst Stooq; sonst letzter bekannter Stand */
 function loadDow(){
   var yurl="https://query1.finance.yahoo.com/v8/finance/chart/%5EDJI?interval=1d&range=5d",
@@ -182,7 +157,7 @@ function refresh(){
   if(st.loading)return;
   kursP=null;
   st.loading=true;render();
-  Promise.all([loadFx()].concat(METALS.map(function(m){return loadMetal(m.sym);})).concat([loadStock(),loadDow()])).then(function(r){
+  Promise.all([loadFx()].concat(METALS.map(function(m){return loadMetal(m.sym);})).concat([Promise.resolve(null),loadDow()])).then(function(r){
     var dow=r[METALS.length+2];
     var fx=r[0],usd={},ok=false,fxOld=false;
     METALS.forEach(function(m,i){if(r[i+1]!=null){usd[m.id]=r[i+1];ok=true;}});
@@ -209,13 +184,13 @@ function refresh(){
 
 /* ---------- Ansicht ---------- */
 function render(){
-  document.getElementById("top").innerHTML=C.topbar({title:"Edelmetalle",icon:"🪙",sub:"Gold · Silber · Aktien",accent:"#c9a84c",accent2:"#e6c86e"});
+  document.getElementById("top").innerHTML=C.topbar({title:"Edelmetalle",icon:"🪙",sub:"Gold · Silber · Dow/Gold",accent:"#c9a84c",accent2:"#e6c86e"});
   C.paintStatus();
-  var tabs=[["uebersicht","📊 Übersicht"],["positionen","📋 Positionen"],["zukauf","＋ Zukauf"],["aktien","📈 Aktien"],["daten","💾 Daten"]];
+  var tabs=[["uebersicht","📊 Übersicht"],["positionen","📋 Positionen"],["zukauf","＋ Zukauf"],["daten","💾 Daten"]];
   document.getElementById("tabs").innerHTML=tabs.map(function(t){return '<button class="tab'+(st.tab===t[0]?" on":"")+'" onclick="E.tab(\''+t[0]+'\')">'+t[1]+"</button>";}).join("");
   var h="";
   if(st.flash)h+='<div class="flash'+(st.flash.warn?" warn":"")+'">'+C.esc(st.flash.t)+"</div>";
-  h+=({uebersicht:vDash,positionen:vPos,zukauf:vAdd,aktien:vStocks,daten:vData}[st.tab])();
+  h+=({uebersicht:vDash,positionen:vPos,zukauf:vAdd,daten:vData}[st.tab])();
   document.getElementById("main").innerHTML=h;
 }
 function priceInfo(){
@@ -302,27 +277,13 @@ function vAdd(){
     '<div class="field"><label>Quelle / Händler</label><input id="f-quelle" placeholder="z. B. Kettner, ESG"></div>'+
     '<button class="btn grad full" onclick="E.add()">Position speichern</button></div>';
 }
-function vStocks(){
-  var s=STOCKS[0],d=st.stock[s.id]||{},hold=data.stocks[s.id]||{shares:0,einstand:0},fx=st.prices&&st.prices.fx;
-  var pe=d.price&&fx?d.price*fx:null,val=pe!=null?pe*(hold.shares||0):null,pl=val!=null&&hold.einstand?val-hold.einstand:null;
-  var dc=d.price&&d.prev?(d.price-d.prev)/d.prev*100:null;
-  var h='<div class="hero2" style="border-color:'+s.color+'55;background:linear-gradient(135deg,'+s.color+'2e,var(--panel) 70%)"><div class="lab">'+s.label+" ("+s.sym+')</div><div class="big">'+(val!=null?C.eur(val):"—")+'</div>'+
-    '<div class="small"><span class="muted">'+(C.priv()?"•••":C.int(hold.shares||0))+" Stück"+(d.price?" × "+C.num(d.price,2)+" $":"")+"</span>"+(dc!=null?' · <span class="'+(dc>=0?"pos":"neg")+'">'+(dc>=0?"▲":"▼")+" "+C.num(Math.abs(dc),2)+" %</span>":"")+(pl!=null?' · <b class="'+(pl>=0?"pos":"neg")+'">'+signEur(pl)+"</b>":"")+"</div>"+
-    (d.t?'<div class="small muted" style="margin-top:4px">Kurs vom '+new Date(d.t).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+" · "+C.esc(st.stockSrc)+"</div>":"")+"</div>";
-  if(st.stockErr&&!st.loading)h+='<div class="banner">⚠ '+C.esc(st.stockErr)+"</div>";
-  if(d.hist&&d.hist.length>1)h+='<div class="panel"><h3 style="color:'+s.color+'">Kursverlauf 1 Monat ($)</h3>'+C.lineChart(d.hist,{color:s.color,fmt:function(v){return C.num(v,2)+" $";}})+'<div class="note">Echte Kurshistorie via '+C.esc(st.stockSrc)+"</div></div>";
-  h+='<div class="panel"><h3>Bestand bearbeiten</h3><div class="row2"><div class="field"><label>Stückzahl</label><input id="s-sh" inputmode="decimal" value="'+String(hold.shares||0).replace(".",",")+'"></div><div class="field"><label>Einkauf gesamt (€)</label><input id="s-ek" inputmode="decimal" value="'+String(hold.einstand||"").replace(".",",")+'" placeholder="optional"></div></div><button class="btn full" onclick="E.saveStock()">Speichern</button></div>';
-  h+='<div class="panel"><h3>Ersatz-Kursquelle (optional)</h3><div class="note" style="margin-bottom:10px">Den Kurs holt normalerweise eine kleine Aufgabe auf GitHub (Yahoo Finance, Ersatz Stooq) – werktags alle 20 Minuten zur US-Handelszeit, sonst einmal täglich. Dabei werden nur öffentliche Kurse abgefragt, nicht dein Bestand. Fällt das aus, springt ein kostenloser Finnhub-Schlüssel ein. Er bleibt nur auf diesem Gerät.</div>'+
-    '<div class="field"><label>Finnhub-Key</label><input id="fh" type="password" autocomplete="off" value="'+C.esc(st.fh)+'"></div><button class="btn ghost full" onclick="E.saveFh()">Key speichern</button></div>';
-  return h;
-}
 function vData(){
   var n=METALS.reduce(function(s,m){return s+items(null,m.id).length;},0),ds=histDates();
   return '<div class="panel"><h3>💾 Daten</h3><div class="small muted" style="margin-bottom:14px;line-height:1.6">'+n+" Positionen · "+ds.length+" Kurs-Schnappschüsse · "+(C.configured()?"synchronisiert mit deinem privaten Repo.":'nur lokal – <a href="../einstellungen.html">Sync einrichten</a>.')+"</div>"+
     '<b class="small">Import</b><div class="small muted" style="margin:4px 0 10px;line-height:1.6">Erkennt die Bestandsdatei <code>edelmetall-bestand.json</code>, Sicherungen aus dem alten Tool („Zukäufe sichern") und Cockpit-Exporte. Positionen werden <b>zusammengeführt</b>, doppelte nicht zweimal übernommen.</div>'+
     '<label class="btn" style="display:inline-block;cursor:pointer">📁 Datei wählen<input type="file" accept=".json,application/json" onchange="E.imp(this)"></label>'+
     '<div style="margin-top:22px"><b class="small">Sicherung</b></div><button class="btn ghost" style="margin-top:8px" onclick="E.exp()">⬇ Export als JSON</button>'+
-    '<div class="note" style="margin-top:22px">🔒 Dein Bestand liegt ausschließlich in deinem privaten Daten-Repo und auf deinen Geräten, nie im öffentlichen Cockpit-Code.<br>Kurse: gold-api.com (Metalle), Frankfurter/EZB (Wechselkurs), Yahoo Finance bzw. Finnhub (Aktie).</div></div>';
+    '<div class="note" style="margin-top:22px">🔒 Dein Bestand liegt ausschließlich in deinem privaten Daten-Repo und auf deinen Geräten, nie im öffentlichen Cockpit-Code.<br>Kurse: gold-api.com (Metalle), Frankfurter/EZB (Wechselkurs), Yahoo Finance (Dow Jones). Aktien stehen jetzt unter Finanzen → Vermögen.</div></div>';
 }
 
 /* ---------- Aktionen ---------- */
@@ -362,9 +323,6 @@ window.E={
     if(isNaN(ek)||ek<0){flash("⚠ Einkaufswert ungültig",true);return;}
     data.positions[mid].push({id:"u-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),titel:titel,quelle:g("f-quelle")||(ek===0?"Geschenk":null),datum:g("f-datum")||null,anzahl:anz,gramm:Math.round(anz*gew*100)/100,einkauf:Math.round(ek*100)/100});
     persist();st.open[mid]=true;st.tab="positionen";flash("✓ Position gespeichert");},
-  saveStock:function(){var sh=C.parseNum(document.getElementById("s-sh").value),ekv=document.getElementById("s-ek").value.trim(),ek=ekv===""?0:C.parseNum(ekv);
-    data.stocks.GME={shares:Math.max(0,sh||0),einstand:Math.max(0,ek||0)};persist();flash("✓ Gespeichert");},
-  saveFh:function(){st.fh=document.getElementById("fh").value.trim();localSet(FH_KEY,st.fh);flash("✓ Key gespeichert");refresh();},
   exp:function(){C.downloadText("edelmetall-"+C.today()+".json",JSON.stringify(data,null,1))?flash("✓ Export gestartet"):flash("⚠ Download nicht möglich",true);},
   imp:function(inp){var f=inp.files&&inp.files[0];if(!f)return;C.readFile(f).then(function(t){try{importObj(JSON.parse(t));}catch(e){flash("⚠ Datei ist kein gültiges JSON",true);}});inp.value="";}
 };

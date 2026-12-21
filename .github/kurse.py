@@ -9,15 +9,15 @@ UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, 
 SYMBOLE = {"GME": {"yahoo": "GME", "stooq": "gme.us", "range": "1mo", "cnbc": "GME", "google": "GME:NYSE"},
            "DJI": {"yahoo": "%5EDJI", "stooq": "%5Edji", "range": "1mo", "cnbc": ".DJI", "google": ".DJI:INDEXDJX"},
            # ETFs und Bitcoin für Finanzen → Vermögen – nur Kürzel, keine Bestände
-           "GERD.DE": {"yahoo": "GERD.DE", "stooq": "gerd.de", "range": "5d", "cur": "EUR"},
-           "K0MR.DE": {"yahoo": "K0MR.DE", "stooq": "k0mr.de", "range": "5d", "cur": "EUR"},
-           "VWCE.DE": {"yahoo": "VWCE.DE", "stooq": "vwce.de", "range": "5d", "cur": "EUR"},
-           "EUNL.DE": {"yahoo": "EUNL.DE", "stooq": "eunl.de", "range": "5d", "cur": "EUR"},
-           "BTC-EUR": {"yahoo": "BTC-EUR", "range": "5d", "cur": "EUR"},
+           "GERD.DE": {"yahoo": "GERD.DE", "stooq": "gerd.de", "range": "1mo", "cur": "EUR"},
+           "K0MR.DE": {"yahoo": "K0MR.DE", "stooq": "k0mr.de", "range": "1mo", "cur": "EUR"},
+           "VWCE.DE": {"yahoo": "VWCE.DE", "stooq": "vwce.de", "range": "1mo", "cur": "EUR"},
+           "EUNL.DE": {"yahoo": "EUNL.DE", "stooq": "eunl.de", "range": "1mo", "cur": "EUR"},
+           "BTC-EUR": {"yahoo": "BTC-EUR", "range": "1mo", "cur": "EUR"},
            # Einzelaktien für Finanzen → Vermögen – nur Kürzel, keine Bestände
-           "ACHR": {"yahoo": "ACHR", "stooq": "achr.us", "range": "5d", "cnbc": "ACHR", "google": "ACHR:NYSE", "cur": "USD"},
-           "IQMX": {"yahoo": "IQMX", "stooq": "iqmx.us", "range": "5d", "cnbc": "IQMX", "google": "IQMX:NASDAQ", "cur": "USD"},
-           "RMR":  {"yahoo": "RMR.L", "stooq": "rmr.uk", "range": "5d", "cnbc": "RMR-GB", "google": "RMR:LON", "cur": "GBp"}}
+           "ACHR": {"yahoo": "ACHR", "stooq": "achr.us", "range": "1mo", "cnbc": "ACHR", "google": "ACHR:NYSE", "cur": "USD"},
+           "IQMX": {"yahoo": "IQMX", "stooq": "iqmx.us", "range": "1mo", "cnbc": "IQMX", "google": "IQMX:NASDAQ", "cur": "USD"},
+           "RMR":  {"yahoo": "RMR.L", "stooq": "rmr.uk", "range": "1mo", "cnbc": "RMR-GB", "google": "RMR:LON", "cur": "GBp"}}
 for _k in ("GME", "DJI"): SYMBOLE[_k].setdefault("cur", "USD")
 
 def warn(*a):
