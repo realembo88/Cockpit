@@ -1,4 +1,4 @@
-"""Holt öffentliche Börsenkurse (GME, Dow Jones, Einzelaktien für die Leitplanken) serverseitig und schreibt kurse.json.
+"""Holt öffentliche Börsenkurse (GME, Dow Jones, ETFs, Bitcoin und Einzelaktien für Finanzen → Vermögen) serverseitig und schreibt kurse.json.
 Je Kurs steht die Währung in "cur" (USD, GBp = Pence …); "fx" enthält Euro-Wechselkurse (1 EUR = x Fremdwährung).
 Läuft als GitHub Action; der Browser kann Yahoo/Stooq wegen CORS nicht direkt abfragen.
 Enthält nur öffentliche Marktdaten, keine Bestände."""
@@ -8,7 +8,13 @@ UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, 
       "Accept": "application/json,text/csv,*/*"}
 SYMBOLE = {"GME": {"yahoo": "GME", "stooq": "gme.us", "range": "1mo", "cnbc": "GME", "google": "GME:NYSE"},
            "DJI": {"yahoo": "%5EDJI", "stooq": "%5Edji", "range": "1mo", "cnbc": ".DJI", "google": ".DJI:INDEXDJX"},
-           # Einzelaktien (Satellit in den Leitplanken) – nur Kürzel, keine Bestände
+           # ETFs und Bitcoin für Finanzen → Vermögen – nur Kürzel, keine Bestände
+           "GERD.DE": {"yahoo": "GERD.DE", "stooq": "gerd.de", "range": "5d", "cur": "EUR"},
+           "K0MR.DE": {"yahoo": "K0MR.DE", "stooq": "k0mr.de", "range": "5d", "cur": "EUR"},
+           "VWCE.DE": {"yahoo": "VWCE.DE", "stooq": "vwce.de", "range": "5d", "cur": "EUR"},
+           "EUNL.DE": {"yahoo": "EUNL.DE", "stooq": "eunl.de", "range": "5d", "cur": "EUR"},
+           "BTC-EUR": {"yahoo": "BTC-EUR", "range": "5d", "cur": "EUR"},
+           # Einzelaktien für Finanzen → Vermögen – nur Kürzel, keine Bestände
            "ACHR": {"yahoo": "ACHR", "stooq": "achr.us", "range": "5d", "cnbc": "ACHR", "google": "ACHR:NYSE", "cur": "USD"},
            "IQMX": {"yahoo": "IQMX", "stooq": "iqmx.us", "range": "5d", "cnbc": "IQMX", "google": "IQMX:NASDAQ", "cur": "USD"},
            "RMR":  {"yahoo": "RMR.L", "stooq": "rmr.uk", "range": "5d", "cnbc": "RMR-GB", "google": "RMR:LON", "cur": "GBp"}}

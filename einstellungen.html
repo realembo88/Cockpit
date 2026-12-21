@@ -22,9 +22,9 @@
 var C=window.Cockpit;
 document.getElementById("top").innerHTML=C.topbar({title:"Einstellungen",icon:"⚙",sub:"Sync & Daten",accent:"#00bcd4",base:""});
 var msg=null,rsv=null;
-var AREAS=["energie","auto","edelmetall","finanzen","einkaeufe","ferienwohnung","haus","steuer","dokumente","zuordnung","vertraege","zaehler","training","memo","vorsorge","abfall","netz","klima","post","beihilfe","turtle","trend"];
-var KNAMEN={memo:"📝 Memo & Einkauf",vorsorge:"🎒 Notvorrat",abfall:"🗑️ Abfall",dokumente:"📂 Dokumente",finanzen:"💶 Finanzen",ferienwohnung:"🏡 Ferienwohnung",vertraege:"📑 Verträge & Fristen",haus:"🏘️ Haus",energie:"🏠 Energie",auto:"🚗 Auto",steuer:"🧾 Steuer",edelmetall:"🪙 Edelmetalle",turtle:"🐢 Turtle-Trading",trend:"📅 Trendfilter",training:"🏋️ Training",zaehler:"🎯 ThingCounter"};
-var NAMES={abfall:"Abfall",energie:"Energie",auto:"Auto",edelmetall:"Edelmetalle",finanzen:"Finanzen",einkaeufe:"Einkäufe",ferienwohnung:"Ferienwohnung",haus:"Haus",steuer:"Steuer",dokumente:"Dokumente",zuordnung:"Zuordnungen Buchung ↔ Dokument",vertraege:"Verträge & Fristen",zaehler:"ThingCounter",training:"Training",memo:"Memo & Einkaufsliste",vorsorge:"Notvorrat & Notgepäck",netz:"Netzwerk (Haus → Technik)",klima:"Raumklima (Haus → Technik)",post:"Post (ungelesene Mails, Aufträge, Regeln)",beihilfe:"Arztrechnungen (Status, Gesamtdateien)",turtle:"Turtle-Trading",trend:"Trendfilter"};
+var AREAS=["energie","auto","edelmetall","finanzen","einkaeufe","ferienwohnung","haus","steuer","dokumente","zuordnung","vertraege","zaehler","training","memo","vorsorge","abfall","netz","klima","post","beihilfe","vermoegen"];
+var KNAMEN={memo:"📝 Memo & Einkauf",vorsorge:"🎒 Notvorrat",abfall:"🗑️ Abfall",dokumente:"📂 Dokumente",finanzen:"💶 Finanzen",ferienwohnung:"🏡 Ferienwohnung",vertraege:"📑 Verträge & Fristen",haus:"🏘️ Haus",energie:"🏠 Energie",auto:"🚗 Auto",steuer:"🧾 Steuer",edelmetall:"🪙 Edelmetalle",training:"🏋️ Training",zaehler:"🎯 ThingCounter"};
+var NAMES={vermoegen:"Vermögen",abfall:"Abfall",energie:"Energie",auto:"Auto",edelmetall:"Edelmetalle",finanzen:"Finanzen",einkaeufe:"Einkäufe",ferienwohnung:"Ferienwohnung",haus:"Haus",steuer:"Steuer",dokumente:"Dokumente",zuordnung:"Zuordnungen Buchung ↔ Dokument",vertraege:"Verträge & Fristen",zaehler:"ThingCounter",training:"Training",memo:"Memo & Einkaufsliste",vorsorge:"Notvorrat & Notgepäck",netz:"Netzwerk (Haus → Technik)",klima:"Raumklima (Haus → Technik)",post:"Post (ungelesene Mails, Aufträge, Regeln)",beihilfe:"Arztrechnungen (Status, Gesamtdateien)"};
 
 function kopf(){document.getElementById("top").innerHTML=C.topbar({title:"Einstellungen",icon:"⚙",sub:"Sync & Daten",accent:"#00bcd4",base:""});try{C.paintStatus();}catch(e){}}
 function render(){
@@ -74,6 +74,7 @@ function render(){
     '<button class="btn ghost full" style="margin-top:10px" onclick="CP.kReset()">Standard-Reihenfolge</button>')+"</div>";
   /* Sicherung */
   var have=AREAS.filter(function(a){return C.getLocal(a,null)!=null;}),lb=C.lastBackup();
+  h+=jobsPanel();
   h+='<div class="panel"><h3>💾 Sicherung aller Bereiche</h3><div class="small muted" style="margin-bottom:12px;line-height:1.6">Eine Datei mit allen Bereichen ('+have.map(function(a){return NAMES[a];}).join(", ")+'). Zugangsdaten (GitHub-Token, Smoobu-Schlüssel) sind <b>nicht</b> enthalten. Die Datei enthält aber deine Finanzdaten – bitte sicher ablegen, nicht öffentlich teilen.<br>Letzte Sicherung: <b>'+(lb?new Date(lb).toLocaleDateString("de-DE"):"noch nie")+'</b></div>'+
     '<div class="row2">'+(C.canShareFiles()?'<button class="btn" style="background:#00bcd4" onclick="CP.bk(true)">📤 Teilen …</button>':'')+'<button class="btn'+(C.canShareFiles()?' ghost':'')+'" style="'+(C.canShareFiles()?'':'background:#00bcd4')+'" onclick="CP.bk(false)">💾 Als Datei speichern</button></div>'+
     '<label class="btn ghost full" style="display:block;text-align:center;margin-top:10px;cursor:pointer">📂 Sicherung einlesen<input type="file" accept=".json,application/json" style="display:none" onchange="CP.rs(this)"></label>';
@@ -87,6 +88,26 @@ function render(){
   document.getElementById("main").innerHTML=h;
   var st=document.getElementById("stat");if(st){var el=document.getElementById("cp-sync");st.textContent=el?el.textContent:"";}
 }
+/* ---------- Hintergrund-Jobs: wann hat welche Aufgabe zuletzt geliefert? ---------- */
+var kurseTs=null,kurseGeholt=false;
+function vor(ms){if(!ms)return "noch nie";var m=Math.round((Date.now()-ms)/60e3);if(m<1)return "gerade eben";if(m<60)return "vor "+m+" Min.";var h=Math.round(m/60);if(h<48)return "vor "+h+" Std.";return "vor "+Math.round(h/24)+" Tagen";}
+function ampel(ms,gelbH,rotH){if(!ms)return "⚪";var h=(Date.now()-ms)/36e5;return h>rotH?"🔴":h>gelbH?"🟡":"🟢";}
+function jobsPanel(){if(!kurseGeholt){kurseGeholt=true;fetch("https://raw.githubusercontent.com/realembo88/Cockpit/kurse/kurse.json?t="+Math.floor(Date.now()/60e3),{cache:"no-store"})
+    .then(function(r){return r.ok?r.json():null;}).then(function(j){if(j&&j.ts){kurseTs=j.ts;render();}}).catch(function(){});}
+  var kl=C.getLocal("klima",null)||{},po=C.getLocal("post",null)||{},sg=C.getLocal("sicherung",null),w="dokumente/werkzeug/",
+      stumm=Object.keys(kl.sensoren||{}).filter(function(k){var x=kl.sensoren[k];return x&&kl.stand&&kl.stand-x.t>3*3600e3;}).length,
+      dl=function(f,t){return '<a class="btn ghost" style="flex:0 0 auto;text-decoration:none;padding:6px 10px;font-size:12px" href="'+w+f+'" download>⬇ '+t+"</a>";},
+      zeile=function(a,name,wie,ms,extra){return '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--border)"><div>'+a+'</div><div style="flex:1"><div>'+name+' <span class="small muted">· '+wie+'</span></div><div class="small muted">'+vor(ms)+(extra?" · "+extra:"")+"</div></div></div>";};
+  return '<div class="panel" id="jobs"><h3>🛠 Hintergrund-Jobs</h3><div class="small muted" style="margin-bottom:6px;line-height:1.6">Was im Hintergrund Daten liefert. Bleibt etwas zu lange aus, erscheint ein Hinweis auf der Startseite.</div>'+
+    zeile(stumm?"🟡":ampel(kl.stand,1,24),"🌡 Raumklima","PC, alle 15 Min.",kl.stand,stumm?stumm+" Melder ohne neue Werte":"")+
+    zeile(ampel(po.stand,1,24),"✉️ Post","PC, alle 5 Min.",po.stand,"")+
+    zeile(ampel(sg&&sg.stand,8*24,21*24),"💾 Datensicherung","PC, sonntags",sg&&sg.stand,sg&&sg.datei?C.esc(sg.datei)+" ("+(sg.bytes/1048576).toFixed(1).replace(".",",")+" MB, "+sg.anzahl+" Sicherungen im Ordner)":"noch nicht eingerichtet")+
+    zeile(ampel(kurseTs,30,72),"📈 Kurse","GitHub, werktags alle 20 Min.",kurseTs,"ETFs, Bitcoin, Aktien für Finanzen → Vermögen")+
+    '<details style="margin-top:10px"'+(sg?"":" open")+'><summary class="small" style="cursor:pointer">💾 Datensicherung einrichten (einmalig am PC)</summary><div class="small" style="line-height:1.7;margin-top:8px">'+
+      "Sichert jeden Sonntag das komplette private Daten-Repo als ZIP in <b>OneDrive → Cockpit-Sicherung</b>. Behalten werden die 8 neuesten und je Monat eine für ein Jahr.<br>"+
+      "1. Beide Dateien in den Ordner laden, in dem auch <code>cockpit_post.py</code> liegt.<br>2. <b>Cockpit-Sicherung-einrichten.bat</b> doppelklicken – fertig. Der Token von Post/Raumklima wird mitbenutzt.<br>"+
+      "Wiederherstellen: ZIP öffnen, die gewünschte Datei (z. B. <code>finanzen.json</code>) im Daten-Repo auf GitHub ersetzen."+
+      '<div class="row2" style="margin-top:8px;justify-content:flex-start;gap:6px">'+dl("cockpit_sicherung.py","cockpit_sicherung.py")+dl("Cockpit-Sicherung-einrichten.bat","Cockpit-Sicherung-einrichten.bat")+"</div></div></details></div>";}
 function fld(l,k,v){return '<div class="field"><label>'+l+'</label><input id="f_'+k+'" autocapitalize="off" autocorrect="off" spellcheck="false" value="'+C.esc(v)+'"></div>';}
 function val(k){return document.getElementById("f_"+k).value.trim();}
 
@@ -129,6 +150,7 @@ window.CP={
 };
 C.onStatus(function(){var st=document.getElementById("stat");var el=document.getElementById("cp-sync");if(st&&el)st.textContent=el.textContent;});
 render();C.paintStatus();
+if(location.hash==="#jobs")setTimeout(function(){var e=document.getElementById("jobs");if(e)e.scrollIntoView({behavior:"smooth",block:"start"});},150);
 })();
 </script>
 </body>

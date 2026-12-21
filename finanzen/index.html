@@ -131,6 +131,7 @@ code{background:var(--field);padding:1px 5px;border-radius:4px;font-size:11px;}
 <script src="einkauf.js"></script>
 <script src="ingpdf.js"></script>
 <script src="analyse.js"></script>
+<script src="vermoegen.js"></script>
 <script src="../vertraege/logic.js"></script>
 <script src="../dokumente/logic.js"></script>
 <script>
@@ -201,12 +202,12 @@ function render(){
   F.setPartnerMap(data.pmap,data.tmap,data.zmap);
   document.getElementById("top").innerHTML=C.topbar({title:"Finanzen",icon:"💶",sub:"ING · N26 · Privat & Geschäft",accent:"#e040fb",accent2:"#7c4dff"});
   C.paintStatus();
-  var tabs=[["uebersicht","📊 Übersicht"],["sparen","💡 Sparen"],["monate","🗓 Monate"],["tage","📅 Tage"],["fix","🔁 Fixkosten"],["einkauf","🧾 Einkäufe"],["buchungen","📋 Buchungen"],["import","⬆ Import"],["regeln","⚙️ Regeln & Konten"]];
+  var tabs=[["uebersicht","📊 Übersicht"],["sparen","💡 Sparen"],["monate","🗓 Monate"],["tage","📅 Tage"],["fix","🔁 Fixkosten"],["vermoegen","💰 Vermögen"],["einkauf","🧾 Einkäufe"],["buchungen","📋 Buchungen"],["import","⬆ Import"],["regeln","⚙️ Regeln & Konten"]];
   document.getElementById("tabs").innerHTML=tabs.map(function(t){return '<button class="tab'+(st.tab===t[0]?" on":"")+'" onclick="F2.tab(\''+t[0]+'\')">'+t[1]+"</button>";}).join("");
   var h="";
   if(st.flash)h+='<div class="flash'+(st.flash.warn?" warn":"")+'">'+C.esc(st.flash.t)+"</div>";
-  if(!data.tx.length&&st.tab!=="import"&&st.tab!=="regeln"&&st.tab!=="einkauf")h+='<div class="empty"><div class="big">💶</div>Noch keine Buchungen.<br><span class="small">Lade deine CSV-Exporte von ING und N26 hoch.</span><br><button class="btn" style="margin-top:14px" onclick="F2.tab(\'import\')">Zum Import</button></div>';
-  else h+=({uebersicht:vDash,sparen:vSparen,monate:vMatrix,tage:vDays,fix:vFix,einkauf:vEink,buchungen:vTx,import:vImport,regeln:vRules}[st.tab])();
+  if(!data.tx.length&&st.tab!=="import"&&st.tab!=="regeln"&&st.tab!=="einkauf"&&st.tab!=="vermoegen")h+='<div class="empty"><div class="big">💶</div>Noch keine Buchungen.<br><span class="small">Lade deine CSV-Exporte von ING und N26 hoch.</span><br><button class="btn" style="margin-top:14px" onclick="F2.tab(\'import\')">Zum Import</button></div>';
+  else h+=({uebersicht:vDash,sparen:vSparen,monate:vMatrix,tage:vDays,fix:vFix,vermoegen:vVerm,einkauf:vEink,buchungen:vTx,import:vImport,regeln:vRules}[st.tab])();
   document.getElementById("main").innerHTML=h;
 }
 /* Buchungen haben einen eigenen Bereich (Standard Privat), die übrigen Reiter teilen st.ber */
@@ -317,6 +318,57 @@ function eurShow(year,keys,name){
   var prev=document.title;document.title="EUER_"+year+(name?"_"+name.replace(/[^\wäöüÄÖÜß-]+/g,"_"):"");
   window.addEventListener("afterprint",function f(){document.title=prev;window.removeEventListener("afterprint",f);});
 }
+
+/* ---------- Vermögen (Nachfolger der Leitplanken, ohne Regelwerk) ---------- */
+var VM=window.VERM,VAREA="vermoegen",vdata=VM?VM.norm(C.getLocal(VAREA,VM.blank)):null,KURSE_URL="https://raw.githubusercontent.com/realembo88/Cockpit/kurse/kurse.json",KURSE_KEY="cockpit:vermoegen:kurse";
+if(VM)C.registerMerge(VAREA,VM.merge);
+function lsJ(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}}
+function kurseLokal(){var k=lsJ(KURSE_KEY);return k&&k.ts?k:null;}
+function kurseLaden(zwang){var k=kurseLokal();if(!zwang&&k&&Date.now()-k.ts<30*60e3)return;if(st.vLaedt)return;st.vLaedt=true;
+  fetch(KURSE_URL+"?t="+Math.floor(Date.now()/60e3),{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(j){st.vLaedt=false;
+    if(j&&j.ts){try{localStorage.setItem(KURSE_KEY,JSON.stringify(j));}catch(e){}}if(st.tab==="vermoegen")render();if(zwang)flash(j&&j.ts?"Kurse aktualisiert":"Kurse gerade nicht erreichbar",!(j&&j.ts));})
+    .catch(function(){st.vLaedt=false;if(zwang)flash("Kurse gerade nicht erreichbar",true);});}
+function edelQuellen(){var a=lsJ("cockpit:edelmetall:prices");return a&&a.usd&&a.fx?[{usd:a.usd,fx:a.fx,ts:+a.ts||0,quelle:"Edelmetalle"}]:[];}
+function vErgebnis(){return VM.auswerten(vdata,kurseLokal(),VM.edelmetalle(C.getLocal("edelmetall",null),edelQuellen()));}
+function vZeit(ts){if(!ts)return "";var d=new Date(ts),h=(Date.now()-ts)/36e5;return h<20?"heute "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"):d.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"});}
+function vZahl(v,st){return (Math.round(v*1e6)/1e6).toLocaleString("de-DE",{maximumFractionDigits:st||8});}
+var VFARBE={konto:"#38bdf8",etf:"#22c55e",krypto:"#f59e0b",aktie:"#a78bfa",edel:"#eab308"};
+function vVerm(){if(!VM)return '<div class="panel">Vermögen nicht verfügbar.</div>';kurseLaden(false);var r=vErgebnis(),esc=C.esc,h="";
+  var ma=VM.ausgaben(data,F),reich=ma&&ma.wert>0&&r.reserve>0?r.reserve/ma.wert:null;
+  h+='<div class="grid2" style="margin-bottom:14px">'+kpi("💰","Vermögen gesamt",C.eur(r.summe,0))+
+    kpi("📈","Wertpapiere, Krypto, Metalle seit Kauf",r.gv==null?"–":'<span style="color:'+(r.gv>=0?"#4ade80":"#f87171")+'">'+(r.gv>=0?"+":"−")+C.eur(Math.abs(r.gv),0)+" ("+(r.gvProz>=0?"+":"−")+Math.abs(r.gvProz).toFixed(1).replace(".",",")+" %)</span>")+
+    kpi("🛟","Notgroschen",r.reserve>0?C.eur(r.reserve,0)+(reich!=null?' <span class="small muted">· reicht '+reich.toFixed(1).replace(".",",")+" Monate</span>":""):'<span class="small muted">Konto als Notgroschen markieren</span>')+
+    kpi("🧾","Ø Ausgaben pro Monat",ma?C.eur(ma.wert,0)+' <span class="small muted">· '+ma.monate+" Mon.</span>":"–")+"</div>";
+  if(r.summe>0)h+='<div class="panel"><div style="display:flex;height:14px;border-radius:7px;overflow:hidden;margin-bottom:8px">'+r.gruppen.map(function(g){return g.wert>0?'<i title="'+esc(g.name)+'" style="flex:'+g.wert+';background:'+VFARBE[g.art]+'"></i>':"";}).join("")+"</div>"+
+    '<div class="small" style="display:flex;gap:12px;flex-wrap:wrap">'+r.gruppen.map(function(g){return '<span><i style="display:inline-block;width:9px;height:9px;border-radius:3px;background:'+VFARBE[g.art]+';margin-right:4px"></i>'+g.icon+" "+esc(g.name)+" "+Math.round(g.anteil)+" %</span>";}).join("")+"</div></div>";
+  r.gruppen.forEach(function(g){h+='<div class="panel"><h3 style="display:flex;justify-content:space-between"><span>'+g.icon+" "+esc(g.name)+"</span><span>"+C.eur(g.wert,0)+"</span></h3>";
+    g.pos.forEach(function(x){var gv=x.wert!=null&&x.einstand>0&&x.art!=="konto"?x.wert-x.einstand:null,
+        det=x.art==="konto"?(x.reserve?"🛟 Notgroschen":"")+(x.ts?(x.reserve?" · ":"")+"Stand "+vZeit(x.ts):""):x.edel?vZahl(x.gramm,1)+" g"+(x.kurs!=null?" · "+C.eur(x.kurs,0)+"/oz":""):
+          vZahl(x.stueck)+" × "+(x.kurs!=null?C.eur(x.kurs,x.kurs<10?3:2):"kein Kurs")+(x.hand?" (von Hand)":x.ts?" · "+vZeit(x.ts):"");
+      h+='<div class="row" style="display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line,#1e2a4a)'+(x.edel?"":";cursor:pointer")+'"'+(x.edel?"":' onclick="F2.vEdit(\''+x.id+'\')"')+'>'+
+        '<div style="flex:1;min-width:0"><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(x.name)+'</div><div class="small muted">'+det+"</div></div>"+
+        '<div style="text-align:right"><div>'+(x.wert!=null?C.eur(x.wert,0):"–")+"</div>"+(gv!=null?'<div class="small" style="color:'+(gv>=0?"#4ade80":"#f87171")+'">'+(gv>=0?"+":"−")+C.eur(Math.abs(gv),0)+"</div>":"")+"</div></div>";
+      if(st.vEdit===x.id)h+=vForm(x.roh);});
+    if(g.art==="edel")h+='<div class="small muted" style="margin-top:6px">Aus 🪙 Edelmetalle übernommen – dort pflegen.</div>';
+    h+="</div>";});
+  h+=st.vEdit==="neu"?'<div class="panel">'+vForm(null)+"</div>":'<button class="btn" onclick="F2.vEdit(\'neu\')">＋ Position</button> ';
+  var k=kurseLokal();h+='<button class="btn ghost" onclick="F2.vKurse()">↻ Kurse laden</button>'+
+    '<div class="small muted" style="margin-top:10px">Kurse: '+(k?"Stand "+vZeit(k.ts)+" (öffentliche Marktdaten, GitHub-Aufgabe)":"noch nicht geladen")+". Kein Kurs für ein Kürzel? Dann im Eintrag einen Kurs von Hand angeben."+
+    (r.fehlt.length?" Ohne Wert: "+esc(r.fehlt.join(", "))+".":"")+"</div>";
+  return h;}
+function vForm(p){var esc=C.esc,art=st.vArt||(p&&p.art)||"konto",v=function(x){return x==null?"":String(x).replace(".",",");};
+  var h='<div style="padding:10px 0"><div class="filt">'+VM.ARTEN.filter(function(a){return a.id!=="edel";}).map(function(a){return '<button class="pill'+(art===a.id?" on":"")+'" onclick="F2.vArt(\''+a.id+'\')">'+a.icon+" "+a.name+"</button>";}).join("")+"</div>"+
+    '<div class="field"><label>Bezeichnung</label><input id="v-name" value="'+esc(p&&p.name||"")+'" placeholder="'+(art==="konto"?"z. B. Tagesgeld ING":art==="etf"?"z. B. MSCI World":art==="krypto"?"Bitcoin":"z. B. Archer Aviation")+'"></div>';
+  if(art==="konto")h+='<div class="field"><label>Kontostand (€)</label><input id="v-wert" inputmode="decimal" value="'+v(p&&p.wert)+'"></div>'+
+    '<label class="small" style="display:flex;gap:8px;align-items:center;margin:4px 0 8px"><input type="checkbox" id="v-res"'+(p&&p.reserve?" checked":"")+"> 🛟 zählt als Notgroschen</label>";
+  else h+='<div class="field"><label>Stück</label><input id="v-st" inputmode="decimal" value="'+v(p&&p.stueck)+'"></div>'+
+    '<div class="field"><label>Kaufwert gesamt (€)</label><input id="v-ek" inputmode="decimal" value="'+v(p&&p.einstand)+'"></div>'+
+    '<div class="field"><label>Kürzel für den Kurs</label><input id="v-sym" value="'+esc(p&&p.sym||"")+'" placeholder="'+(art==="krypto"?"BTC-EUR":"z. B. EUNL.DE")+'" autocapitalize="characters"></div>'+
+    '<div class="field"><label>Kurs von Hand (€ je Stück, nur falls kein Kurs geladen wird)</label><input id="v-kurs" inputmode="decimal" value="'+v(p&&p.kurs)+'"></div>';
+  h+='<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" onclick="F2.vSave(\''+(p?p.id:"")+'\')">Speichern</button><button class="btn ghost" onclick="F2.vEdit(null)">Abbrechen</button>'+
+    (p?'<button class="btn ghost" style="margin-left:auto;color:#f87171" onclick="F2.vDel(\''+p.id+'\')">Löschen</button>':"")+"</div></div>";
+  return h;}
+function vPersist(){C.save(VAREA,vdata);}
 
 function kpi(i,l,v){return '<div class="kpi"><div class="ico">'+i+'</div><div class="val">'+v+'</div><div class="lab">'+l+"</div></div>";}
 
@@ -1356,6 +1408,16 @@ window.F2={
     data.tx.forEach(function(t){if(t.k===k)data.deleted.push(t.id);});data.tx=data.tx.filter(function(t){return t.k!==k;});delete data.konten[k];persist();render();flash("✓ Gelöscht");}
 };
 Object.assign(window.F2,{
+  vEdit:function(id){st.vEdit=st.vEdit===id?null:id;st.vArt=null;render();},
+  vArt:function(a){st.vArt=a;render();},
+  vKurse:function(){kurseLaden(true);},
+  vSave:function(id){var g=function(i){var e=document.getElementById(i);return e?e.value.trim():"";},name=g("v-name"),alt=id&&vdata.pos[id],art=st.vArt||(alt&&alt.art)||"konto";
+    if(!name){flash("Bitte eine Bezeichnung eingeben",true);return;}var f={art:art,name:name};
+    if(art==="konto"){f.wert=VM.zahl(g("v-wert"));var rb=document.getElementById("v-res");f.reserve=!!(rb&&rb.checked);}
+    else{f.stueck=VM.zahl(g("v-st"));var ek=g("v-ek"),ku=g("v-kurs");f.einstand=ek?VM.zahl(ek):null;f.sym=g("v-sym").toUpperCase();f.kurs=ku?VM.zahl(ku):null;
+      if(f.kurs&&(!alt||alt.kurs!==f.kurs))f.kursT=Date.now();else if(alt&&alt.kursT&&f.kurs)f.kursT=alt.kursT;}
+    VM.setze(vdata,id||null,f);st.vEdit=null;st.vArt=null;vPersist();render();flash("✓ Gespeichert");},
+  vDel:function(id){var p=vdata.pos[id];if(!p||!confirm("„"+p.name+"“ aus dem Vermögen löschen?"))return;VM.loeschen(vdata,id);st.vEdit=null;vPersist();render();},
   fxSet:function(key,s){if(!data.fix)data.fix={};data.fix[key]=Object.assign({},data.fix[key]||{},{s:s,t:Date.now()});st.fxOpen=null;persist();render();},
   fxAll:function(){var A=fixAll();if(!data.fix)data.fix={};A.list.forEach(function(x){if(x.src==="auto"&&x.status==="neu"&&x.active&&(st.ber==="alle"||x.ber===st.ber))data.fix[x.key]=Object.assign({},data.fix[x.key]||{},{s:"ok",t:Date.now()});});persist();flash("✓ Übernommen");},
   fxOpen:function(key){st.fxOpen=st.fxOpen===key?null:key;render();},
@@ -1380,7 +1442,7 @@ if(regelnErgaenzen(data)||data._summary&&/•••/.test(JSON.stringify(data._s
 window.addEventListener('cockpit:priv',function(){if(!document.body.classList.contains('eur-on'))render();});
 window.__finCheck={checkData:checkData,findTransfers:findTransfers};
 render();
-C.autoPull([AREA,"dokumente","einkaeufe","zuordnung","vertraege"],function(a,d){if(a===AREA){data=norm(d);st.rev++;if(FANA.anwenden(data))persist();}if(a==="einkaeufe")eink=EINK.norm(d);render();});
+C.autoPull([AREA,"dokumente","einkaeufe","zuordnung","vertraege","vermoegen"],function(a,d){if(a==="vermoegen"&&VM){vdata=VM.norm(d);render();return;}if(a===AREA){data=norm(d);st.rev++;if(FANA.anwenden(data))persist();}if(a==="einkaeufe")eink=EINK.norm(d);render();});
 /* nach dem ersten Abgleich: Kontoauszüge aus dem Eingang übernehmen (nur am PC mit erlaubtem Ordnerzugriff) */
 if(window.DOKS&&DOKS.supported())C.pull(AREA).then(function(r){if(r&&r.changed&&r.data){data=norm(r.data);st.rev++;}return kontoEingang(false);});
 })();

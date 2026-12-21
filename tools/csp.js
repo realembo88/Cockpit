@@ -21,7 +21,7 @@ var ROOT = path.resolve(__dirname, "..");
 /* Server, die die Seiten per Abruf (fetch) ansprechen dürfen */
 var SERVER = [
   "https://api.github.com",              // Sync mit dem Daten-Repo
-  "https://raw.githubusercontent.com",   // kurse.json / turtle.json aus den GitHub-Aktionen
+  "https://raw.githubusercontent.com",   // kurse.json aus der GitHub-Aktion
   "https://api.frankfurter.dev",         // Wechselkurs
   "https://api.frankfurter.app",         // Wechselkurs (Ersatzadresse)
   "https://api.gold-api.com",            // Edelmetallpreise

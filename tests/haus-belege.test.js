@@ -40,3 +40,16 @@ test("Kopie je Beleg abwählen und wieder beilegen", function () {
   var leer = { jahre: { 2025: { kosten: { grundsteuer: { betrag: 0 } } } } };
   assert.equal(HS.belegVerzeichnis(leer, 2025, idx).length, 0);
 });
+
+test("Wächter Raumklima: Melder einer Bridge ohne neue Werte", function () {
+  var K = H.lade("haus/klima.js", "KLIMA"), jetzt = new Date("2026-12-19T10:00:00").getTime(), alt = new Date("2026-12-11T19:44:00").getTime();
+  var d = K.norm({ stand: jetzt - 10 * 60e3, sensoren: {
+    a: { name: "Bad", bridge: " EG - Privat", t: alt, akku: 39 }, b: { name: "Garage", bridge: " EG - Privat", t: alt, akku: 100 },
+    c: { name: "Treppe EG", bridge: "Allgemein - FEWO", t: jetzt - 10 * 60e3, akku: 53 } } });
+  var h = K.hinweise(d, jetzt).filter(function (x) { return x.txt.indexOf("senden seit") > -1; });
+  assert.equal(h.length, 1);
+  assert.equal(h[0].txt, "Raumklima: 2 Melder der Bridge „EG - Privat“ senden seit 11.12. nichts");
+  assert.equal(h[0].rot, true);
+  d.sensoren.a.t = d.sensoren.b.t = jetzt - 30 * 60e3;
+  assert.equal(K.hinweise(d, jetzt).filter(function (x) { return x.txt.indexOf("seit") > -1; }).length, 0, "frische Werte: kein Hinweis");
+});

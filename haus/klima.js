@@ -55,6 +55,12 @@ function hinweise(d,jetzt){jetzt=jetzt||Date.now();var out=[];if(!d||!d.stand)re
   Object.keys(d.sensoren).forEach(function(sid){var s=d.sensoren[sid];
     if(akkuNiedrig(s)){var kr=s.akkuStatus==="critical"||(s.akku!=null&&+s.akku<=5);out.push({ic:"🔋",txt:"Melder „"+s.name+"“: Batterie "+(s.akku!=null?s.akku+" %":kr?"fast leer":"schwach"),sub:"Batterie im Melder tauschen",prio:kr?20:13,rot:kr});}
     if(s.online===false&&h<24)out.push({ic:"📡",txt:"Melder „"+s.name+"“ nicht erreichbar",sub:"Batterie oder Abstand zur Bridge prüfen",prio:12});});
+  /* Wächter: Das Skript läuft, aber Melder einer Bridge liefern seit über 3 Std. nichts mehr (z. B. Bridge mit neuer IP-Adresse) */
+  if(h<24){var weg={};Object.keys(d.sensoren).forEach(function(sid){var s=d.sensoren[sid];if(s&&+s.t>0&&d.stand-s.t>3*3600e3){var b=String(s.bridge||"").trim()||"?";(weg[b]=weg[b]||[]).push(s);}});
+    Object.keys(weg).forEach(function(b){var l=weg[b],alt=Math.min.apply(null,l.map(function(s){return +s.t;})),dt=new Date(alt),
+        seit=(jetzt-alt>20*3600e3?dt.getDate()+"."+(dt.getMonth()+1)+".":("0"+dt.getHours()).slice(-2)+":"+("0"+dt.getMinutes()).slice(-2)+" Uhr");
+      out.push({ic:"🌡",txt:"Raumklima: "+(l.length===1?"Melder „"+l[0].name+"“ sendet":l.length+" Melder"+(b!=="?"?" der Bridge „"+b+"“":"")+" senden")+" seit "+seit+" nichts",
+        sub:l.length>1?"Bridge erreichbar? Strom, Netzwerkkabel oder neue IP-Adresse prüfen (klima.log)":"Batterie oder Abstand zur Bridge prüfen",prio:jetzt-alt>24*3600e3?8.8:11,rot:jetzt-alt>24*3600e3});});}
   return out;}
 function isoTag(t){var d=new Date(t);return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
 /* Stundenreihe der letzten n Stunden bis jetzt: [{t,v}] */
