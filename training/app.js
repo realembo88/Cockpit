@@ -196,6 +196,7 @@ function vDash(){
   /* alle erfolgreichen Wochen (≥ 3 Einheiten) und die längste Serie */
   var wz={};l.forEach(function(s){var k=weekStart(s.date);wz[k]=(wz[k]||0)+1;});
   var wOk=Object.keys(wz).filter(function(k){return wz[k]>=3;}).sort(),wGes=wOk.length,wRek=0,lauf=0,vorW=null;
+  var gesVorher=wOk.filter(function(k){return k<ws;}).length;
   wOk.forEach(function(k){lauf=vorW&&Math.round((new Date(k+"T12:00:00")-new Date(vorW+"T12:00:00"))/DAY)===7?lauf+1:1;if(lauf>wRek)wRek=lauf;vorW=k;});
   /* Woche mit Plan */
   h+='<div class="panel"><h3>Diese Woche</h3><div class="wk">';
@@ -204,10 +205,10 @@ function vDash(){
     var cls=k?"done":x?"hiit":r?"run":(plan()[wd]?"plan":""),parts=[];
     if(k)parts.push("✓ "+C.esc(k.tpl||"Kraft"));if(x)parts.push("⚡ HIIT");if(r)parts.push("🏃 "+C.num(r.dist,1));if(cn.length)parts.push("🔢 "+cn.reduce(function(a,s){return a+s.count;},0));if(cn.length&&!k&&!x&&!r)cls="done";
     /* unter einem erledigten Tag: Einheit der Woche (x/3) und laufende Serie */
-    var sk="";if(ss.length){var nr=l.filter(function(s){return s.date>=ws&&s.date<=d;}).length,ser=vorher+(nr>=3?1:0);
-      sk='<div class="sk" style="margin-top:4px;font-size:10px;opacity:.9" title="Einheit '+nr+' dieser Woche · '+ser+' Wochen in Folge mit mindestens 3 Einheiten">'+(nr>=3?"✓ 3/3":nr+"/3")+"<br>🔥 "+ser+"</div>";}
+    var sk="";if(ss.length){var nr=l.filter(function(s){return s.date>=ws&&s.date<=d;}).length,ges=gesVorher+(nr>=3?1:0);
+      sk='<div class="sk" style="margin-top:4px;font-size:10px;opacity:.9" title="Einheit '+nr+' dieser Woche · '+ges+' geschaffte Wochen mit mindestens 3 Einheiten">'+(nr>=3?"✓ 3/3":nr+"/3")+"<br>🏆 "+ges+"</div>";}
     h+='<div class="'+cls+(d===today?" today":"")+'"><b>'+WD[wd]+'</b>'+(parts.length?parts.join("<br>"):(plan()[wd]?C.esc(plan()[wd]):""))+sk+"</div>";}
-  h+='</div><div class="note">Gestrichelt: geplant laut '+(Object.keys(plan()).length?"deinem Wochenplan":'Wochenplan – <a href="#" style="color:#fb7185" onclick="T.tab(\'einst\');return false">jetzt festlegen</a>')+'. Rot: '+(SA?"Training erledigt":"Kraft erledigt, gelb: HIIT, blau: gelaufen")+'. Darunter: Einheit der Woche (x/3) und 🔥 Wochen in Folge mit mindestens 3 Einheiten.</div>';
+  h+='</div><div class="note">Gestrichelt: geplant laut '+(Object.keys(plan()).length?"deinem Wochenplan":'Wochenplan – <a href="#" style="color:#fb7185" onclick="T.tab(\'einst\');return false">jetzt festlegen</a>')+'. Rot: '+(SA?"Training erledigt":"Kraft erledigt, gelb: HIIT, blau: gelaufen")+'. Darunter: Einheit der Woche (x/3) und 🏆 geschaffte Wochen mit mindestens 3 Einheiten – mit voller Woche zählt sie dazu.</div>';
   if(plan()[new Date().getDay()]==="HIIT"&&!l.some(function(s){return s.date===today&&s.type==="hiit";}))h+='<button class="btn amb full" style="margin-top:12px" onclick="T.tab(\'hiit\')">⚡ Heute ist HIIT-Tag – Training erstellen</button>';
   h+='</div>';
   /* Monatsbericht – mit ‹ › zwischen den Monaten wechseln, Vergleich zum Vormonat */
@@ -220,7 +221,7 @@ function vDash(){
   function kp(i,lab,v,x,y,f){return kpi(i,lab,v+(y==null?"":dl(x,y,f)));}
   var km1=function(d){return C.num(d,1)+" km";};
   h+='<div class="monnav"><button class="btn sec" onclick="T.mon(-1)"'+(m<=mErst?" disabled":"")+'>‹</button><b>'+MON_L[+m.slice(5,7)-1]+" "+m.slice(0,4)+'</b><button class="btn sec" onclick="T.mon(1)"'+(istAkt?" disabled":"")+'>›</button>'+(istAkt?"":'<button class="btn sec akt" onclick="T.mon(0)">Aktuell</button>')+"</div>";
-  var wochen=istAkt?kp("🔥","Wochen mit ≥ 3 Einheiten",streak+" in Folge"+(wGes?' <span class="small muted">· Rekord '+wRek+" · "+wGes+" gesamt</span>":""),streak,null):kp("🔥","Wochen mit ≥ 3 Einheiten",W.w3+" im Monat",W.w3,V.w3);
+  var wochen=istAkt?kp("🏆","Wochen mit ≥ 3 Einheiten geschafft",wGes+' <span class="small muted">· '+(streak?"🔥 "+streak+" in Folge":"Serie 0")+" · Rekord "+wRek+" in Folge</span>",wGes,null):kp("🔥","Wochen mit ≥ 3 Einheiten",W.w3+" im Monat",W.w3,V.w3);
   if(SA)h+='<div class="grid2" style="margin-bottom:14px">'+kp("🏋️","Krafteinheiten im Monat",W.kr,W.kr,V.kr)+kp("🔢","Zählungen im Monat",W.cn+(W.cn?' <span class="small muted">· '+C.int(W.cnS)+" gesamt</span>":""),W.cn,V.cn)+kp("⚖️","Volumen im Monat",C.int(W.vol)+" kg",W.vol,V.vol,function(d){return C.int(d)+" kg";})+wochen+"</div>";
   else h+='<div class="grid2" style="margin-bottom:14px">'+kp("🏋️","Krafteinheiten im Monat",W.kr,W.kr,V.kr)+kp("⚡","HIIT im Monat",W.hi+(W.hi?' <span class="small muted">· '+W.hiMin+" min</span>":""),W.hi,V.hi)+
     kp("🏃","Kilometer im Monat",C.num(W.km,1)+" km"+(W.runs?' <span class="small muted">· '+W.runs+"× · "+fmtDur(W.dur)+(W.hm?" · ↗ "+C.int(W.hm)+" m":"")+(W.kcal?" · "+C.int(W.kcal)+" kcal":"")+(W.km&&W.dur?" · Ø "+fmtPace(W.dur/W.km):"")+"</span>":""),W.km,V.km,km1)+
