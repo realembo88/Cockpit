@@ -1,0 +1,20 @@
+[Unit]
+Description=Cockpit-Energie: evcc-Werte ins Cockpit (energielive.json)
+After=network-online.target evcc.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/cockpit-energie/cockpit_energie.py
+Environment=TZ=Europe/Berlin
+EnvironmentFile=/etc/cockpit-energie.env
+DynamicUser=yes
+StateDirectory=cockpit-energie
+Restart=always
+RestartSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

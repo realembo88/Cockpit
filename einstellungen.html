@@ -102,6 +102,7 @@ function jobsPanel(){if(!kurseGeholt){kurseGeholt=true;fetch("https://raw.github
     zeile(stumm?"🟡":ampel(kl.stand,1,24),"🌡 Raumklima","PC, alle 15 Min.",kl.stand,stumm?stumm+" Melder ohne neue Werte":"")+
     zeile(ampel(po.stand,1,24),"✉️ Post","PC, alle 5 Min.",po.stand,"")+
     zeile(ampel(sg&&sg.stand,8*24,21*24),"💾 Datensicherung","PC, sonntags",sg&&sg.stand,sg&&sg.datei?C.esc(sg.datei)+" ("+(sg.bytes/1048576).toFixed(1).replace(".",",")+" MB, "+sg.anzahl+" Sicherungen im Ordner)":"noch nicht eingerichtet")+
+    (C.getLocal("energielive",null)?zeile(ampel((C.getLocal("energielive",null)||{}).stand,1,24),"⚡ Energie (evcc)","Raspberry Pi, alle 15 Min.",(C.getLocal("energielive",null)||{}).stand,""):"")+
     zeile(ampel(kurseTs,30,72),"📈 Kurse","GitHub, werktags alle 20 Min.",kurseTs,"ETFs, Bitcoin, Aktien für Finanzen → Vermögen")+
     '<details style="margin-top:10px"'+(sg?"":" open")+'><summary class="small" style="cursor:pointer">💾 Datensicherung einrichten (einmalig am PC)</summary><div class="small" style="line-height:1.7;margin-top:8px">'+
       "Sichert jeden Sonntag das komplette private Daten-Repo als ZIP in <b>OneDrive → Cockpit-Sicherung</b>. Behalten werden die 8 neuesten und je Monat eine für ein Jahr.<br>"+

@@ -693,6 +693,61 @@ function runde(sc){if(sc.min==null||sc.max==null||!isFinite(sc.min)||!isFinite(s
 function rundeTicks(sc){const a=sc.$runde;if(!a)return;sc.min=a.mn;sc.max=a.mx;sc.ticks=a.ticks.map(v=>({value:v}));}
 const C={gas:'#F97316',wat:'#38BDF8',stb:'#FACC15',pv:'#00C853',ein:'#C084FC',pvg:'#A3E635',sp:'#2DD4BF',cur:'#E2E8F0',gr:'rgba(255,255,255,.06)',tx:'#5c7aaa'};
 const charts={};
+/* ---------- Live: evcc-Werte vom Raspberry Pi (energielive.json, nur lesen) ----------
+   Je Viertelstunde Wh in der Reihenfolge data.felder: pv, haus, wb, bezug, einsp, akkuLaden, akkuEntl,
+   hausPv, hausAkku, hausNetz, wbPv, wbAkku, wbNetz, sek (gemessene Sekunden). Haus zuerst aus PV, dann Speicher, dann Netz. */
+function lvDaten(){const d=Cockpit.getLocal('energielive',null);return d&&d.felder&&d.tage?d:null;}
+function lvIdx(d){const o={};d.felder.forEach((f,i)=>o[f]=i);return o;}
+function lvSum(d,tag){const I=lvIdx(d),r=d.tage[tag];if(!r)return null;const g=k=>r[I[k]]||0;return{pv:g('pv'),haus:g('haus'),wb:g('wb'),bezug:g('bezug'),einsp:g('einsp'),
+  hPv:g('hausPv'),hAk:g('hausAkku'),hNe:g('hausNetz'),wPv:g('wbPv'),wAk:g('wbAkku'),wNe:g('wbNetz'),sek:g('sek')};}
+const kWh=wh=>(wh/1000).toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1})+'\u202fkWh';
+const kW=w=>w==null?'–':Math.abs(w)>=1000?(w/1000).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+'\u202fkW':Math.round(w)+'\u202fW';
+const pz=(a,b)=>b>0?Math.round(a/b*100)+'\u202f%':'–';
+function lvBalken(teile){const sum=teile.reduce((a,t)=>a+t[1],0);if(!sum)return'';return`<div style="display:flex;height:10px;border-radius:5px;overflow:hidden;margin:6px 0 4px">${teile.map(t=>t[1]>0?`<i style="flex:${t[1]};background:${t[2]}" title="${t[0]}"></i>`:'').join('')}</div>
+<div style="font-size:11px;color:#b9c8e6;display:flex;gap:10px;flex-wrap:wrap">${teile.map(t=>`<span>${dot(t[2])}${t[0]} ${pz(t[1],sum)}</span>`).join('')}</div>`;}
+function lvTag(d){const tage=Object.keys(d.q||{}).sort();if(!S.lvTag||tage.indexOf(S.lvTag)<0)S.lvTag=tage[tage.length-1];return{tage,tag:S.lvTag};}
+function rLive(){const d=lvDaten();
+  if(!d)return`<div class="ecard"><div class="ecard-t">⚡ Live aus evcc</div><div style="font-size:13px;line-height:1.7;color:#b9c8e6">Noch keine Werte vom Raspberry Pi.<br>
+  Einrichtung am Pi (einmalig, per SSH): <code style="user-select:all">curl -fsSL https://realembo88.github.io/Cockpit/energie/werkzeug/install.sh | bash</code><br>
+  Das Skript fragt nach einem GitHub-Token mit Schreibrecht nur auf das Daten-Repo und startet den Dienst „cockpit-energie“. Danach kommen alle 15 Minuten neue Werte.</div></div>`;
+  const L=d.live||{},alt=d.stand?Math.round((Date.now()-d.stand)/60000):null,{tage,tag}=lvTag(d),s=lvSum(d,tag),tb=(d.tarif&&d.tarif.bezug)||0,te=(d.tarif&&d.tarif.einsp)||0;
+  const titel=t=>new Date(t+'T12:00:00').toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'});
+  let h=`<div class="ecard"><div class="ecard-t">⚡ Jetzt <span style="font-weight:400;font-size:12px;color:${alt!=null&&alt>40?'#fbbf24':'#5c7aaa'};margin-left:auto">${alt==null?'':'Stand vor '+(alt<60?alt+' Min.':Math.round(alt/60)+' Std.')}</span></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;font-size:12px;color:#b9c8e6">
+   <div>${dot(C.pv)} PV<br><b style="font-size:18px;color:#fff">${kW(L.pv)}</b></div>
+   <div>🏠 Haus<br><b style="font-size:18px;color:#fff">${kW(L.haus)}</b></div>
+   <div>🔌 Wallbox<br><b style="font-size:18px;color:#fff">${kW(L.wb)}</b></div>
+   <div>${dot(L.netz>0?'#f87171':C.ein)} ${L.netz>0?'Netzbezug':'Einspeisung'}<br><b style="font-size:18px;color:#fff">${kW(Math.abs(L.netz||0))}</b></div>
+   <div>${dot(C.sp)} Speicher ${L.soc!=null?Math.round(L.soc)+' %':''}<br><b style="font-size:18px;color:#fff">${L.akku>0?'−':L.akku<0?'+':''}${kW(Math.abs(L.akku||0))}</b><br><span style="font-size:11px">${L.akku>0?'entlädt':L.akku<0?'lädt':'ruht'}</span></div>
+  </div><div style="font-size:11px;color:#5c7aaa;margin-top:8px">Die Werte kommen alle 15 Minuten vom Raspberry Pi (evcc misst alle 30 Sekunden).</div></div>`;
+  if(tag){h+=`<div class="ecard"><div class="ecard-t">${titel(tag)}<span style="margin-left:auto;display:flex;gap:6px"><button class="btn sec" onclick="lvT(-1)" ${tage.indexOf(tag)<=0?'disabled':''}>‹</button><button class="btn sec" onclick="lvT(1)" ${tage.indexOf(tag)>=tage.length-1?'disabled':''}>›</button></span></div>`;
+  if(s){h+=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;font-size:12px;color:#b9c8e6">
+    <div>🏠 Haus <b style="color:#fff">${kWh(s.haus)}</b>${lvBalken([['PV',s.hPv,C.pv],['Speicher',s.hAk,C.sp],['Netz',s.hNe,'#f87171']])}</div>
+    <div>🔌 Wallbox <b style="color:#fff">${kWh(s.wb)}</b>${s.wb>0?lvBalken([['PV',s.wPv,C.pv],['Speicher',s.wAk,C.sp],['Netz',s.wNe,'#f87171']]):'<div style="margin-top:6px">nicht geladen</div>'}</div>
+    <div>${dot(C.pv)} PV erzeugt <b style="color:#fff">${kWh(s.pv)}</b><br>Einspeisung ${kWh(s.einsp)} · Bezug ${kWh(s.bezug)}<br>Autarkie Haus <b style="color:#fff">${pz(s.hPv+s.hAk,s.haus)}</b></div>
+    <div>💶 Netzbezug ${fE(s.bezug/1000*tb)}<br>Einspeisung ${fE(s.einsp/1000*te)}<br>Selbst versorgt ${fE((s.hPv+s.hAk+s.wPv+s.wAk)/1000*tb)}</div></div>`;
+    if(s.sek<86000&&tag!==Cockpit.today())h+=`<div style="font-size:11px;color:#fbbf24;margin-top:6px">⚠ Für ${Math.round((86400-s.sek)/3600)} Std. dieses Tages fehlen Messwerte (Pi oder evcc aus) – sie zählen nicht als 0.</div>`;}
+  h+=`<div style="height:230px;margin-top:12px"><canvas id="chLive"></canvas></div>
+  <div style="font-size:11px;color:#5c7aaa;margin-top:6px">Balken: Verbrauch je Viertelstunde (Haus aus PV, Speicher, Netz · Wallbox). Linie: PV-Erzeugung. Das Haus wird zuerst versorgt, die Wallbox bekommt den Rest.</div></div>`;}
+  else h+=`<div class="ecard" style="font-size:13px;color:#b9c8e6">Der Pi sendet schon – die erste volle Viertelstunde erscheint beim nächsten Stand.</div>`;
+  const ts=Object.keys(d.tage).sort().reverse().slice(0,31);
+  h+=`<div class="ecard"><div class="ecard-t">Letzte Tage</div><div class="etw"><table><thead><tr><th>Tag</th><th>Haus</th><th>Autarkie</th><th>Wallbox</th><th>PV</th><th>Bezug</th><th>Einsp.</th></tr></thead><tbody>${ts.map(t=>{const x=lvSum(d,t);
+    return`<tr><td>${titel(t)}</td><td>${kWh(x.haus)}</td><td>${pz(x.hPv+x.hAk,x.haus)}</td><td>${x.wb>0?kWh(x.wb):'–'}</td><td>${kWh(x.pv)}</td><td>${kWh(x.bezug)}</td><td>${kWh(x.einsp)}</td></tr>`;}).join('')}</tbody></table></div></div>`;
+  return h;}
+function lvT(n){const d=lvDaten();if(!d)return;const {tage,tag}=lvTag(d),i=tage.indexOf(tag)+n;if(i>=0&&i<tage.length){S.lvTag=tage[i];rApp();}}
+function liveChart(){const d=lvDaten();if(!d)return;const I=lvIdx(d),{tag}=lvTag(d),r=(d.q||{})[tag]||[];
+  const lab=[...Array(96)].map((_,i)=>i%8===0?String(i/4).padStart(2,'0')+':00':'');
+  const reihe=k=>r.map(e=>e?Math.round(e[I[k]]*4)/1000:null);   /* Wh je Viertelstunde → mittlere kW */
+  mkC('chLive',{type:'bar',data:{labels:lab,datasets:[
+    {type:'line',label:'PV-Erzeugung',data:reihe('pv'),borderColor:C.pvg,borderWidth:1.5,pointRadius:0,tension:.3,spanGaps:false,order:0,stack:'pv'},
+    {label:'Haus aus PV',data:reihe('hausPv'),backgroundColor:C.pv,stack:'v',order:1},
+    {label:'Haus aus Speicher',data:reihe('hausAkku'),backgroundColor:C.sp,stack:'v',order:1},
+    {label:'Haus aus Netz',data:reihe('hausNetz'),backgroundColor:'#f87171',stack:'v',order:1},
+    {label:'Wallbox',data:r.map(e=>e?Math.round(e[I.wb]*4)/1000:null),backgroundColor:'#60a5fa',stack:'v',order:1}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:true,labels:{color:C.tx,font:{size:10},boxWidth:10}},
+      tooltip:{mode:'index',intersect:false,callbacks:{title:it=>{const i=it[0].dataIndex;return String(Math.floor(i/4)).padStart(2,'0')+':'+String(i%4*15).padStart(2,'0');},label:c=>c.dataset.label+': '+(c.parsed.y==null?'–':c.parsed.y.toLocaleString('de-DE')+' kW')}}},
+      scales:{x:{stacked:true,ticks:{color:C.tx,font:{size:10},autoSkip:false,maxRotation:0},grid:{color:C.gr}},y:{stacked:true,beginAtZero:true,ticks:{color:C.tx,font:{size:10},callback:v=>v+' kW'},grid:{color:C.gr}}}}});}
+
 function mkC(id,cfg){if(typeof Chart==='undefined')return;if(charts[id]){charts[id].destroy();delete charts[id]}const el=document.getElementById(id);if(el)charts[id]=new Chart(el,cfg);}
 const dot=c=>`<span class="edot" style="background:${c}"></span>`;
 function ni(id,val,step,w){return `<input type="number" id="${id}" value="${val||''}" step="${step||1}" style="width:${w||80}px" oninput="si('${id}',this.value)" onblur="ub()">`;}
@@ -1315,18 +1370,20 @@ function zfWeg(id){const x=zfFind(id);if(!x)return;zfMark(x,'weg');clearTimeout(
 function zfFoto(id){const x=zfFind(id);if(!x||!ZFD.h||!x.foto)return;DOKS.blobUrl(ZFD.h,x.foto).then(u=>{const w=window.open(u,'_blank');if(!w)location.href=u;setTimeout(()=>URL.revokeObjectURL(u),60000);}).catch(e=>alert('Foto nicht gefunden: '+(e.message||e)));}
 
 function rApp(){
-  const tabs=[{id:'uebersicht',lbl:'📊 Übersicht'},{id:'gas',lbl:'Gas',c:'gas'},{id:'wasser',lbl:'Wasser',c:'wat'},{id:'strom',lbl:'Strom',c:'stb'},{id:'preise',lbl:'⚙️ Tarife'},{id:'daten',lbl:'💾 Daten'}];
+  const tabs=[{id:'uebersicht',lbl:'📊 Übersicht'},{id:'live',lbl:'⚡ Live'},{id:'gas',lbl:'Gas',c:'gas'},{id:'wasser',lbl:'Wasser',c:'wat'},{id:'strom',lbl:'Strom',c:'stb'},{id:'preise',lbl:'⚙️ Tarife'},{id:'daten',lbl:'💾 Daten'}];
   let cnt='';
   if(S.tab==='uebersicht')cnt=rFotos()+yearBar()+estHint()+`<div id="dashContainer">${rDashboard()+rWohnungen()}</div>`;
   else if(S.tab==='gas')cnt=rFotos()+yearBar()+estHint()+rGas();
   else if(S.tab==='wasser')cnt=rFotos()+yearBar()+estHint()+rWas();
   else if(S.tab==='strom')cnt=rFotos()+yearBar()+estHint()+rStrom();
+  else if(S.tab==='live')cnt=rLive();
   else if(S.tab==='preise')cnt=`<span class="esmsg" id="esmsg"></span>`+rPreise();
   else cnt=`<span class="esmsg" id="esmsg"></span>`+rData();
   document.getElementById('tabs').innerHTML=tabs.map(t=>`<button class="tab${S.tab===t.id?' on':''}" onclick="stab('${t.id}')">${t.c?dot(C[t.c])+' ':''}${t.lbl}</button>`).join('');
   document.getElementById('eapp').innerHTML=cnt;
   markEst();
   if(S.tab==='uebersicht')setTimeout(doCharts,40);
+  if(S.tab==='live')setTimeout(liveChart,40);
 }
 function stab(t){S.tab=t;rApp();window.scrollTo(0,0);}
 function sst(t){S.st=t;rApp();}
@@ -1367,7 +1424,7 @@ try{const _p=Cockpit.getLocal('energie',null);if(_p&&_p._summary&&/•••/.te
   /* Hauptwohnung-Rest für den Bereich Haus aktuell halten (z. B. nach einer neuen App-Version) */
   else if(_p&&JSON.stringify(_p._hw||{})!==JSON.stringify(hwExport()))saveState(false);}catch(e){}
 window.addEventListener('cockpit:priv',()=>rApp());
-Cockpit.autoPull(['energie','dokumente','haus'],function(a,d){if(a==='energie'&&d)applyData(d);rApp();});
+Cockpit.autoPull(['energie','dokumente','haus','energielive'],function(a,d){if(a==='energie'&&d)applyData(d);rApp();});
 
 </script>
 </body>
