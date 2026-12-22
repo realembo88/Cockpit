@@ -1228,12 +1228,15 @@ function rStrom(){const st=S.st;return`<div class="ecard"><div class="ecard-t">$
 /* ---------- Wallbox aus evcc ---------- */
 function rStromWB(){
   const c=cS(S.year),yr=S.year,ss=S.wb.sessions||[];
-  const imp=`<div class="tariff-block"><div class="tariff-block-t"><span>⬆ Ladevorgänge aus evcc übernehmen</span></div>
+  const lv=lvDaten(),auto=lv&&lv.ladungenStand?Math.round((Date.now()-lv.ladungenStand)/36e5):null;
+  const imp=`<div class="tariff-block"><div class="tariff-block-t"><span>⬆ Ladevorgänge aus evcc</span></div>
+  ${auto!=null?`<div style="font-size:12px;color:${auto>26?'#fbbf24':'#4ade80'};margin-bottom:8px">${auto>26?'⚠':'✓'} Automatisch vom Raspberry Pi (stündlich) · zuletzt abgeholt vor ${auto<1?'unter 1 Std.':auto+' Std.'} – neue Ladungen kommen von selbst dazu.</div>`:''}
+  <details${auto!=null?'':' open'}><summary style="font-size:12px;color:#7eb8ff;cursor:pointer;margin-bottom:8px">Von Hand übernehmen${auto!=null?' (nur falls nötig)':''}</summary>
   <div style="font-size:12px;color:#b9c8e6;line-height:1.6;margin-bottom:10px">Im <b>Heimnetz</b> <a href="http://evcc.local:7070/api/sessions" target="_blank" rel="noopener" style="color:#7eb8ff">evcc.local:7070/api/sessions</a> öffnen, den gesamten Text markieren und kopieren, dann hier einfügen. Alternativ die Datei aus evcc (Ladevorgänge → Export) wählen. Bereits vorhandene Ladungen werden erkannt, du kannst also jederzeit erneut importieren.</div>
   <textarea id="wbPaste" style="width:100%;height:70px;background:var(--field);border:1px solid var(--border);border-radius:10px;color:#e8eaf6;font-size:11px;padding:8px;font-family:ui-monospace,monospace" placeholder='[{"id":6,"created":"2026-09-26T08:49:02…'></textarea>
   <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn btn-pri" onclick="wbImport()">✓ Übernehmen</button>
   <label class="btn" style="cursor:pointer">📁 Datei wählen<input type="file" accept=".json,.csv,application/json,text/csv" onchange="wbFile(event)"></label>
-  ${ss.length?`<span style="font-size:12px;color:var(--muted);align-self:center">${ss.length} Ladungen gespeichert · letzte ${new Date(ss[ss.length-1].end).toLocaleDateString('de-DE')}</span>`:''}</div></div>`;
+  ${ss.length?`<span style="font-size:12px;color:var(--muted);align-self:center">${ss.length} Ladungen gespeichert · letzte ${new Date(ss[ss.length-1].end).toLocaleDateString('de-DE')}</span>`:''}</div></details></div>`;
   if(!ss.length)return imp+'<div class="tariff-empty">Noch keine Ladevorgänge übernommen.</div>';
   const tK=sm(c.map(x=>x.wb)),tPV=sm(c.map(x=>x.wbPV)),tNet=sm(c.map(x=>x.wbNet)),tC=sm(c.map(x=>x.wbCost)),tN=sm(c.map(x=>x.wbN));
   let aW=0,aT=0;c.forEach(ci=>{if(ci.wb&&ci.totV){aW+=ci.wb;aT+=ci.totV;}});
@@ -1424,7 +1427,14 @@ try{const _p=Cockpit.getLocal('energie',null);if(_p&&_p._summary&&/•••/.te
   /* Hauptwohnung-Rest für den Bereich Haus aktuell halten (z. B. nach einer neuen App-Version) */
   else if(_p&&JSON.stringify(_p._hw||{})!==JSON.stringify(hwExport()))saveState(false);}catch(e){}
 window.addEventListener('cockpit:priv',()=>rApp());
-Cockpit.autoPull(['energie','dokumente','haus','energielive'],function(a,d){if(a==='energie'&&d)applyData(d);rApp();});
+/* Ladevorgänge, die der Pi aus evcc mitschickt, in die Wallbox-Liste übernehmen (gleiche Startzeit = gleiche Ladung).
+   Nur wenn die Energiedaten schon geladen sind, damit ein neues Gerät nie eine leere Liste speichert. */
+function wbAuto(){try{const d=lvDaten();if(!d||!Array.isArray(d.ladungen)||!d.ladungen.length||!Cockpit.getLocal('energie',null))return;
+  const list=Wallbox.parse(JSON.stringify(d.ladungen));if(!list||!list.length)return;
+  const neu=Wallbox.mergeSessions(S.wb.sessions,list);
+  if(JSON.stringify(neu)!==JSON.stringify(S.wb.sessions)){S.wb.sessions=neu;saveState(false);}}catch(e){console.warn('Wallbox automatisch',e);}}
+wbAuto();rApp();
+Cockpit.autoPull(['energie','dokumente','haus','energielive'],function(a,d){if(a==='energie'&&d)applyData(d);if(a==='energie'||a==='energielive')wbAuto();rApp();});
 
 </script>
 </body>

@@ -33,6 +33,7 @@ TAKT = 30                 # Sekunden zwischen zwei Messungen (evcc misst selbst 
 LUECKE = 150              # längere Pausen werden nicht überbrückt, sondern als Lücke gezählt
 TAGE_DETAIL = 7           # so viele Tage Viertelstundenwerte im Daten-Repo
 TAGE_LOKAL = 400          # so lange behält der Pi die Viertelstunden lokal
+LADUNGEN_ALLE = 3600      # Ladevorgänge (evcc /api/sessions) höchstens stündlich abholen
 # Reihenfolge der Werte je Viertelstunde (Wh) – steht auch in der Datei, damit das Cockpit sie lesen kann
 FELDER = ["pv", "haus", "wb", "bezug", "einsp", "akkuLaden", "akkuEntl",
           "hausPv", "hausAkku", "hausNetz", "wbPv", "wbAkku", "wbNetz", "sek"]
@@ -44,6 +45,26 @@ def log(text):
 
 
 # ---------------------------------------------------------------- Messen
+def ladungen_lesen():
+    """Abgeschlossene Ladevorgänge aus evcc, schlank: nur was der Reiter Wallbox braucht (keine Kennungen, kein Kilometerstand)."""
+    with urllib.request.urlopen(urllib.request.Request(EVCC + "/api/sessions", headers={"Accept": "application/json"}), timeout=20) as a:
+        j = json.loads(a.read().decode("utf-8"))
+    if isinstance(j, dict):
+        j = j.get("result", [])
+    titel = lambda v: (v.get("title") or v.get("name") or "") if isinstance(v, dict) else (v if isinstance(v, str) else "")
+    out = []
+    for s in j if isinstance(j, list) else []:
+        if not isinstance(s, dict) or not s.get("created") or not s.get("finished") or str(s.get("finished")).startswith("0001"):
+            continue                    # läuft noch – kommt beim nächsten Abruf vollständig
+        e = s.get("chargedEnergy")
+        if not isinstance(e, (int, float)) or e <= 0:
+            continue
+        x = {k: s.get(k) for k in ("created", "finished", "chargedEnergy", "solarPercentage", "price", "pricePerKWh") if s.get(k) is not None}
+        x["vehicle"], x["loadpoint"] = titel(s.get("vehicle")), titel(s.get("loadpoint"))
+        out.append(x)
+    return out
+
+
 def evcc_lesen():
     with urllib.request.urlopen(urllib.request.Request(EVCC + "/api/state", headers={"Accept": "application/json"}), timeout=10) as a:
         j = json.loads(a.read().decode("utf-8"))
@@ -163,7 +184,9 @@ def datei_bauen(z, alt, jetzt):
         tage[t] = rund(tagessumme(r))
     ms = int(jetzt * 1000)
     data = {"felder": FELDER, "stand": ms, "live": z.get("live"), "tarif": z.get("tarif"), "q": q, "tage": tage,
-            "regel": "Haus zuerst aus PV, dann Speicher, dann Netz; Wallbox erhält den Rest"}
+            "regel": "Haus zuerst aus PV, dann Speicher, dann Netz; Wallbox erhält den Rest",
+            "ladungen": z.get("ladungen") if z.get("ladungen") is not None else ((alt or {}).get("data") or {}).get("ladungen") or [],
+            "ladungenStand": int(z.get("ladungenT", 0) * 1000) or ((alt or {}).get("data") or {}).get("ladungenStand")}
     return {"schema": "cockpit/1", "bereich": "energielive", "updatedAt": ms, "data": data}
 
 
@@ -213,6 +236,10 @@ def main():
         print(f"  PV {m['pv']:.0f} W · Haus {m['haus']:.0f} W · Wallbox {m['wb']:.0f} W · Netz {m['netz']:+.0f} W (+ Bezug) · "
               f"Speicher {m['akku']:+.0f} W (+ Entladen), {m['soc']} %")
         print(f"  Haus aus PV {f[7]:.0f} W, Speicher {f[8]:.0f} W, Netz {f[9]:.0f} W · Wallbox aus PV {f[10]:.0f} W, Speicher {f[11]:.0f} W, Netz {f[12]:.0f} W")
+        try:
+            print(f"  Ladevorgänge in evcc: {len(ladungen_lesen())} abgeschlossen")
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            print("  Ladevorgänge nicht lesbar: " + e.__class__.__name__)
         print("  Token: " + ("vorhanden" if os.environ.get("COCKPIT_TOKEN") else "FEHLT (COCKPIT_TOKEN)") + f" · Daten-Repo {REPO}")
         return 0
     token = os.environ.get("COCKPIT_TOKEN", "").strip()
@@ -242,6 +269,12 @@ def main():
         viertel = d.minute % 15 == 0 and d.second < TAKT
         if (viertel and jetzt - z.get("gesendet", 0) > 60) or jetzt - z.get("gesendet", 0) > 20 * 60:
             aufraeumen(z, d)
+            if jetzt - z.get("ladungenT", 0) > LADUNGEN_ALLE:
+                try:
+                    z["ladungen"], z["ladungenT"] = ladungen_lesen(), jetzt
+                except (urllib.error.URLError, OSError, ValueError) as e:
+                    log(f"Ladevorgänge nicht lesbar ({e.__class__.__name__}) – nächster Versuch in einer Stunde.")
+                    z["ladungenT"] = jetzt
             try:
                 senden(z, token)
             except (RuntimeError, urllib.error.URLError, OSError) as e:
