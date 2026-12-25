@@ -190,7 +190,7 @@ function statusLabel(){
   if(navigator.onLine===false)return {cls:"busy",txt:"Offline · sendet später"};
   switch(status.state){
     case "busy":return {cls:"busy",txt:"Sync…"};
-    case "ok":return {cls:"ok",txt:"Synchron"};
+    case "ok":return speicherVoll?{cls:"busy",txt:"Synchron · Gerätespeicher voll"}:{cls:"ok",txt:"Synchron"};
     case "err":return {cls:"err",txt:status.msg||"Fehler"};
     default:return {cls:"",txt:"Bereit"};
   }
@@ -252,14 +252,24 @@ function versionAt(area,sha){return backend().readAt(area+".json",sha);} /* hier
 /* ---------------- Datenspeicher pro Bereich ---------------- */
 /* Lokal:  cockpit:data:<bereich> = {updatedAt, data}
    Remote: <bereich>.json         = {schema, bereich, updatedAt, data} */
-function localRead(area){return lsGet(LOCAL_PREFIX+area);}
+/* Bereichsdaten: Browser-Speicher plus Kopie im Arbeitsspeicher. Ist der Browser-Speicher voll (v. a. am Handy),
+   werden erst die Sicherungskopien anderer Bereiche geräumt (der Stand liegt ohnehin auf GitHub, mit Versionen);
+   klappt es dann immer noch nicht, arbeitet die Seite mit der Kopie im Arbeitsspeicher weiter und meldet das. */
+var memRec={},speicherVoll=false;
+function localRead(area){return memRec[area]||lsGet(LOCAL_PREFIX+area);}
+function platzMachen(behalten){var l=[];try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);
+    if(k&&k.indexOf(NS+":backup:")===0&&k!==NS+":backup:"+behalten)l.push([k,(localStorage.getItem(k)||"").length]);}}catch(e){return false;}
+  l.sort(function(a,b){return b[1]-a[1];});l.forEach(function(x){try{localStorage.removeItem(x[0]);}catch(e){}});return l.length>0;}
 /* Reste entfernter Bereiche (Trendfilter, Leitplanken, Turtle – Dez. 2026) aus dem Browser-Speicher räumen */
 (function(){try{["trend","leitplanken","turtle"].forEach(function(a){[LOCAL_PREFIX,NS+":backup:",NS+":sha:"].forEach(function(p){localStorage.removeItem(p+a);});});
   for(var i=localStorage.length-1;i>=0;i--){var k=localStorage.key(i);if(/^cockpit:(trend|leitplanken|turtle):/.test(k))localStorage.removeItem(k);}}catch(e){}})();
 /* Vor jedem Überschreiben durch GitHub: letzte lokale Fassung aufheben (1 Stück pro Bereich) */
-function backup(area,rec){if(rec&&rec.data!=null){try{localStorage.setItem(NS+":backup:"+area,JSON.stringify({ts:Date.now(),rec:rec}));}catch(e){}}}
+function backup(area,rec){if(rec&&rec.data!=null&&!speicherVoll){try{localStorage.setItem(NS+":backup:"+area,JSON.stringify({ts:Date.now(),rec:rec}));}catch(e){try{localStorage.removeItem(NS+":backup:"+area);}catch(x){}}}}
 function getBackup(area){return lsGet(NS+":backup:"+area);}
-function localWrite(area,rec){lsSet(LOCAL_PREFIX+area,rec);}
+function localWrite(area,rec){memRec[area]=rec;
+  if(lsSet(LOCAL_PREFIX+area,rec)||(platzMachen(area)&&lsSet(LOCAL_PREFIX+area,rec))){delete memRec[area];return true;}
+  if(!speicherVoll){speicherVoll=true;try{console.warn("Cockpit: Gerätespeicher voll – "+area+" nur im Arbeitsspeicher");}catch(e){}}
+  return false;}
 function getSha(area){return localStorage.getItem(SHA_PREFIX+area)||null;}
 function setSha(area,sha){try{if(sha)localStorage.setItem(SHA_PREFIX+area,sha);else localStorage.removeItem(SHA_PREFIX+area);}catch(e){}}
 
