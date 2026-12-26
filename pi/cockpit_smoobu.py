@@ -2,7 +2,8 @@
 """
 Cockpit · Smoobu (Raspberry Pi)
 Holt zweimal täglich die Buchungen aus Smoobu und trägt sie in ferienwohnung.json im privaten Daten-Repo ein.
-Liest nur. Vom Gast werden ausschließlich Vorname, Initiale und Personenzahl übernommen.
+Dazu die Preise der nächsten 12 Monate in fewopreise.json (Grundlage der Preisvorschläge im Cockpit).
+Liest nur, ändert nichts in Smoobu. Vom Gast werden ausschließlich Vorname, Initiale und Personenzahl übernommen.
 
 Anmeldung nach dem Verfahren „HMAC“ (https://docs.smoobu.com/#hmac-authentication): API-Schlüssel und Geheimnis
 aus Smoobu → Einstellungen → Erweitert → API-Schlüssel. Beides liegt nur in smoobu_zugang.json (Rechte 600).
@@ -37,6 +38,7 @@ ORDNER = Path(os.environ.get("COCKPIT_ORDNER") or Path(__file__).resolve().paren
 ZUGANG = ORDNER / "smoobu_zugang.json"
 REPO = os.environ.get("COCKPIT_DATEN_REPO", "").strip() or "realembo88/cockpit-daten"
 DATEI = "ferienwohnung.json"
+PREISE = "fewopreise.json"
 SERVER = "https://login.smoobu.com"
 VERGLEICH = ("arr", "dep", "price", "channel", "guest", "adults", "children", "cancelled", "apt")
 
@@ -107,6 +109,56 @@ def abrufen(zugang, von, bis, jetzt):
         seite += 1
         if seite > 50:
             raise Fehler("Unerwartet viele Seiten von Smoobu – abgebrochen.")
+
+
+def preise_abrufen(zugang, wohnungen, heute):
+    """Je Wohnung: {Datum: [Preis, Mindestnächte, verfügbar]}"""
+    bis = (date.fromisoformat(heute) + timedelta(days=365)).isoformat()
+    out = {}
+    for i in wohnungen:
+        j = smoobu(zugang, "/api/rates", **{"apartments[]": i, "start_date": heute, "end_date": bis})
+        tage = (j.get("data") or {}).get(i) if isinstance(j.get("data"), dict) else None
+        if not isinstance(tage, dict) or not tage:
+            raise Fehler("Smoobu liefert keine Preise.")
+        out[i] = {t: [None if w.get("price") is None else zahl(w["price"]), w.get("min_length_of_stay"), 1 if w.get("available") else 0]
+                  for t, w in sorted(tage.items()) if isinstance(w, dict)}
+    return out
+
+
+def preise_einarbeiten(alt, preise, wohnungen, regeln, jetzt):
+    """Hängt an jede Nacht den Grundpreis an: den zuerst gesehenen Preis. Neu gesetzt wird er nur auf Wunsch (regeln.grundNeu)."""
+    alt = alt if isinstance(alt, dict) else {}
+    wunsch = (regeln or {}).get("grundNeu") or 0
+    neu = wunsch > (alt.get("grundStand") or 0)
+    out = {"stand": jetzt, "grundStand": jetzt if neu or not alt.get("grundStand") else alt["grundStand"], "wohnungen": {}}
+    for i, tage in preise.items():
+        vorher = {} if neu else ((alt.get("wohnungen") or {}).get(i) or {}).get("tage") or {}
+        out["wohnungen"][i] = {"name": wohnungen.get(i) or "", "tage": {
+            t: w + [vorher[t][3] if t in vorher and len(vorher[t]) > 3 and vorher[t][3] is not None else w[0]] for t, w in tage.items()}}
+    return out
+
+
+def preise_text(preise):
+    werte = [w[0] for tage in preise.values() for w in tage.values() if w[0] is not None]
+    frei = sum(1 for tage in preise.values() for w in tage.values() if w[2])
+    return f"Preise für {sum(len(t) for t in preise.values())} Nächte gelesen, {frei} frei" + (f", {min(werte):.0f} bis {max(werte):.0f} €" if werte else ", aber kein Preis hinterlegt")
+
+
+def preise_speichern(token, preise, wohnungen, regeln, jetzt):
+    for versuch in range(4):
+        datei, sha = holen(token, PREISE)
+        d = preise_einarbeiten((datei or {}).get("data"), preise, wohnungen, regeln, jetzt)
+        inhalt = json.dumps({"schema": "cockpit/1", "bereich": "fewopreise", "updatedAt": jetzt, "data": d}, ensure_ascii=False, separators=(",", ":"))
+        body = {"message": "Ferienwohnung: Preise " + datetime.now().strftime("%d.%m. %H:%M"), "content": base64.b64encode(inhalt.encode()).decode()}
+        if sha:
+            body["sha"] = sha
+        code, _ = gh("PUT", token, body, PREISE)
+        if code in (200, 201):
+            return
+        if code not in (409, 422):
+            raise Fehler(f"Speichern der Preise abgelehnt (Antwort {code}).")
+        time.sleep(3 + 3 * versuch)
+    raise Fehler("Speichern der Preise mehrfach kollidiert.")
 
 
 # ---------------------------------------------------------------- Zusammenführen
@@ -191,8 +243,8 @@ def kennzahl(d, heute):
 
 
 # ---------------------------------------------------------------- GitHub (privates Daten-Repo)
-def gh(methode, token, daten=None):
-    a = urllib.request.Request(f"https://api.github.com/repos/{REPO}/contents/{DATEI}", method=methode,
+def gh(methode, token, daten=None, datei=DATEI):
+    a = urllib.request.Request(f"https://api.github.com/repos/{REPO}/contents/{datei}", method=methode,
                                data=json.dumps(daten).encode() if daten else None,
                                headers={"Authorization": "Bearer " + token, "User-Agent": "cockpit-smoobu", "X-GitHub-Api-Version": "2022-11-28",
                                         "Accept": "application/vnd.github+json", "Content-Type": "application/json"})
@@ -205,8 +257,8 @@ def gh(methode, token, daten=None):
         raise Fehler(f"GitHub nicht erreichbar ({e.__class__.__name__}).")
 
 
-def holen(token):
-    code, j = gh("GET", token)
+def holen(token, datei=DATEI):
+    code, j = gh("GET", token, datei=datei)
     if code == 404:
         return None, None
     if code != 200 or not j.get("content"):
@@ -225,6 +277,13 @@ def lauf(nur_test):
     jetzt, heute = int(time.time() * 1000), date.today().isoformat()
     von, bis = f"{int(heute[:4]) - 1}-01-01", f"{int(heute[:4]) + 2}-12-31"
     wohnungen, neue = abrufen(zugang, von, bis, jetzt)
+    # Preise sind Zugabe: klappt das nicht, laufen die Buchungen trotzdem
+    preise, preis_info = None, ""
+    try:
+        preise = preise_abrufen(zugang, wohnungen, heute)
+        preis_info = "  " + preise_text(preise)
+    except Fehler as e:
+        preis_info = f"  Preise nicht gelesen: {e}"
     for versuch in range(4):
         datei, sha = holen(token)
         d, ber = einarbeiten((datei or {}).get("data"), wohnungen, neue, heute, bis, jetzt)
@@ -239,6 +298,7 @@ def lauf(nur_test):
             print("  Kachel: " + d["_summary"]["k"] + " · " + d["_summary"]["s"])
             for arr, a, b in ber["preis"][:10]:
                 print(f"  Hinweis: Anreise {arr} – Betrag im Cockpit {a:.2f} €, in Smoobu {b:.2f} € (bleibt wie im Cockpit)")
+            print(preis_info)
             print("  (Test: nichts gespeichert)")
             return
         inhalt = json.dumps({"schema": "cockpit/1", "bereich": "ferienwohnung", "updatedAt": jetzt, "data": d}, ensure_ascii=False, indent=1)
@@ -248,6 +308,12 @@ def lauf(nur_test):
         code, _ = gh("PUT", token, body)
         if code in (200, 201):
             print("OK: " + text)
+            if preise:
+                try:
+                    preise_speichern(token, preise, wohnungen, d.get("regeln"), jetzt)
+                except Fehler as e:
+                    preis_info = f"  Preise nicht gespeichert: {e}"
+            print(preis_info)
             return
         if code not in (409, 422):
             raise Fehler(f"Speichern abgelehnt (Antwort {code}).")

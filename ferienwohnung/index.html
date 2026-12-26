@@ -36,6 +36,17 @@
 .cal .d.occ{color:#06221f;font-weight:700;}
 .cal .d.today{outline:2px solid #fff;}
 .note{font-size:11px;color:var(--muted);line-height:1.6;}
+.pv{display:flex;justify-content:space-between;gap:10px;padding:10px 2px;border-top:1px solid #152038;}
+.pv:first-of-type{border-top:none;}
+.pv .t{color:#fff;font-size:13px;}.pv .m{color:var(--muted);font-size:11px;margin-top:2px;}
+.pv .a{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums;font-size:13px;}
+.pv .a b{font-size:16px;}.runter{color:#7dd3fc;}.rauf{color:#fbbf24;}
+.pcal .d{flex-direction:column;justify-content:space-between;align-items:flex-start;padding:3px 4px;font-size:10px;overflow:hidden;}
+.pcal .d b{font-size:11px;align-self:flex-end;font-variant-numeric:tabular-nums;color:#fff;font-weight:600;}
+.pcal .d.zu{opacity:.38;}.pcal .d.runter b{color:#7dd3fc;}.pcal .d.rauf b{color:#fbbf24;}
+.row2>.field{min-width:0;}.row2 input[type=date]{min-width:0;padding-left:10px;padding-right:8px;font-size:14px;}
+.stf{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px;font-size:12px;color:var(--muted);align-items:center;}
+.stf input{width:64px;background:var(--field);border:1px solid var(--border);border-radius:8px;padding:8px;color:#fff;font-size:15px;text-align:right;}
 .banner{border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:12px;background:#1a1000;border:1px solid #ff980088;color:#ffb74d;line-height:1.5;}
 input[type=file]{display:none;}
 </style>
@@ -47,6 +58,7 @@ input[type=file]{display:none;}
 <div class="content" id="main"></div>
 </div>
 <script src="../assets/cockpit.js"></script>
+<script src="preise.js"></script>
 <script>
 (function(){
 "use strict";
@@ -61,15 +73,17 @@ function merge(l,r,lU,rU){l=norm(JSON.parse(JSON.stringify(l)));r=norm(JSON.pars
   var out=blank();out.apartments=Object.assign({},r.apartments,l.apartments);
   var ids={};Object.keys(r.bookings).concat(Object.keys(l.bookings)).forEach(function(i){ids[i]=1;});
   Object.keys(ids).forEach(function(i){var a=l.bookings[i],b=r.bookings[i];out.bookings[i]=!a?b:!b?a:((a.upd||0)>=(b.upd||0)?a:b);});
+  var rl=l.regeln,rr=r.regeln;if(rl||rr)out.regeln=!rr||(rl&&(rl.t||0)>=(rr.t||0))?rl:rr;
   if(l.quelle||r.quelle)out.quelle=l.quelle||r.quelle;out.lastSync=Math.max(l.lastSync||0,r.lastSync||0)||null;out._summary=summaryFor(out);return out;}
 C.registerMerge(AREA,merge);
 
 var data=norm(C.getLocal(AREA,blank));
+var preise=C.getLocal("fewopreise",null);
 var thisYear=new Date().getFullYear();
 var st={tab:"uebersicht",year:thisYear,apt:"alle",flash:null,loading:false,err:null,calM:C.today().slice(0,7),key:(function(){try{return localStorage.getItem(KEY_LS)||"";}catch(e){return "";}})()};
 
 function persist(){data._summary=summaryFor(data);C.save(AREA,data);}
-function flash(t,warn){st.flash={t:t,warn:!!warn};render();clearTimeout(flash.tm);flash.tm=setTimeout(function(){st.flash=null;render();},warn?5000:2600);}
+function flash(t,warn){st.flash={t:t,warn:!!warn};render();clearTimeout(flash.tm);flash.tm=setTimeout(function(){st.flash=null;var e=document.querySelector(".flash");if(e)e.remove();},warn?5000:2600);}
 
 /* ---------- Hilfen ---------- */
 function chKey(name){var n=String(name||"").toLowerCase();if(n.indexOf("airbnb")>-1)return "airbnb";if(n.indexOf("booking")>-1)return "booking";if(n.indexOf("vrbo")>-1||n.indexOf("homeaway")>-1||n.indexOf("fewo")>-1)return "vrbo";
@@ -164,12 +178,12 @@ function importFile(text,fname){
 /* ---------- Ansicht ---------- */
 function render(){
   document.getElementById("top").innerHTML=C.topbar({title:"Ferienwohnung",icon:"🏡",sub:"Buchungen · Auslastung · Umsatz",accent:"#2dd4bf",accent2:"#14b8a6"});C.paintStatus();
-  var tabs=[["uebersicht","📊 Übersicht"],["kalender","🗓 Kalender"],["buchungen","📋 Buchungen"],["einstellungen","⚙️ Smoobu"]];
+  var tabs=[["uebersicht","📊 Übersicht"],["kalender","🗓 Kalender"],["buchungen","📋 Buchungen"],["preise","💡 Preise"],["einstellungen","⚙️ Smoobu"]];
   document.getElementById("tabs").innerHTML=tabs.map(function(t){return '<button class="tab'+(st.tab===t[0]?" on":"")+'" onclick="FW.tab(\''+t[0]+'\')">'+t[1]+"</button>";}).join("");
   var h="";if(st.flash)h+='<div class="flash'+(st.flash.warn?" warn":"")+'">'+C.esc(st.flash.t)+"</div>";
   if(st.err&&st.tab!=="einstellungen")h+=errBanner();
   if(!Object.keys(data.bookings).length&&st.tab!=="einstellungen")h+='<div class="empty"><div class="big">🏡</div>Noch keine Buchungen.<br><span class="small">Verbinde Smoobu unter <b>⚙️ Smoobu</b>.</span><br><button class="btn" style="margin-top:14px" onclick="FW.tab(\'einstellungen\')">Zur Einrichtung</button></div>';
-  else h+=({uebersicht:vDash,kalender:vCal,buchungen:vList,einstellungen:vSet}[st.tab])();
+  else h+=({uebersicht:vDash,kalender:vCal,buchungen:vList,preise:vPreise,einstellungen:vSet}[st.tab])();
   document.getElementById("main").innerHTML=h;
 }
 function errBanner(){
@@ -221,6 +235,46 @@ function vList(){
   var all=Object.keys(data.bookings).map(function(k){return data.bookings[k];}).filter(function(b){return !b.blocked&&(b.arr.slice(0,4)===String(st.year)||b.dep.slice(0,4)===String(st.year))&&(st.apt==="alle"||String(b.apt)===String(st.apt));}).sort(function(a,b){return b.arr.localeCompare(a.arr);});
   return filterBar()+'<div class="small muted" style="margin-bottom:8px">'+all.length+" Buchungen "+st.year+" (inkl. Stornierungen)</div>"+'<div class="panel" style="padding:4px 14px">'+(all.length?all.map(bkRow).join(""):'<div class="note" style="padding:12px 0">Keine.</div>')+"</div>";
 }
+/* ---------- Preise: nur Vorschläge, in Smoobu ändert das Cockpit nichts ---------- */
+function tagK(s){return new Date(s+"T12:00:00").toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"numeric"});}
+function nachtT(b){return (b.n>1?tagK(b.von)+" bis "+tagK(b.bis):tagK(b.von))+' <span class="muted">· '+b.n+(b.n===1?" Nacht":" Nächte")+"</span>";}
+function preisDaten(){var W=preise&&preise.wohnungen||{},ids=Object.keys(W),id=W[st.pw]?st.pw:ids[0];return id?{ids:ids,id:id,w:W[id]}:null;}
+function vPreise(){
+  var P=preisDaten();
+  if(!P)return '<div class="panel"><h3>💡 Preise</h3><div class="note">Noch keine Preise da. Der Raspberry Pi liest sie mit, sobald er aktualisiert ist: per SSH anmelden und den Einrichtungsbefehl noch einmal ausführen.</div></div>'+vRegeln();
+  var heute=C.today(),mehr=P.ids.length>1,bu=Object.keys(data.bookings).map(function(k){return data.bookings[k];}).filter(function(b){return !b.cancelled&&!b.blocked&&(!mehr||b.apt===P.id||data.apartments[b.apt]===P.w.name);});
+  var A=FEWOP.auswerten({tage:P.w.tage,buchungen:bu,regeln:data.regeln,heute:heute,grundStand:preise.grundStand}),r=A.regeln;
+  var bald=A.naechte.filter(function(x){return FEWOP.abstand(heute,x.d)<=FEWOP.FERN;}),frei=bald.filter(function(x){return !x.zu;}).length;
+  var ab=A.bloecke.filter(function(b){return b.art==="runter";}),auf=A.bloecke.filter(function(b){return b.art==="rauf";}),oh=A.bloecke.filter(function(b){return b.art==="ohne";});
+  var h=mehr?'<div class="filt">'+P.ids.map(function(i){return '<button class="pill'+(i===P.id?" on":"")+'" onclick="FW.pw(\''+C.esc(i)+'\')">'+C.esc(preise.wohnungen[i].name||i)+"</button>";}).join("")+"</div>":"";
+  h+='<div class="hero2"><div class="lab">Nächste 4 Wochen</div><div class="big">'+frei+" von "+bald.length+' Nächten frei</div><div class="small muted">Preise aus Smoobu, Stand '+new Date(preise.stand).toLocaleString("de-DE",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"})+". Das Cockpit macht nur Vorschläge und ändert nichts in Smoobu.</div></div>";
+  if(!r.min)h+='<div class="banner">Bitte unten zuerst den Mindestpreis eintragen, sonst haben die Vorschläge keine Untergrenze.</div>';
+  function liste(l,k){var a=st["alle"+k]?l:l.slice(0,8);return a.map(function(b){return '<div class="pv"><div><div class="t">'+nachtT(b)+'</div><div class="m">'+C.esc(b.grund)+'</div></div><div class="a"><span class="muted">'+C.eurRaw(b.p,0)+' →</span> <b class="'+b.art+'">'+C.eurRaw(b.ziel,0)+"</b></div></div>";}).join("")+
+    (l.length>a.length?'<button class="btn ghost" style="margin-top:8px" onclick="FW.alle(\''+k+'\')">Alle '+l.length+" zeigen</button>":"");}
+  h+='<div class="panel"><h3 class="runter">↓ Senken</h3>'+(ab.length?liste(ab,"Ab"):'<div class="note">Gerade nichts zu senken.</div>')+"</div>";
+  h+='<div class="panel"><h3 class="rauf">↑ Erhöhen</h3>'+(auf.length?liste(auf,"Auf"):'<div class="note">Gerade nichts zu erhöhen.</div>')+"</div>";
+  if(A.luecken.length||oh.length)h+='<div class="panel"><h3>⚠ So nicht buchbar</h3>'+A.luecken.slice(0,8).map(function(l){return '<div class="pv"><div><div class="t">'+nachtT(l)+'</div><div class="m">Lücke zwischen zwei Belegungen, Mindestaufenthalt in Smoobu: '+l.min+" Nächte</div></div></div>";}).join("")+
+    oh.slice(0,8).map(function(l){return '<div class="pv"><div><div class="t">'+nachtT(l)+'</div><div class="m">kein Preis in Smoobu hinterlegt</div></div></div>';}).join("")+"</div>";
+  /* Monatsblatt */
+  var by={};A.naechte.forEach(function(x){by[x.d]=x;});var pm=st.pm||heute.slice(0,7),y=+pm.slice(0,4),m=+pm.slice(5,7)-1,dim=new Date(y,m+1,0).getDate(),first=(new Date(y,m,1).getDay()+6)%7;
+  h+='<div class="panel"><div class="yr" style="margin-bottom:10px;justify-content:space-between"><button aria-label="Monat zurück" onclick="FW.pmon(-1)">‹</button><b>'+new Date(y,m,1).toLocaleDateString("de-DE",{month:"long",year:"numeric"})+'</b><button aria-label="Monat vor" onclick="FW.pmon(1)">›</button></div><div class="cal pcal">'+["Mo","Di","Mi","Do","Fr","Sa","So"].map(function(d){return '<div class="h">'+d+"</div>";}).join("");
+  for(var i=0;i<first;i++)h+="<div></div>";
+  for(var d=1;d<=dim;d++){var x=by[pm+"-"+("0"+d).slice(-2)];h+='<div class="d'+(x?x.zu?" zu":" "+x.art:"")+'"><span>'+d+"</span>"+(x?"<b>"+(x.zu?"belegt":x.p==null?"–":C.num(x.ziel,0))+"</b>":"")+"</div>";}
+  h+='</div><div class="note" style="margin-top:10px">Euro pro Nacht. <span class="runter">Blau</span> = Vorschlag niedriger, <span class="rauf">gelb</span> = Vorschlag höher, weiß = unverändert. Zuschläge je Gast und Aufschläge der Portale sind nicht enthalten.</div></div>';
+  return h+vRegeln();
+}
+function vRegeln(){var r=FEWOP.regeln(data.regeln);
+  function s3(k,l){return '<div class="small" style="color:#fff;margin:12px 0 6px">'+l+"</div>"+[0,1,2].map(function(i){var x=(r[k]||[])[i]||["",""];return '<div class="stf"><span><input id="r_'+k+i+'t" inputmode="numeric" aria-label="Tage vorher" value="'+C.esc(x[0])+'"> Tage vorher</span><span>− <input id="r_'+k+i+'p" inputmode="numeric" aria-label="Nachlass in Prozent" value="'+C.esc(x[1])+'"> %</span></div>';}).join("");}
+  function ei(k,l,u){return '<div class="field"><label>'+l+'</label><input id="r_'+k+'" inputmode="decimal" value="'+(r[k]==null?"":C.esc(String(r[k]).replace(".",",")))+'">'+(u?'<div class="note">'+u+"</div>":"")+"</div>";}
+  return '<div class="panel"><h3>Regeln</h3><div class="row2">'+ei("min","Mindestpreis pro Nacht (€)")+ei("max","Höchstpreis (€, optional)")+"</div>"+
+    s3("wt","Unter der Woche noch frei (So bis Do)")+s3("we","Wochenende noch frei (Fr, Sa, Feiertage)")+
+    '<div class="row2" style="margin-top:14px">'+ei("ft","Feiertage + %")+ei("gw","Gefragte Wochenenden + %")+'</div><div class="note" style="margin-bottom:12px">Aufschläge gelten für Nächte, die mehr als '+FEWOP.FERN+" Tage entfernt sind. Gefragt ist ein Wochenende, wenn in diesem Kalendermonat zuletzt mindestens 75 % der Freitag- und Samstagnächte belegt waren.</div>"+
+    '<button class="btn" onclick="FW.regeln()">Regeln speichern</button></div>'+
+    '<div class="panel"><h3>Ferien und Veranstaltungen</h3>'+((r.termine||[]).length?r.termine.map(function(t,i){return '<div class="pv"><div><div class="t">'+C.esc(t.name)+'</div><div class="m">'+tagK(t.von)+" bis "+tagK(t.bis)+" "+t.bis.slice(0,4)+'</div></div><div class="a">+'+C.num(t.pz,0)+' % <button class="pill" aria-label="Termin entfernen" onclick="FW.terminWeg('+i+')">✕</button></div></div>';}).join(""):'<div class="note">Noch keine. Trag hier Zeiträume ein, in denen du mehr verlangen willst.</div>')+
+    '<div class="field" style="margin-top:12px"><label>Name</label><input id="t_name"></div><div class="row2"><div class="field"><label>Erste Nacht</label><input id="t_von" type="date"></div><div class="field"><label>Letzte Nacht</label><input id="t_bis" type="date"></div></div><div class="row2"><div class="field"><label>Aufschlag %</label><input id="t_pz" inputmode="numeric" value="15"></div><div class="field"><label>&nbsp;</label><button class="btn" onclick="FW.termin()">Hinzufügen</button></div></div></div>'+
+    '<div class="panel"><h3>Grundpreise</h3><div class="note" style="margin-bottom:10px">Alle Prozente rechnen vom Grundpreis: dem Preis, der beim ersten Abruf in Smoobu stand. So wird ein übernommener Nachlass nicht noch einmal abgezogen. Nur wenn du deine normalen Preise in Smoobu neu festgelegt hast, hier zurücksetzen.</div><button class="btn ghost" onclick="FW.grund()">Aktuelle Preise als Grundpreise nehmen</button></div>';
+}
+function regelnSichern(r,t){r.t=Date.now();data.regeln=r;persist();flash(t);}
 function vSet(){
   if(data.quelle==="pi")return '<div class="panel"><h3>⚙️ Smoobu läuft automatisch</h3><div class="note">Der Raspberry Pi holt die Buchungen zweimal täglich, zuletzt '+(data.lastSync?new Date(data.lastSync).toLocaleString("de-DE",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}):"–")+'. Schlüssel und Geheimnis liegen nur auf dem Pi. Vom Gast werden nur Vorname, Initiale und Personenzahl gespeichert.</div></div>';
   return '<div class="panel"><h3>⚙️ Smoobu verbinden</h3>'+(st.err?errBanner():"")+
@@ -237,13 +291,28 @@ window.FW={
   apt:function(a){st.apt=a;render();},
   cm:function(d){var y=+st.calM.slice(0,4),m=+st.calM.slice(5,7)-1+d,dt=new Date(y,m,1);st.calM=dt.getFullYear()+"-"+("0"+(dt.getMonth()+1)).slice(-2);render();},
   sync:sync,
+  pw:function(i){st.pw=i;render();},
+  alle:function(k){st["alle"+k]=true;render();},
+  pmon:function(d){var a=st.pm||C.today().slice(0,7),x=new Date(+a.slice(0,4),+a.slice(5,7)-1+d,1);st.pm=x.getFullYear()+"-"+("0"+(x.getMonth()+1)).slice(-2);render();},
+  regeln:function(){var r=FEWOP.regeln(data.regeln),bad=false;
+    function z(id,leer){var e=document.getElementById("r_"+id).value.trim();if(!e)return leer;var n=C.parseNum(e);if(n==null||isNaN(n)||n<0){bad=true;return leer;}return n;}
+    r.min=z("min",null);r.max=z("max",null);r.ft=z("ft",0);r.gw=z("gw",0);
+    ["wt","we"].forEach(function(k){r[k]=[0,1,2].map(function(i){return [z(k+i+"t",null),z(k+i+"p",null)];}).filter(function(x){return x[0]!=null&&x[1]!=null;});if(r[k].some(function(x){return x[1]>90;}))bad=true;});
+    if(bad)return alert("Bitte nur Zahlen eintragen, Nachlass höchstens 90 %.");
+    if(r.max&&r.min&&r.max<r.min)return alert("Der Höchstpreis liegt unter dem Mindestpreis.");
+    regelnSichern(r,"✓ Regeln gespeichert");},
+  termin:function(){function v(i){return document.getElementById("t_"+i).value.trim();}var a=v("von"),b=v("bis")||a,p=C.parseNum(v("pz"));
+    if(!v("name")||!a||b<a||!(p>0))return alert("Bitte Name, Zeitraum und Aufschlag ausfüllen.");
+    var r=FEWOP.regeln(data.regeln);r.termine=(r.termine||[]).concat([{name:v("name"),von:a,bis:b,pz:p}]).sort(function(x,y){return x.von.localeCompare(y.von);});regelnSichern(r,"✓ Termin gespeichert");},
+  terminWeg:function(i){var r=FEWOP.regeln(data.regeln);r.termine=r.termine.filter(function(x,j){return j!==i;});regelnSichern(r,"Termin entfernt");},
+  grund:function(){if(!confirm("Die heutigen Smoobu-Preise als neue Grundpreise nehmen? Schon gesenkte Preise zählen dann als normal."))return;var r=FEWOP.regeln(data.regeln);r.grundNeu=Date.now();regelnSichern(r,"✓ Grundpreise zurückgesetzt");},
   saveKey:function(){st.key=document.getElementById("fwKey").value.trim();try{localStorage.setItem(KEY_LS,st.key);}catch(e){}st.tab="uebersicht";sync();},
   delKey:function(){st.key="";try{localStorage.removeItem(KEY_LS);}catch(e){}flash("Schlüssel entfernt");},
   imp:function(inp){var f=inp.files&&inp.files[0];inp.value="";if(!f)return;C.readFile(f).then(function(t){try{var n=importFile(t,f.name);st.err=null;st.tab="uebersicht";flash("✓ "+n+" Buchungen übernommen");}catch(e){flash("⚠ "+e.message+" – schick mir die Kopfzeile der Datei, dann passe ich den Import an",true);}});}
 };
 window.addEventListener("cockpit:priv",render);
 render();
-C.autoPull([AREA],function(a,d){data=norm(d);render();});
+C.autoPull([AREA,"fewopreise"],function(a,d){if(a==="fewopreise")preise=d;else data=norm(d);render();});
 })();
 </script>
 </body>
