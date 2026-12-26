@@ -176,7 +176,7 @@ function render(){
   else h+=({uebersicht:vDash,anlagen:vAnl,haus:vHaus,belege:vBelege,fragen:vFragen,mappe:vMappe,einst:vEinst}[st.tab])();
   document.getElementById("main").innerHTML=h;
 }
-function yearBar(extra){return '<div class="filt"><div class="yr"><button onclick="T2.yr(-1)" aria-label="Vorjahr">‹</button><b>'+st.y+'</b><button onclick="T2.yr(1)" aria-label="Folgejahr">›</button></div>'+(extra||"")+"</div>";}
+function yearBar(extra){return (/^(12|01|02)/.test(C.today().slice(5))?'<a href="../jahreswechsel/index.html" class="small" style="display:block;color:#7eb8ff;margin-bottom:10px;text-decoration:none">🎆 Checkliste zum Jahreswechsel öffnen ›</a>':'')+'<div class="filt"><div class="yr"><button onclick="T2.yr(-1)" aria-label="Vorjahr">‹</button><b>'+st.y+'</b><button onclick="T2.yr(1)" aria-label="Folgejahr">›</button></div>'+(extra||"")+"</div>";}
 function kpi(i,l,v){return '<div class="kpi"><div class="ico">'+i+'</div><div class="val">'+v+'</div><div class="lab">'+l+"</div></div>";}
 
 /* ---------- Dokumente aus der Ablage ---------- */

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' blob:; object-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://api.frankfurter.dev https://api.frankfurter.app https://api.gold-api.com https://finnhub.io https://api.allorigins.win https://api.open-meteo.com https://archive-api.open-meteo.com https://geocoding-api.open-meteo.com https://login.smoobu.com https://cdnjs.cloudflare.com; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0e1a">
+<title>Cockpit · Jahreswechsel</title>
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+.kopf{display:flex;align-items:center;gap:12px;}
+.kopf b{font-size:22px;color:#fff;}
+.bal{height:8px;border-radius:4px;background:#152038;overflow:hidden;margin-top:10px;}
+.bal i{display:block;height:100%;background:#22c55e;}
+.pk{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid #152038;}
+.pk:first-of-type{border-top:none;}
+.pk .hk{flex:0 0 30px;height:30px;border-radius:50%;border:2px solid #475569;background:transparent;color:transparent;font-size:15px;font-weight:800;cursor:pointer;padding:0;font-family:inherit;}
+.pk .hk.ok{background:#22c55e;border-color:#22c55e;color:#04160a;}
+.pk .hk[disabled]{cursor:default;}
+.pk .tx{flex:1;min-width:0;}
+.pk .tx b{display:block;color:#fff;font-size:14px;font-weight:600;overflow-wrap:anywhere;}
+.pk .tx span{display:block;font-size:12px;color:var(--muted);margin-top:2px;line-height:1.45;}
+.pk .tx span.w{color:#fbbf24;}
+.pk .tx span.f{color:#f87171;}
+.pk a{color:#7eb8ff;font-size:12px;text-decoration:none;white-space:nowrap;padding:8px 0;}
+.ein{display:flex;align-items:center;gap:6px;flex:0 0 auto;}
+.ein input{width:112px;box-sizing:border-box;background:#0c1426;border:1px solid var(--border);border-radius:10px;color:#fff;font-size:16px;padding:10px;text-align:right;font-family:inherit;font-variant-numeric:tabular-nums;}
+.ein input:focus{outline:2px solid #38bdf8;outline-offset:1px;}
+.ein small{color:var(--muted);width:28px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div id="top"></div>
+<div class="content" id="main"></div>
+</div>
+<script src="../assets/cockpit.js"></script>
+<script src="logic.js"></script>
+<script>
+(function(){
+"use strict";
+var C=window.Cockpit,J=window.JW,AREA="jahreswechsel",esc=C.esc;
+C.registerMerge(AREA,J.merge);
+var heute=C.today(),y=J.fuer(heute),msg={},MO=["Jan.","Feb.","März","April","Mai","Juni","Juli","Aug.","Sept.","Okt.","Nov.","Dez."];
+function jw(){return J.norm(C.getLocal(AREA,{jahre:{}}));}
+function q(){return {jw:jw(),energie:C.getLocal("energie",null),auto:C.getLocal("auto",null),finanzen:C.getLocal("finanzen",null),live:C.getLocal("energielive",null),fewo:C.getLocal("ferienwohnung",null),abfall:C.getLocal("abfall",null),sicherung:C.getLocal("sicherung",null)};}
+function n(v){return v==null?"":Number(v).toLocaleString("de-DE",{maximumFractionDigits:3});}
+function feld(id,v,e,fn){return '<div class="ein"><input id="'+id+'" type="text" inputmode="decimal" autocomplete="off" value="'+esc(v==null?"":String(v).replace(".",","))+'" onchange="'+fn+'" aria-label="Stand"><small>'+e+"</small></div>";}
+function haken(p){return '<button class="hk'+(p.ok?" ok":"")+'"'+(p.auto?' disabled title="automatisch erkannt"':' onclick="JWS.ok(\''+esc(p.id)+'\')"')+' aria-label="'+(p.ok?"erledigt":"offen")+'">✓</button>';}
+function zeile(p,Q){
+  var s=p.s?"<span>"+esc(p.s)+"</span>":"",r=p.href&&!p.ok?'<a href="'+esc(p.href)+'">öffnen ›</a>':"",m=msg[p.id];
+  if(p.g==="zaehler"){var z=J.ZAEHLER.filter(function(x){return "z-"+x.f===p.id;})[0],v=J.vorher(Q.energie,y,z),st=J.stand(Q.energie,y,z),ab=J.jahr(Q.jw,y).ab[z.f];
+    s="<span>"+(v?(v.m>=0?"Ende "+MO[v.m]:"Jahresanfang")+": "+n(v.v)+(st!=null?" · seitdem "+n(Math.round((st-v.v)*1000)/1000)+" "+z.e:""):"noch kein Vergleichswert")+(ab?" · eingetragen am "+J.de(ab):"")+"</span>";
+    r=feld("f-"+z.f,st,z.e,"JWS.z('"+z.f+"',this.value)");}
+  if(p.g==="km"){var a=J.autos(Q.auto).filter(function(x){return "km-"+x.k===p.id;})[0],k=J.jahr(Q.jw,y).km[a.k],vj=(Q.jw.jahre[y-1]||{}).km,vk=vj&&vj[a.k]&&vj[a.k].v;
+    s="<span>zuletzt "+n(a.letzter)+" km"+(k&&k.v&&vk?" · "+y+" gefahren: "+n(k.v-vk)+" km":"")+"</span>";r=feld("k-"+a.k,k&&k.v||null,"km","JWS.k('"+esc(a.k)+"',this.value)");}
+  if(m)s+='<span class="'+(m.warn?"w":"f")+'">'+esc(m.t)+"</span>";
+  return '<div class="pk">'+haken(p)+'<div class="tx"><b>'+esc(p.t)+"</b>"+s+"</div>"+r+"</div>";}
+function render(){
+  document.getElementById("top").innerHTML=C.topbar({title:"Jahreswechsel",icon:"🎆",sub:"Alles zum 31.12.",accent:"#38bdf8",accent2:"#0ea5e9",eye:false});C.paintStatus();
+  var Q=q(),l=J.punkte(y,Q),ok=l.filter(function(p){return p.ok;}).length;
+  var h='<div class="panel"><div class="kopf"><b>'+y+" → "+(y+1)+'</b><span class="small muted" style="margin-left:auto">'+ok+" von "+l.length+' erledigt</span></div><div class="bal"><i style="width:'+Math.round(ok/Math.max(1,l.length)*100)+'%"></i></div></div>';
+  [["zaehler","🔢 Zählerstände","Am besten am 31.12. abends ablesen. Die Werte stehen danach auch in Energie unter Dezember."],["km","🚗 Kilometerstände",""],["konten","🏦 Kontoauszüge","Im Januar die Auszüge bis 31.12. laden. Der Haken kommt dann von selbst."],
+   ["daten","🔄 Daten vollständig","Diese Punkte haken sich nach dem 1. Januar von selbst ab."],["hand","📎 Belege und Rechnungen",""]].forEach(function(g){var x=l.filter(function(p){return p.g===g[0];});if(!x.length)return;
+    h+='<div class="panel"><h3>'+g[1]+"</h3>"+(g[2]?'<div class="small muted" style="margin-bottom:6px;line-height:1.5">'+g[2]+"</div>":"")+x.map(function(p){return zeile(p,Q);}).join("")+"</div>";});
+  document.getElementById("main").innerHTML=h;
+}
+window.JWS={
+  ok:function(id){var d=jw(),o=J.jahr(d,y).ok;o[id]={v:!(o[id]&&o[id].v),t:Date.now()};C.save(AREA,d);render();},
+  z:function(f,t){var z=J.ZAEHLER.filter(function(x){return x.f===f;})[0],id="z-"+f,en=C.getLocal("energie",null)||{},leer=!String(t).trim(),v=leer?null:C.parseNum(t);delete msg[id];
+    if(!leer){var p=J.pruefe(en,y,z,v);if(p.txt)msg[id]={t:p.txt+(p.ok?"":" Nicht gespeichert."),warn:p.ok};if(!p.ok){render();return;}}
+    C.save("energie",J.setzeStand(en,y,z,v));var d=jw(),a=J.jahr(d,y).ab;if(leer)delete a[f];else a[f]=C.today();C.save(AREA,d);render();},
+  k:function(k,t){var id="km-"+k,leer=!String(t).trim(),v=leer?0:Math.round(C.parseNum(t)),a=J.autos(C.getLocal("auto",null)).filter(function(x){return x.k===k;})[0];delete msg[id];
+    if(!leer&&!(v>=(a?a.letzter:0))&&y===+C.today().slice(0,4)){msg[id]={t:"Kleiner als der letzte bekannte Stand. Nicht gespeichert."};render();return;}
+    if(isNaN(v)){msg[id]={t:"Bitte eine Zahl eingeben."};render();return;}
+    var d=jw();J.jahr(d,y).km[k]={v:v,t:Date.now()};C.save(AREA,d);render();}
+};
+render();
+/* nicht neu zeichnen, solange gerade getippt wird */
+C.autoPull([AREA,"energie","auto","finanzen","energielive","ferienwohnung","abfall","sicherung"],function(){var e=document.activeElement;if(e&&e.tagName==="INPUT")return;render();});
+})();
+</script>
+</body>
+</html>

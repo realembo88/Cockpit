@@ -78,6 +78,8 @@
 <script src="haus/klima.js"></script>
 <script src="post/logic.js"></script>
 <script src="dokumente/beihilfe.js"></script>
+<script src="energie/auswertung.js"></script>
+<script src="jahreswechsel/logic.js"></script>
 <script>
 (function(){
 "use strict";
@@ -142,6 +144,11 @@ function heuteListe(){
     else if(Date.now()-sgT>9*864e5)add("💾","Datensicherung seit "+Math.round((Date.now()-sgT)/864e5)+" Tagen nicht gelaufen","PC aus oder Aufgabe „Cockpit Sicherung“ prüfen (sicherung.log)",9,"einstellungen.html#jobs",Date.now()-sgT>21*864e5);}catch(x){}
   /* Wächter Energie (Pi-Dienst „cockpit-energie“, alle 15 Min.) – erst, wenn er einmal geliefert hat */
   try{var el=C.getLocal("energielive",null),elT=el&&+el.stand;if(elT&&Date.now()-elT>2*36e5)add("⚡","Energie: seit "+Math.round((Date.now()-elT)/36e5)+" Std. keine Werte vom Pi","Pi oder evcc aus? journalctl -u cockpit-energie",8.5,"energie/index.html",Date.now()-elT>24*36e5);}catch(x){}
+  /* gestern ungewöhnlich viel Strom im Haus (ohne Wallbox) */
+  if(window.ENAW){try{var au=ENAW.auffaellig(C.getLocal("energielive",null),t);if(au&&au.hoch)add("⚡","Hoher Stromverbrauch am "+V.deKurz(au.tag),C.num(au.kwh,1)+" kWh statt sonst etwa "+C.num(au.ueblich,1)+" kWh (ohne Wallbox)",7,"energie/index.html#live");}catch(x){}}
+  /* Jahreswechsel: 20.12. bis 31.01., solange etwas offen ist */
+  if(window.JW){try{var jh=JW.hinweis(t,{jw:C.getLocal("jahreswechsel",null),energie:C.getLocal("energie",null),auto:C.getLocal("auto",null),finanzen:C.getLocal("finanzen",null),live:C.getLocal("energielive",null),fewo:C.getLocal("ferienwohnung",null),abfall:C.getLocal("abfall",null),sicherung:C.getLocal("sicherung",null)});
+    if(jh)add("🎆",jh.jetzt?"Zähler und Kilometer zum Jahresende ablesen":"Jahreswechsel "+jh.y+" vorbereiten",jh.offen+" von "+jh.alle+" Punkten offen",jh.jetzt?0:4,"jahreswechsel/index.html",jh.jetzt);}catch(x){}}
   if(window.KLIMA){try{KLIMA.hinweise(KLIMA.norm(C.getLocal("klima",null)),Date.now()).forEach(function(x){add(x.ic,x.txt,x.sub,x.prio,"haus/index.html#klima",x.rot);});}catch(x){}}
   /* Notvorrat: Durchsicht etwa halbjährlich (erst, wenn der Bereich genutzt wird) */
   if(window.VORS){try{var vo=C.getLocal("vorsorge",null);if(vo&&vo.durchsicht&&VORS.faellig(vo,t))add("🎒","Notvorrat durchsehen","zuletzt "+V.de(vo.durchsicht)+" · Haltbarkeit prüfen, Wasser tauschen",12,"vorsorge/index.html");}catch(x){}}
@@ -270,7 +277,7 @@ render();
 /* Kachel-Nutzung zählen (für „nach Nutzung sortieren“) */
 document.getElementById("tiles").addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a.tile");if(a&&a.dataset.k)C.kachelKlick(a.dataset.k);});
 if(window.KLIMA)C.registerMerge("klima",KLIMA.merge);
-C.autoPull(AREAS.map(function(a){return a.id;}).concat(["zuordnung","klima","beihilfe","vermoegen","sicherung","energielive"]),render);
+C.autoPull(AREAS.map(function(a){return a.id;}).concat(["zuordnung","klima","beihilfe","vermoegen","sicherung","energielive","jahreswechsel"]),render);
 /* am PC mit verbundenem Ablage-Ordner: Eingang, Hausmeister und Zählerfotos frisch lesen */
 function pc(){if(window.DOKS&&DOKS.supported())DOKS.pcAbgleich(C).then(function(ch){if(ch)render();});}
 pc();document.addEventListener("visibilitychange",function(){if(!document.hidden)pc();});

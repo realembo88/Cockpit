@@ -256,7 +256,39 @@ function versionAt(area,sha){return backend().readAt(area+".json",sha);} /* hier
    werden erst die Sicherungskopien anderer Bereiche geräumt (der Stand liegt ohnehin auf GitHub, mit Versionen);
    klappt es dann immer noch nicht, arbeitet die Seite mit der Kopie im Arbeitsspeicher weiter und meldet das. */
 var memRec={},speicherVoll=false;
-function localRead(area){return memRec[area]||lsGet(LOCAL_PREFIX+area);}
+/* Große Bereiche (Finanzen, Dokumente …) liegen verlustfrei gepackt im Browser-Speicher (rund 85 % kleiner).
+   Kennung am Anfang: PACK. Eigenständige lokale Apps bleiben ungepackt. */
+var PACK="\u0001P1:",PACK_AB=100000,entp={};
+function pack(s){
+  var n=s.length,H=65536,tab=new Int32Array(H).fill(-1),out=[],buf="",i=0,l=0;
+  function add(x){buf+=x;if(buf.length>8192){out.push(buf);buf="";}}
+  function lit(a,b){while(a<b){var e=Math.min(b,a+8190),klein=true,k;for(k=a;k<e;k++)if(s.charCodeAt(k)>126){klein=false;break;}
+      if(!klein&&k-a>=16){e=k;klein=true;}
+      if(klein){var m=e-a;add(String.fromCharCode(0x2000+m));for(k=a;k+1<e;k+=2)add(String.fromCharCode(0x20+s.charCodeAt(k)*128+s.charCodeAt(k+1)));if(m&1)add(s.charAt(e-1));}
+      else{e=Math.min(e,a+64);add(String.fromCharCode(e-a)+s.slice(a,e));}
+      a=e;}}
+  function h(p){return (Math.imul(s.charCodeAt(p),0x9E3779B1)^Math.imul(s.charCodeAt(p+1),0x85EBCA6B)^Math.imul(s.charCodeAt(p+2),0xC2B2AE35)^Math.imul(s.charCodeAt(p+3),0x27D4EB2F)^Math.imul(s.charCodeAt(p+4),0x165667B1)^Math.imul(s.charCodeAt(p+5),0x3C6EF372))>>>16;}
+  while(i+6<=n){var x=h(i),c=tab[x];tab[x]=i;
+    if(c>=0&&i-c<=50000){var m=0,mx=Math.min(n-i,16000);while(m<mx&&s.charCodeAt(c+m)===s.charCodeAt(i+m))m++;
+      if(m>=6){lit(l,i);add(String.fromCharCode(0x4000+m,i-c));var z=i+m;for(var q=i+1;q<z&&q+6<=n;q+=2)tab[h(q)]=q;i=z;l=i;continue;}}
+    i++;}
+  lit(l,n);out.push(buf);return out.join("");}
+function unpack(p){
+  var o=new Uint16Array(1<<16),n=0,i=0,L=p.length;
+  function platz(m){if(n+m>o.length){var g=new Uint16Array(Math.max(o.length*2,n+m));g.set(o);o=g;}}
+  while(i<L){var t=p.charCodeAt(i++),m,k;
+    if(t>=0x4000){m=t-0x4000;var d=p.charCodeAt(i++);if(!(d>0&&d<=n))throw new Error("Daten beschädigt");platz(m);for(k=0;k<m;k++,n++)o[n]=o[n-d];}
+    else if(t>=0x2000){m=t-0x2000;platz(m);for(k=0;k+1<m;k+=2){var v=p.charCodeAt(i++)-0x20;o[n++]=v>>7;o[n++]=v&127;}if(m&1)o[n++]=p.charCodeAt(i++);}
+    else{platz(t);for(k=0;k<t;k++)o[n++]=p.charCodeAt(i++);}}
+  var r=[];for(k=0;k<n;k+=8192)r.push(String.fromCharCode.apply(null,o.subarray(k,Math.min(n,k+8192))));return r.join("");}
+
+function einpacken(txt){if(LOCAL_ONLY||txt.length<PACK_AB)return txt;try{var z=pack(txt);if(unpack(z)===txt)return PACK+z;}catch(e){}return txt;}
+function auspacken(k,v){if(v==null||v.slice(0,PACK.length)!==PACK)return v;var c=entp[k];if(c&&c.v===v)return c.t;var t=unpack(v.slice(PACK.length));entp[k]={v:v,t:t};return t;}
+function packGet(k){try{var v=auspacken(k,localStorage.getItem(k));return v==null?null:JSON.parse(v);}catch(e){return null;}}
+function packSet(k,o){try{localStorage.setItem(k,einpacken(JSON.stringify(o)));return true;}catch(e){return false;}}
+/* belegter Browser-Speicher in Zeichen (Grenze bei den üblichen Browsern rund 5 Mio.) */
+function speicherInfo(){var n=0;try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);n+=k.length+(localStorage.getItem(k)||"").length;}}catch(e){}return {belegt:n,grenze:5*1024*1024,voll:speicherVoll};}
+function localRead(area){return memRec[area]||packGet(LOCAL_PREFIX+area);}
 function platzMachen(behalten){var l=[];try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);
     if(k&&k.indexOf(NS+":backup:")===0&&k!==NS+":backup:"+behalten)l.push([k,(localStorage.getItem(k)||"").length]);}}catch(e){return false;}
   l.sort(function(a,b){return b[1]-a[1];});l.forEach(function(x){try{localStorage.removeItem(x[0]);}catch(e){}});return l.length>0;}
@@ -264,10 +296,10 @@ function platzMachen(behalten){var l=[];try{for(var i=0;i<localStorage.length;i+
 (function(){try{["trend","leitplanken","turtle"].forEach(function(a){[LOCAL_PREFIX,NS+":backup:",NS+":sha:"].forEach(function(p){localStorage.removeItem(p+a);});});
   for(var i=localStorage.length-1;i>=0;i--){var k=localStorage.key(i);if(/^cockpit:(trend|leitplanken|turtle):/.test(k))localStorage.removeItem(k);}}catch(e){}})();
 /* Vor jedem Überschreiben durch GitHub: letzte lokale Fassung aufheben (1 Stück pro Bereich) */
-function backup(area,rec){if(rec&&rec.data!=null&&!speicherVoll){try{localStorage.setItem(NS+":backup:"+area,JSON.stringify({ts:Date.now(),rec:rec}));}catch(e){try{localStorage.removeItem(NS+":backup:"+area);}catch(x){}}}}
-function getBackup(area){return lsGet(NS+":backup:"+area);}
+function backup(area,rec){if(rec&&rec.data!=null&&!speicherVoll){try{if(!packSet(NS+":backup:"+area,{ts:Date.now(),rec:rec}))throw 0;}catch(e){try{localStorage.removeItem(NS+":backup:"+area);}catch(x){}}}}
+function getBackup(area){return packGet(NS+":backup:"+area);}
 function localWrite(area,rec){memRec[area]=rec;
-  if(lsSet(LOCAL_PREFIX+area,rec)||(platzMachen(area)&&lsSet(LOCAL_PREFIX+area,rec))){delete memRec[area];return true;}
+  if(packSet(LOCAL_PREFIX+area,rec)||(platzMachen(area)&&packSet(LOCAL_PREFIX+area,rec))){delete memRec[area];return true;}
   if(!speicherVoll){speicherVoll=true;try{console.warn("Cockpit: Gerätespeicher voll – "+area+" nur im Arbeitsspeicher");}catch(e){}}
   return false;}
 function getSha(area){return localStorage.getItem(SHA_PREFIX+area)||null;}
@@ -492,7 +524,7 @@ window.Cockpit={
   lockCfg:lockCfg,lockSupported:lockSupported,lockEnable:lockEnable,lockDisable:lockDisable,
   lockPause:lockPause,lockTouch:lockTouch,pinCfg:pinCfg,pinSupported:pinSupported,pinSet:pinSet,pinCheck:pinCheck,pinRemove:pinRemove,pinMinuten:pinMinuten,pinOk:pinOk,lockAktiv:lockAktiv,lockNow:lockNow,
   priv:priv,setPriv:setPriv,togglePriv:togglePriv,eurRaw:eurRaw,maskText:maskText,eyeButton:eyeButton,
-  getLocal:getLocal,save:save,registerMerge:registerMerge,versions:versions,versionAt:versionAt,getBackup:getBackup,pull:pull,push:push,autoPull:autoPull,
+  getLocal:getLocal,speicherInfo:speicherInfo,save:save,registerMerge:registerMerge,versions:versions,versionAt:versionAt,getBackup:getBackup,pull:pull,push:push,autoPull:autoPull,
   onStatus:onStatus,paintStatus:paintStatus,topbar:topbar,
   lineChart:lineChart,barChart:barChart,niceAxis:niceAxis,axisFmt:axisFmt,downloadText:downloadText,readFile:readFile,
   kacheln:kacheln,kachelAus:kachelAus,kachelOrdnung:kachelOrdnung,kachelKlick:kachelKlick,kachelCfg:kachelCfg,kachelSet:kachelSet,KACHEL_STANDARD:KACHEL_STANDARD,

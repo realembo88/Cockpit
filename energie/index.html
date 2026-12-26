@@ -106,6 +106,7 @@ input[type=file]{display:none;}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="../assets/cockpit.js"></script>
 <script src="../assets/wallbox.js"></script>
+<script src="auswertung.js"></script>
 <script src="../dokumente/logic.js"></script>
 <script src="../haus/logic.js"></script>
 <script>
@@ -720,6 +721,7 @@ function rLive(){const d=lvDaten();
    <div>${dot(L.netz>0?'#f87171':C.ein)} ${L.netz>0?'Netzbezug':'Einspeisung'}<br><b style="font-size:18px;color:#fff">${kW(Math.abs(L.netz||0))}</b></div>
    <div>${dot(C.sp)} Speicher ${L.soc!=null?Math.round(L.soc)+' %':''}<br><b style="font-size:18px;color:#fff">${L.akku>0?'−':L.akku<0?'+':''}${kW(Math.abs(L.akku||0))}</b><br><span style="font-size:11px">${L.akku>0?'entlädt':L.akku<0?'lädt':'ruht'}</span></div>
   </div><div style="font-size:11px;color:#5c7aaa;margin-top:8px">Die Werte kommen alle 15 Minuten vom Raspberry Pi (evcc misst alle 30 Sekunden).</div></div>`;
+  h+=rAuswertung(d);
   if(tag){h+=`<div class="ecard"><div class="ecard-t">${titel(tag)}<span style="margin-left:auto;display:flex;gap:6px"><button class="btn sec" onclick="lvT(-1)" ${tage.indexOf(tag)<=0?'disabled':''}>‹</button><button class="btn sec" onclick="lvT(1)" ${tage.indexOf(tag)>=tage.length-1?'disabled':''}>›</button></span></div>`;
   if(s){h+=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;font-size:12px;color:#b9c8e6">
     <div>🏠 Haus <b style="color:#fff">${kWh(s.haus)}</b>${lvBalken([['PV',s.hPv,C.pv],['Speicher',s.hAk,C.sp],['Netz',s.hNe,'#f87171']])}</div>
@@ -734,6 +736,20 @@ function rLive(){const d=lvDaten();
   h+=`<div class="ecard"><div class="ecard-t">Letzte Tage</div><div class="etw"><table><thead><tr><th>Tag</th><th>Haus</th><th>Autarkie</th><th>Wallbox</th><th>PV</th><th>Bezug</th><th>Einsp.</th></tr></thead><tbody>${ts.map(t=>{const x=lvSum(d,t);
     return`<tr><td>${titel(t)}</td><td>${kWh(x.haus)}</td><td>${pz(x.hPv+x.hAk,x.haus)}</td><td>${x.wb>0?kWh(x.wb):'–'}</td><td>${kWh(x.pv)}</td><td>${kWh(x.bezug)}</td><td>${kWh(x.einsp)}</td></tr>`;}).join('')}</tbody></table></div></div>`;
   return h;}
+/* Monatskosten, Hochrechnung, Grundlast, Auffälligkeiten (Rechenlogik: auswertung.js) */
+function rAuswertung(d){const A=window.ENAW;if(!A)return'';const heute=Cockpit.today(),y=+heute.slice(0,4),m=+heute.slice(5,7)-1,t=tariffAt('strom',y,m),
+    tf=t?{ap:(toN(t.ap)||0)/100,ep:(toN(t.ep)||0)/100,gp:toN(t.gp)||0}:null,w=S.wb&&S.wb.sessions?Wallbox.sum(Wallbox.inMonth(S.wb.sessions,y,m)):null,
+    o=A.monat(d,heute,tf,w),g=A.grundlast(d),u=A.auffaellig(d,heute),k1=(l,v,s)=>`<div>${l}<br><b style="font-size:18px;color:#fff">${v}</b>${s?`<br><span style="font-size:11px">${s}</span>`:''}</div>`;
+  if(!o)return'';let h=`<div class="ecard"><div class="ecard-t">📈 Stromkosten ${MO[m]} ${y}</div>`;
+  if(!o.genug)h+=`<div style="font-size:13px;color:#b9c8e6">Die Hochrechnung startet nach 3 vollen Messtagen (bisher ${o.tage}).</div>`;
+  else{const vj=S.data[y-1]?cS(y-1)[m]:null;
+    h+=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;font-size:12px;color:#b9c8e6">
+    ${k1('Voraussichtlich gesamt',o.gesamt!=null?fE(o.gesamt):'–',fK(o.netzKwh)+' aus dem Netz')}${k1('🏠 Haus',o.eHaus!=null?fE(o.eHaus):'–',fN(o.hausTag,1)+'\u202fkWh je Tag')}
+    ${k1('🔌 Wallbox',o.eWb!=null?fE(o.eWb):'–','bisher '+fK(o.wbBisher))}${g?k1('🌙 Grundlast nachts',Math.round(g.watt)+'\u202fW',tf&&tf.ap?'etwa '+fE(g.watt*8.76*tf.ap)+' im Jahr':''):''}</div>
+    <div style="font-size:11px;color:#5c7aaa;margin-top:10px;line-height:1.5">Hochrechnung aus ${o.tage} vollen Messtagen auf ${o.imMonat} Tage, mit Grundpreis und abzüglich Einspeisevergütung. Netzstrom für die Wallbox laut evcc.${o.tage<10?' Bei so wenigen Tagen noch ungenau.':''}${vj&&vj.b!==null?` Zum Vergleich ${MO[m]} ${y-1}: ${fK(vj.b)} Netzbezug.`:''} Die Grundlast gilt für das ganze Haus und ist zum Netzpreis gerechnet.</div>`;}
+  if(u&&u.hoch)h+=`<div style="font-size:13px;color:#fbbf24;margin-top:10px">⚠ Am ${u.tag.split('-').reverse().slice(0,2).join('.')}. waren es ${fN(u.kwh,1)}\u202fkWh im Haus, sonst etwa ${fN(u.ueblich,1)}\u202fkWh.</div>`;
+  else if(u&&u.lernt)h+=`<div style="font-size:11px;color:#5c7aaa;margin-top:6px">Hinweis bei ungewöhnlichem Verbrauch: ab ${u.noetig} vollen Messtagen (bisher ${u.tage}).</div>`;
+  return h+'</div>';}
 function lvT(n){const d=lvDaten();if(!d)return;const {tage,tag}=lvTag(d),i=tage.indexOf(tag)+n;if(i>=0&&i<tage.length){S.lvTag=tage[i];rApp();}}
 function liveChart(){const d=lvDaten();if(!d)return;const I=lvIdx(d),{tag}=lvTag(d),r=(d.q||{})[tag]||[];
   const lab=[...Array(96)].map((_,i)=>i%8===0?String(i/4).padStart(2,'0')+':00':'');
@@ -1422,6 +1438,7 @@ Cockpit.registerMerge('energie',mergeEnergie);
 if(typeof Chart!=='undefined'){Chart.defaults.color='#5c7aaa';Chart.defaults.borderColor='rgba(255,255,255,.06)';Chart.defaults.font.family="'DM Sans','Segoe UI',system-ui,sans-serif";}
 S.tab='uebersicht';
 loadState();rApp();zfLaden();wLaden(false);
+if(location.hash==='#live'){S.tab='live';rApp();}
 if(location.hash==='#fotos')setTimeout(()=>{const el=document.getElementById('fotos');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});},300);
 try{const _p=Cockpit.getLocal('energie',null);if(_p&&_p._summary&&/•••/.test(JSON.stringify(_p._summary)))saveState(false);
   /* Hauptwohnung-Rest für den Bereich Haus aktuell halten (z. B. nach einer neuen App-Version) */
