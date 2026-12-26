@@ -8,7 +8,8 @@ Anmeldung nach dem Verfahren „HMAC“ (https://docs.smoobu.com/#hmac-authentic
 aus Smoobu → Einstellungen → Erweitert → API-Schlüssel. Beides liegt nur in smoobu_zugang.json (Rechte 600).
 
 So passen die neuen Buchungen zu den alten aus dem CSV-Import (gleiche An- und Abreise = gleiche Buchung):
-  · vergangene Aufenthalte aus dem CSV bleiben unverändert (Beträge für die Steuer),
+  · vergangene Aufenthalte aus dem CSV bleiben unverändert (Beträge für die Steuer); fehlt dort eine gültige Buchung,
+    weil derselbe Zeitraum erst storniert und dann neu gebucht wurde, wird sie nachgetragen,
   · laufende und künftige werden durch den Smoobu-Stand ersetzt,
   · künftige, die es in Smoobu nicht mehr gibt, werden als storniert markiert, nicht gelöscht.
 
@@ -115,7 +116,7 @@ def einarbeiten(alt, wohnungen, neue, heute, bis, jetzt):
     d.setdefault("apartments", {})
     d.setdefault("bookings", {})
     B, A = d["bookings"], d["apartments"]
-    ber = {"neu": 0, "geaendert": 0, "ersetzt": 0, "storniert": 0, "preis": []}
+    ber = {"neu": 0, "geaendert": 0, "ersetzt": 0, "storniert": 0, "preis": [], "nachgetragen": [], "widerspruch": []}
     # Wohnungen: vorhandene Kennung weiterbenutzen, sonst zählt die Auslastung eine Wohnung doppelt
     karte = {}
     for i, n in wohnungen.items():
@@ -129,6 +130,7 @@ def einarbeiten(alt, wohnungen, neue, heute, bis, jetzt):
     for k, b in B.items():
         if k.startswith("csv-"):
             nach_tag.setdefault((b.get("arr"), b.get("dep")), []).append(k)
+    gueltig = {(b["arr"], b["dep"]) for b in neue if not b["cancelled"]}
     for b in sorted(neue, key=lambda x: x["cancelled"]):      # gültige zuerst: sie bekommen den CSV-Eintrag
         b = dict(b, apt=karte.get(b["apt"], b["apt"]))
         tag = (b["arr"], b["dep"])
@@ -141,6 +143,13 @@ def einarbeiten(alt, wohnungen, neue, heute, bis, jetzt):
         csv = nach_tag.get(tag) or []
         if csv and b["dep"] < heute:
             c = B[csv[0]]
+            if c.get("cancelled") and not b["cancelled"]:
+                # Storniert und für dieselben Tage neu gebucht: der CSV-Import kannte je Zeitraum nur einen Eintrag
+                B[b["id"]] = b
+                ber["nachgetragen"].append((b["arr"], b["price"]))
+                continue
+            if b["cancelled"] and not c.get("cancelled") and tag not in gueltig:
+                ber["widerspruch"].append(b["arr"])
             if not b["cancelled"] and abs(zahl(c.get("price")) - b["price"]) >= 0.01:
                 ber["preis"].append((b["arr"], zahl(c.get("price")), b["price"]))
             continue
@@ -221,6 +230,10 @@ def lauf(nur_test):
         d, ber = einarbeiten((datei or {}).get("data"), wohnungen, neue, heute, bis, jetzt)
         text = (f"{len(neue)} Buchungen abgerufen: {ber['neu']} neu, {ber['geaendert']} geändert, "
                 f"{ber['ersetzt']} aus dem CSV ersetzt, {ber['storniert']} nicht mehr in Smoobu")
+        hinweise = [f"  Nachgetragen: Anreise {arr}, {b:.2f} € – im Cockpit stand für diese Tage nur eine Stornierung" for arr, b in ber["nachgetragen"]]
+        hinweise += [f"  Bitte prüfen: Anreise {arr} ist in Smoobu storniert, im Cockpit gültig (bleibt so)" for arr in ber["widerspruch"]]
+        if hinweise:
+            print("\n".join(hinweise))
         if nur_test:
             print("  " + text)
             print("  Kachel: " + d["_summary"]["k"] + " · " + d["_summary"]["s"])

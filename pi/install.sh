@@ -78,7 +78,7 @@ if ! sudo test -s "$ORDNER/smoobu_zugang.json" && frage "Smoobu jetzt einrichten
   printf '%s\n%s\n' "$SCHLUESSEL" "$GEHEIM" | laufen "$PROG/cockpit_smoobu.py" --einrichten-stdin || true; SCHLUESSEL=""; GEHEIM=""
 fi
 if ! sudo test -s "$ORDNER/smoobu_zugang.json"; then echo "Übersprungen: noch kein Zugang hinterlegt."
-elif aktiv smoobu; then an smoobu Smoobu
+elif aktiv smoobu; then an smoobu Smoobu; sudo journalctl -u cockpit-dienst@smoobu --since "-2 min" --no-pager -o cat | grep -E "^(OK:|FEHLER|  )" || true
 elif lauf0 "$PROG/cockpit_smoobu.py" --test; then
   if frage "Passt das so? Dann ab jetzt automatisch abgleichen"; then an smoobu Smoobu; else echo "Smoobu bleibt aus."; fi
 fi
