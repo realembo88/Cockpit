@@ -34,6 +34,7 @@
 .cal .h{font-size:10px;color:var(--muted);text-align:center;padding:2px 0;}
 .cal .d{aspect-ratio:1/1;border-radius:6px;background:var(--field);font-size:11px;display:flex;align-items:flex-start;justify-content:flex-end;padding:3px 4px;color:var(--muted);}
 .cal .d.occ{color:#06221f;font-weight:700;}
+.cal .d.sperr{background:repeating-linear-gradient(135deg,var(--field) 0 5px,#33415588 5px 10px);}
 .cal .d.today{outline:2px solid #fff;}
 .note{font-size:11px;color:var(--muted);line-height:1.6;}
 .pv{display:flex;justify-content:space-between;gap:10px;padding:10px 2px;border-top:1px solid #152038;}
@@ -221,12 +222,13 @@ function bkRow(b){var N=nightsOf(b),g=(b.adults||0)+(b.children||0);
 function vCal(){
   var y=+st.calM.slice(0,4),m=+st.calM.slice(5,7)-1,dim=new Date(y,m+1,0).getDate(),first=(new Date(y,m,1).getDay()+6)%7,today=C.today();
   var occ={};active().forEach(function(b){for(var t=new Date(b.arr+"T12:00:00").getTime(),e=new Date(b.dep+"T12:00:00").getTime();t<e;t+=DAY){occ[new Date(t).toISOString().slice(0,10)]=b;}});
+  var PD=preisDaten(),sp={};if(PD&&(PD.ids.length===1||PD.id===String(st.apt)))FEWOP.sperren(PD.w.tage,FEWOP.belegung(active()),today).forEach(function(x){for(var s=x.von;s<=x.bis;s=FEWOP.plus(s,1))sp[s]=1;});
   var h='<div class="filt"><div class="yr"><button onclick="FW.cm(-1)">‹</button><b style="min-width:120px">'+new Date(y,m,1).toLocaleDateString("de-DE",{month:"long",year:"numeric"})+'</b><button onclick="FW.cm(1)">›</button></div></div>';
   var cnt=0;h+='<div class="panel"><div class="cal">'+["Mo","Di","Mi","Do","Fr","Sa","So"].map(function(d){return '<div class="h">'+d+"</div>";}).join("");
   for(var i=0;i<first;i++)h+="<div></div>";
   for(var d=1;d<=dim;d++){var ds=y+"-"+("0"+(m+1)).slice(-2)+"-"+("0"+d).slice(-2),b=occ[ds];if(b)cnt++;
-    h+='<div class="d'+(b?" occ":"")+(ds===today?" today":"")+'" style="'+(b?"background:"+chCol(b.channel):"")+'" title="'+(b?C.esc(b.channel+(b.guest?" · "+b.guest:"")):"frei")+'">'+d+"</div>";}
-  h+='</div><div class="note" style="margin-top:10px">'+cnt+" von "+dim+" Nächten belegt ("+C.num(cnt/dim*100,0)+" %). Farben: "+["Airbnb","Booking.com","Direkt"].map(function(c){return '<span style="color:'+chCol(c)+'">■</span> '+c;}).join(" · ")+"</div></div>";
+    h+='<div class="d'+(b?" occ":sp[ds]?" sperr":"")+(ds===today?" today":"")+'" style="'+(b?"background:"+chCol(b.channel):"")+'" title="'+(b?C.esc(b.channel+(b.guest?" · "+b.guest:"")):sp[ds]?"gesperrt":"frei")+'">'+d+"</div>";}
+  h+='</div><div class="note" style="margin-top:10px">'+cnt+" von "+dim+" Nächten belegt ("+C.num(cnt/dim*100,0)+" %"+(Object.keys(sp).length?", schraffiert = gesperrt":"")+"). Farben: "+["Airbnb","Booking.com","Direkt"].map(function(c){return '<span style="color:'+chCol(c)+'">■</span> '+c;}).join(" · ")+"</div></div>";
   var inM=active().filter(function(b){return b.arr.slice(0,7)===st.calM||b.dep.slice(0,7)===st.calM;}).sort(function(a,b){return a.arr.localeCompare(b.arr);});
   h+='<div class="panel"><h3>Buchungen im Monat</h3>'+(inM.length?inM.map(bkRow).join(""):'<div class="note">Keine.</div>')+"</div>";
   return h;
@@ -244,10 +246,10 @@ function vPreise(){
   if(!P)return '<div class="panel"><h3>💡 Preise</h3><div class="note">Noch keine Preise da. Der Raspberry Pi liest sie mit, sobald er aktualisiert ist: per SSH anmelden und den Einrichtungsbefehl noch einmal ausführen.</div></div>'+vRegeln();
   var heute=C.today(),mehr=P.ids.length>1,bu=Object.keys(data.bookings).map(function(k){return data.bookings[k];}).filter(function(b){return !b.cancelled&&!b.blocked&&(!mehr||b.apt===P.id||data.apartments[b.apt]===P.w.name);});
   var A=FEWOP.auswerten({tage:P.w.tage,buchungen:bu,regeln:data.regeln,heute:heute,grundStand:preise.grundStand}),r=A.regeln;
-  var bald=A.naechte.filter(function(x){return FEWOP.abstand(heute,x.d)<=FEWOP.FERN;}),frei=bald.filter(function(x){return !x.zu;}).length;
+  var bald=A.naechte.filter(function(x){return FEWOP.abstand(heute,x.d)<=FEWOP.FERN;}),frei=bald.filter(function(x){return !x.zu;}).length,beleg=bald.filter(function(x){return x.belegt;}).length;
   var ab=A.bloecke.filter(function(b){return b.art==="runter";}),auf=A.bloecke.filter(function(b){return b.art==="rauf";}),oh=A.bloecke.filter(function(b){return b.art==="ohne";});
   var h=mehr?'<div class="filt">'+P.ids.map(function(i){return '<button class="pill'+(i===P.id?" on":"")+'" onclick="FW.pw(\''+C.esc(i)+'\')">'+C.esc(preise.wohnungen[i].name||i)+"</button>";}).join("")+"</div>":"";
-  h+='<div class="hero2"><div class="lab">Nächste 4 Wochen</div><div class="big">'+frei+" von "+bald.length+' Nächten frei</div><div class="small muted">Preise aus Smoobu, Stand '+new Date(preise.stand).toLocaleString("de-DE",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"})+". Das Cockpit macht nur Vorschläge und ändert nichts in Smoobu.</div></div>";
+  h+='<div class="hero2"><div class="lab">Nächste 4 Wochen</div><div class="big">'+frei+" von "+bald.length+' Nächten frei</div><div class="small" style="margin-bottom:6px">'+beleg+" belegt · "+(bald.length-frei-beleg)+' gesperrt</div><div class="small muted">Preise aus Smoobu, Stand '+new Date(preise.stand).toLocaleString("de-DE",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"})+". Das Cockpit macht nur Vorschläge und ändert nichts in Smoobu.</div></div>";
   if(!r.min)h+='<div class="banner">Bitte unten zuerst den Mindestpreis eintragen, sonst haben die Vorschläge keine Untergrenze.</div>';
   function liste(l,k){var a=st["alle"+k]?l:l.slice(0,8);return a.map(function(b){return '<div class="pv"><div><div class="t">'+nachtT(b)+'</div><div class="m">'+C.esc(b.grund)+'</div></div><div class="a"><span class="muted">'+C.eurRaw(b.p,0)+' →</span> <b class="'+b.art+'">'+C.eurRaw(b.ziel,0)+"</b></div></div>";}).join("")+
     (l.length>a.length?'<button class="btn ghost" style="margin-top:8px" onclick="FW.alle(\''+k+'\')">Alle '+l.length+" zeigen</button>":"");}
@@ -255,22 +257,27 @@ function vPreise(){
   h+='<div class="panel"><h3 class="rauf">↑ Erhöhen</h3>'+(auf.length?liste(auf,"Auf"):'<div class="note">Gerade nichts zu erhöhen.</div>')+"</div>";
   if(A.luecken.length||oh.length)h+='<div class="panel"><h3>⚠ So nicht buchbar</h3>'+A.luecken.slice(0,8).map(function(l){return '<div class="pv"><div><div class="t">'+nachtT(l)+'</div><div class="m">Lücke zwischen zwei Belegungen, Mindestaufenthalt in Smoobu: '+l.min+" Nächte</div></div></div>";}).join("")+
     oh.slice(0,8).map(function(l){return '<div class="pv"><div><div class="t">'+nachtT(l)+'</div><div class="m">kein Preis in Smoobu hinterlegt</div></div></div>';}).join("")+"</div>";
+  h+=vSperren(A.sperren);
   /* Monatsblatt */
   var by={};A.naechte.forEach(function(x){by[x.d]=x;});var pm=st.pm||heute.slice(0,7),y=+pm.slice(0,4),m=+pm.slice(5,7)-1,dim=new Date(y,m+1,0).getDate(),first=(new Date(y,m,1).getDay()+6)%7;
   h+='<div class="panel"><div class="yr" style="margin-bottom:10px;justify-content:space-between"><button aria-label="Monat zurück" onclick="FW.pmon(-1)">‹</button><b>'+new Date(y,m,1).toLocaleDateString("de-DE",{month:"long",year:"numeric"})+'</b><button aria-label="Monat vor" onclick="FW.pmon(1)">›</button></div><div class="cal pcal">'+["Mo","Di","Mi","Do","Fr","Sa","So"].map(function(d){return '<div class="h">'+d+"</div>";}).join("");
   for(var i=0;i<first;i++)h+="<div></div>";
-  for(var d=1;d<=dim;d++){var x=by[pm+"-"+("0"+d).slice(-2)];h+='<div class="d'+(x?x.zu?" zu":" "+x.art:"")+'"><span>'+d+"</span>"+(x?"<b>"+(x.zu?"belegt":x.p==null?"–":C.num(x.ziel,0))+"</b>":"")+"</div>";}
-  h+='</div><div class="note" style="margin-top:10px">Euro pro Nacht. <span class="runter">Blau</span> = Vorschlag niedriger, <span class="rauf">gelb</span> = Vorschlag höher, weiß = unverändert. Zuschläge je Gast und Aufschläge der Portale sind nicht enthalten.</div></div>';
+  for(var d=1;d<=dim;d++){var x=by[pm+"-"+("0"+d).slice(-2)];h+='<div class="d'+(x?x.zu?" zu"+(x.belegt?"":" sperr"):" "+x.art:"")+'"><span>'+d+"</span>"+(x?"<b>"+(x.zu?(x.belegt?"belegt":"zu"):x.p==null?"–":C.num(x.ziel,0))+"</b>":"")+"</div>";}
+  h+='</div><div class="note" style="margin-top:10px">Euro pro Nacht. <span class="runter">Blau</span> = Vorschlag niedriger, <span class="rauf">gelb</span> = Vorschlag höher, weiß = unverändert, schraffiert = gesperrt. Zuschläge je Gast und Aufschläge der Portale sind nicht enthalten.</div></div>';
   return h+vRegeln();
 }
+function vSperren(l){if(!l.length)return "";var pu=l.filter(function(x){return x.puffer;}),re=l.filter(function(x){return !x.puffer;}),n=0;l.forEach(function(x){n+=x.n;});
+  function z(x){return '<div class="pv"><div class="t">'+nachtT(x)+' <span class="muted">'+x.von.slice(0,4)+"</span></div></div>";}
+  return '<div class="panel"><h3>🔒 Gesperrt</h3><div class="note">'+n+" Nächte ohne Buchung, aber in Smoobu nicht buchbar.</div>"+re.map(z).join("")+
+    (pu.length?'<details style="margin-top:10px"><summary class="small" style="cursor:pointer;color:#fff">'+pu.length+" einzelne Nächte direkt vor oder nach einer Buchung</summary>"+pu.map(z).join("")+"</details>":"")+"</div>";}
 function vRegeln(){var r=FEWOP.regeln(data.regeln);
   function s3(k,l){return '<div class="small" style="color:#fff;margin:12px 0 6px">'+l+"</div>"+[0,1,2].map(function(i){var x=(r[k]||[])[i]||["",""];return '<div class="stf"><span><input id="r_'+k+i+'t" inputmode="numeric" aria-label="Tage vorher" value="'+C.esc(x[0])+'"> Tage vorher</span><span>− <input id="r_'+k+i+'p" inputmode="numeric" aria-label="Nachlass in Prozent" value="'+C.esc(x[1])+'"> %</span></div>';}).join("");}
   function ei(k,l,u){return '<div class="field"><label>'+l+'</label><input id="r_'+k+'" inputmode="decimal" value="'+(r[k]==null?"":C.esc(String(r[k]).replace(".",",")))+'">'+(u?'<div class="note">'+u+"</div>":"")+"</div>";}
   return '<div class="panel"><h3>Regeln</h3><div class="row2">'+ei("min","Mindestpreis pro Nacht (€)")+ei("max","Höchstpreis (€, optional)")+"</div>"+
     s3("wt","Unter der Woche noch frei (So bis Do)")+s3("we","Wochenende noch frei (Fr, Sa, Feiertage)")+
-    '<div class="row2" style="margin-top:14px">'+ei("ft","Feiertage + %")+ei("gw","Gefragte Wochenenden + %")+'</div><div class="note" style="margin-bottom:12px">Aufschläge gelten für Nächte, die mehr als '+FEWOP.FERN+" Tage entfernt sind. Gefragt ist ein Wochenende, wenn in diesem Kalendermonat zuletzt mindestens 75 % der Freitag- und Samstagnächte belegt waren.</div>"+
+    '<div class="row2" style="margin-top:14px">'+ei("ft","Feiertage + %")+ei("gw","Gefragte Wochenenden + %")+'</div><div class="row2">'+ei("sf","Schulferien Bayern + %")+'<div></div></div><div class="note" style="margin-bottom:12px">Aufschläge gelten für Nächte, die mehr als '+FEWOP.FERN+" Tage entfernt sind. Treffen mehrere zu, gilt der höchste. Gefragt ist ein Wochenende, wenn in diesem Kalendermonat zuletzt mindestens 75 % der Freitag- und Samstagnächte belegt waren.</div>"+
     '<button class="btn" onclick="FW.regeln()">Regeln speichern</button></div>'+
-    '<div class="panel"><h3>Ferien und Veranstaltungen</h3>'+((r.termine||[]).length?r.termine.map(function(t,i){return '<div class="pv"><div><div class="t">'+C.esc(t.name)+'</div><div class="m">'+tagK(t.von)+" bis "+tagK(t.bis)+" "+t.bis.slice(0,4)+'</div></div><div class="a">+'+C.num(t.pz,0)+' % <button class="pill" aria-label="Termin entfernen" onclick="FW.terminWeg('+i+')">✕</button></div></div>';}).join(""):'<div class="note">Noch keine. Trag hier Zeiträume ein, in denen du mehr verlangen willst.</div>')+
+    '<div class="panel"><h3>Veranstaltungen und eigene Zeiträume</h3>'+((r.termine||[]).length?r.termine.map(function(t,i){return '<div class="pv"><div><div class="t">'+C.esc(t.name)+'</div><div class="m">'+tagK(t.von)+" bis "+tagK(t.bis)+" "+t.bis.slice(0,4)+'</div></div><div class="a">+'+C.num(t.pz,0)+' % <button class="pill" aria-label="Termin entfernen" onclick="FW.terminWeg('+i+')">✕</button></div></div>';}).join(""):'<div class="note">Noch keine. Trag hier Zeiträume ein, in denen du mehr verlangen willst.</div>')+
     '<div class="field" style="margin-top:12px"><label>Name</label><input id="t_name"></div><div class="row2"><div class="field"><label>Erste Nacht</label><input id="t_von" type="date"></div><div class="field"><label>Letzte Nacht</label><input id="t_bis" type="date"></div></div><div class="row2"><div class="field"><label>Aufschlag %</label><input id="t_pz" inputmode="numeric" value="15"></div><div class="field"><label>&nbsp;</label><button class="btn" onclick="FW.termin()">Hinzufügen</button></div></div></div>'+
     '<div class="panel"><h3>Grundpreise</h3><div class="note" style="margin-bottom:10px">Alle Prozente rechnen vom Grundpreis: dem Preis, der beim ersten Abruf in Smoobu stand. So wird ein übernommener Nachlass nicht noch einmal abgezogen. Nur wenn du deine normalen Preise in Smoobu neu festgelegt hast, hier zurücksetzen.</div><button class="btn ghost" onclick="FW.grund()">Aktuelle Preise als Grundpreise nehmen</button></div>';
 }
@@ -296,7 +303,7 @@ window.FW={
   pmon:function(d){var a=st.pm||C.today().slice(0,7),x=new Date(+a.slice(0,4),+a.slice(5,7)-1+d,1);st.pm=x.getFullYear()+"-"+("0"+(x.getMonth()+1)).slice(-2);render();},
   regeln:function(){var r=FEWOP.regeln(data.regeln),bad=false;
     function z(id,leer){var e=document.getElementById("r_"+id).value.trim();if(!e)return leer;var n=C.parseNum(e);if(n==null||isNaN(n)||n<0){bad=true;return leer;}return n;}
-    r.min=z("min",null);r.max=z("max",null);r.ft=z("ft",0);r.gw=z("gw",0);
+    r.min=z("min",null);r.max=z("max",null);r.ft=z("ft",0);r.gw=z("gw",0);r.sf=z("sf",0);
     ["wt","we"].forEach(function(k){r[k]=[0,1,2].map(function(i){return [z(k+i+"t",null),z(k+i+"p",null)];}).filter(function(x){return x[0]!=null&&x[1]!=null;});if(r[k].some(function(x){return x[1]>90;}))bad=true;});
     if(bad)return alert("Bitte nur Zahlen eintragen, Nachlass höchstens 90 %.");
     if(r.max&&r.min&&r.max<r.min)return alert("Der Höchstpreis liegt unter dem Mindestpreis.");

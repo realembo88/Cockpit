@@ -4,7 +4,7 @@
    schon übernommener Nachlass am nächsten Tag noch einmal abgezogen. */
 (function(){
 "use strict";
-var STD={min:null,max:null,wt:[[28,10],[14,15],[7,20]],we:[[14,10],[7,15]],ft:10,gw:10,termine:[],grundNeu:0,t:0},FERN=28,GEFRAGT=0.75;
+var STD={min:null,max:null,wt:[[28,10],[14,15],[7,20]],we:[[14,10],[7,15]],ft:15,gw:15,sf:10,termine:[],grundNeu:0,t:0},FERN=28,GEFRAGT=0.75;
 function p2(n){return ("0"+n).slice(-2);}
 function iso(d){return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate());}
 function dt(s){return new Date(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10),12);}
@@ -14,6 +14,10 @@ function regeln(r){return Object.assign({},STD,r||{});}
 /* Ostersonntag (Gauß/Butcher) */
 function ostern(y){var a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,
   i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),n=h+l-7*m+114;return y+"-"+p2(Math.floor(n/31))+"-"+p2(n%31+1);}
+/* Schulferien Bayern: erster und letzter Ferientag laut Ferienordnung (gesetze-bayern.de, BayVV 2230.1.1.0-K). Für spätere Jahre ergänzen. */
+var SF=[["Weihnachtsferien","2026-12-24","2027-01-08"],["Frühjahrsferien","2027-02-08","2027-02-12"],["Osterferien","2027-03-22","2027-04-02"],["Pfingstferien","2027-05-18","2027-05-28"],
+  ["Sommerferien","2027-08-02","2027-09-13"],["Herbstferien","2027-11-02","2027-11-05"],["Weihnachtsferien","2027-12-24","2028-01-07"],["Frühjahrsferien","2028-02-28","2028-03-03"],
+  ["Osterferien","2028-04-10","2028-04-21"],["Pfingstferien","2028-06-06","2028-06-16"],["Sommerferien","2028-07-31","2028-09-11"],["Herbstferien","2028-10-30","2028-11-03"]],SFX=null;
 var FT={};
 function feiertage(y){if(FT[y])return FT[y];var o=ostern(y),f={};
   [["01-01","Neujahr"],["01-06","Dreikönig"],["05-01","1. Mai"],["10-03","Tag der Einheit"],["11-01","Allerheiligen"],["12-24","Weihnachten"],["12-25","Weihnachten"],["12-26","Weihnachten"],["12-31","Silvester"]].forEach(function(x){f[y+"-"+x[0]]=x[1];});
@@ -24,6 +28,9 @@ function frei(s){var w=dt(s).getDay();return w===0||w===6||!!ft(s)||(w===5&&!!ft
 /* Nacht vor einem freien Tag, der zu mindestens drei freien Tagen am Stück mit Feiertag gehört */
 function langesWE(s){var m=plus(s,1);if(!frei(m))return null;var a=m,b=m,n;while(frei(plus(a,-1)))a=plus(a,-1);while(frei(plus(b,1)))b=plus(b,1);
   if(abstand(a,b)<2)return null;for(n=a;n<=b;n=plus(n,1))if(ft(n))return ft(n);return null;}
+/* Ferien samt angrenzender freier Tage; eine Nacht zählt, wenn der nächste Tag dazugehört */
+function ferien(s){if(!SFX)SFX=SF.map(function(x){var a=x[1],b=x[2];while(frei(plus(a,-1)))a=plus(a,-1);while(frei(plus(b,1)))b=plus(b,1);return [x[0],a,b];});
+  var m=plus(s,1),o=SFX.filter(function(x){return x[1]<=m&&m<=x[2];})[0];return o?o[0]:null;}
 function wochenende(s){var w=dt(s).getDay();return w===5||w===6;}
 /* Anteil belegter Fr/Sa-Nächte je Kalendermonat in den letzten 24 Monaten */
 function gefragteMonate(belegt,heute){var o={},i,s,m;for(i=1;i<=730;i++){s=plus(heute,-i);if(!wochenende(s))continue;m=+s.slice(5,7);o[m]=o[m]||{n:0,b:0};o[m].n++;if(belegt[s])o[m].b++;}
@@ -39,14 +46,22 @@ function nacht(s,t,r,heute,gm,grundAlt){
   if(z){pz=-z[1];gr="noch frei, höchstens "+z[0]+" Tage vorher";}
   else if(tage>FERN){
     if(te&&+te.pz){pz=+te.pz;gr=te.name||"Termin";}
-    else if(lw&&+r.ft>0){pz=+r.ft;gr=lw;}
-    else if(wochenende(s)&&+r.gw>0&&gm[+s.slice(5,7)]&&gm[+s.slice(5,7)].q>=GEFRAGT){pz=+r.gw;gr="gefragtes Wochenende";}
+    else{      /* nicht addieren: der höchste Aufschlag gilt */
+      var fe=ferien(s);
+      if(lw&&+r.ft>pz){pz=+r.ft;gr=lw;}
+      if(wochenende(s)&&+r.gw>pz&&gm[+s.slice(5,7)]&&gm[+s.slice(5,7)].q>=GEFRAGT){pz=+r.gw;gr="gefragtes Wochenende";}
+      if(fe&&+r.sf>pz){pz=+r.sf;gr=fe;}
+    }
   }
   var ziel=Math.round(g*(1+pz/100));
   if(pz>0&&r.max)ziel=Math.max(g,Math.min(ziel,r.max));
   if(r.min&&ziel<r.min){ziel=r.min;gr=pz<0&&p>r.min?gr+", bis Mindestpreis":p<r.min?"unter Mindestpreis":gr;}
   if((pz<0&&ziel<p)||(pz>0&&ziel>p)||(r.min&&p<r.min)){o.ziel=ziel;o.art=ziel<p?"runter":"rauf";o.grund=gr;}
   return o;}
+/* Gesperrte Zeiträume: in Smoobu nicht verfügbar, aber ohne Buchung. puffer = einzelne Nacht direkt vor oder nach einer Buchung */
+function sperren(tg,bel,heute){var o=[],c=null;Object.keys(tg||{}).sort().forEach(function(s){if(s<heute||tg[s][2]||bel[s]){c=null;return;}
+    if(c&&plus(c.bis,1)===s){c.bis=s;c.n++;}else{c={von:s,bis:s,n:1};o.push(c);}});
+  o.forEach(function(x){x.puffer=x.n===1&&!!(bel[plus(x.von,-1)]||bel[plus(x.bis,1)]);});return o;}
 /* Alles zusammen: freie Nächte, Vorschläge in Blöcken, zu kurze Lücken */
 function auswerten(q){
   var r=regeln(q.regeln),tg=q.tage||{},bel=belegung(q.buchungen),gm=gefragteMonate(bel,q.heute),alt=(r.grundNeu||0)>(q.grundStand||0),na=[],bl=[],lue=[],cur=null,run=null;
@@ -58,6 +73,6 @@ function auswerten(q){
     if(!x.art){cur=null;return;}
     if(cur&&plus(cur.bis,1)===s&&cur.p===x.p&&cur.ziel===x.ziel&&cur.grund===x.grund){cur.bis=s;cur.n++;}
     else{cur={von:s,bis:s,n:1,p:x.p,ziel:x.ziel,art:x.art,grund:x.grund,tage:x.tage};bl.push(cur);}});
-  return {naechte:na,bloecke:bl,luecken:lue,gefragt:gm,regeln:r};}
-window.FEWOP={STD:STD,FERN:FERN,regeln:regeln,ostern:ostern,feiertag:ft,langesWE:langesWE,wochenende:wochenende,stufe:stufe,auswerten:auswerten,plus:plus,abstand:abstand,belegung:belegung};
+  return {naechte:na,bloecke:bl,luecken:lue,sperren:sperren(tg,bel,q.heute),gefragt:gm,regeln:r};}
+window.FEWOP={STD:STD,FERN:FERN,regeln:regeln,ostern:ostern,feiertag:ft,langesWE:langesWE,ferien:ferien,sperren:sperren,wochenende:wochenende,stufe:stufe,auswerten:auswerten,plus:plus,abstand:abstand,belegung:belegung};
 })();
