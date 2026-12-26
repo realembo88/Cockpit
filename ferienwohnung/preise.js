@@ -39,8 +39,8 @@ function belegung(buchungen){var o={};(buchungen||[]).forEach(function(b){for(va
 /* höchste Stufe, deren Frist schon erreicht ist: [[Tage vorher, %], …] */
 function stufe(st,tage){var o=null;(st||[]).forEach(function(x){if(+x[1]>0&&tage<=+x[0]&&(!o||+x[0]<+o[0]))o=x;});return o;}
 /* Eine Nacht bewerten */
-function nacht(s,t,r,heute,gm,grundAlt){
-  var p=t[0],g=grundAlt||t[3]==null?p:t[3],tage=abstand(heute,s),o={d:s,tage:tage,p:p,g:g,min:t[1],ziel:p,art:"",grund:""};
+function nacht(s,t,r,heute,gm,grundAlt,eigen,hand){
+  var p=t[0],g=grundAlt||t[3]==null?p:t[3],tage=abstand(heute,s),o={d:s,hand:!!hand,tage:tage,p:p,g:g,min:t[1],ziel:p,art:"",grund:""};
   if(p==null){o.art="ohne";o.grund="kein Preis hinterlegt";return o;}
   var lw=langesWE(s),we=wochenende(s)||!!lw,te=(r.termine||[]).filter(function(x){return x.von<=s&&s<=x.bis;})[0],z=stufe(we?r.we:r.wt,tage),pz=0,gr="";
   if(z){pz=-z[1];gr="noch frei, höchstens "+z[0]+" Tage vorher";}
@@ -53,9 +53,11 @@ function nacht(s,t,r,heute,gm,grundAlt){
       if(fe&&+r.sf>pz){pz=+r.sf;gr=fe;}
     }
   }
-  var ziel=Math.round(g*(1+pz/100));
+  var ziel=Math.floor(g*(1+pz/100)+0.5);
   if(pz>0&&r.max)ziel=Math.max(g,Math.min(ziel,r.max));
   if(r.min&&ziel<r.min){ziel=r.min;gr=pz<0&&p>r.min?gr+", bis Mindestpreis":p<r.min?"unter Mindestpreis":gr;}
+  o.soll=ziel;if(hand)return o;
+  if(eigen&&ziel!==p){o.ziel=ziel;o.art=ziel<p?"runter":"rauf";o.grund=gr||"Grundpreis";return o;}
   if((pz<0&&ziel<p)||(pz>0&&ziel>p)||(r.min&&p<r.min)){o.ziel=ziel;o.art=ziel<p?"runter":"rauf";o.grund=gr;}
   return o;}
 /* Gesperrte Zeiträume: in Smoobu nicht verfügbar, aber ohne Buchung. puffer = einzelne Nacht direkt vor oder nach einer Buchung */
@@ -68,7 +70,7 @@ function auswerten(q){
   function ende(voll){if(run&&voll&&run.vorn&&run.n<run.min)lue.push(run);run=null;}
   Object.keys(tg).sort().forEach(function(s){if(s<q.heute)return;var t=tg[s];
     if(!t[2]||bel[s]){ende(true);na.push({d:s,zu:true,belegt:!!bel[s],p:t[0]});cur=null;return;}
-    var x=nacht(s,t,r,q.heute,gm,alt);na.push(x);
+    var x=nacht(s,t,r,q.heute,gm,alt,!alt&&q.gesetzt&&q.gesetzt[s]===t[0],!alt&&q.hand&&q.hand[s]!=null);na.push(x);
     if(!run)run={von:s,n:0,min:0,vorn:!!bel[plus(s,-1)]||(na.length>1&&na[na.length-2].zu)};run.n++;run.bis=s;run.min=Math.max(run.min,t[1]||1);
     if(!x.art){cur=null;return;}
     if(cur&&plus(cur.bis,1)===s&&cur.p===x.p&&cur.ziel===x.ziel&&cur.grund===x.grund){cur.bis=s;cur.n++;}

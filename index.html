@@ -143,6 +143,7 @@ function heuteListe(){
   try{var sg=C.getLocal("sicherung",null),sgT=sg&&+sg.stand;if(!sgT)add("💾","Datensicherung einrichten","Wöchentliche ZIP-Sicherung nach OneDrive – Einstellungen → Hintergrund-Jobs",5,"einstellungen.html#jobs");
     else if((sg.orte||[]).some(function(o){return !o.ok;}))add("💾","Datensicherung: "+(sg.orte[0].ok?"Festplatte":"OneDrive")+" war nicht erreichbar","Der andere Ort wurde gesichert – sicherung.log am PC",7,"einstellungen.html#jobs");
     else if(Date.now()-sgT>9*864e5)add("💾","Datensicherung seit "+Math.round((Date.now()-sgT)/864e5)+" Tagen nicht gelaufen","PC aus oder Aufgabe „Cockpit Sicherung“ prüfen (sicherung.log)",9,"einstellungen.html#jobs",Date.now()-sgT>21*864e5);}catch(x){}
+  try{var fp=C.getLocal("fewopreise",null);if(fp&&fp.status&&fp.status.fehler)add("🏡","Preise nicht nach Smoobu übertragen",fp.status.fehler,9,"ferienwohnung/index.html#preise",true);}catch(x){}
   /* Wächter Energie (Pi-Dienst „cockpit-energie“, alle 15 Min.) – erst, wenn er einmal geliefert hat */
   try{var el=C.getLocal("energielive",null),elT=el&&+el.stand;if(elT&&Date.now()-elT>2*36e5)add("⚡","Energie: seit "+Math.round((Date.now()-elT)/36e5)+" Std. keine Werte vom Pi","Pi oder evcc aus? journalctl -u cockpit-energie",8.5,"energie/index.html",Date.now()-elT>24*36e5);}catch(x){}
   /* gestern ungewöhnlich viel Strom im Haus (ohne Wallbox) */
@@ -278,7 +279,7 @@ render();
 /* Kachel-Nutzung zählen (für „nach Nutzung sortieren“) */
 document.getElementById("tiles").addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a.tile");if(a&&a.dataset.k)C.kachelKlick(a.dataset.k);});
 if(window.KLIMA)C.registerMerge("klima",KLIMA.merge);
-C.autoPull(AREAS.map(function(a){return a.id;}).concat(["zuordnung","klima","beihilfe","vermoegen","sicherung","energielive","jahreswechsel"]),render);
+C.autoPull(AREAS.map(function(a){return a.id;}).concat(["zuordnung","klima","beihilfe","vermoegen","sicherung","energielive","jahreswechsel","fewopreise"]),render);
 /* am PC mit verbundenem Ablage-Ordner: Eingang, Hausmeister und Zählerfotos frisch lesen */
 function pc(){if(window.DOKS&&DOKS.supported())DOKS.pcAbgleich(C).then(function(ch){if(ch)render();});}
 pc();document.addEventListener("visibilitychange",function(){if(!document.hidden)pc();});

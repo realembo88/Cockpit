@@ -15,6 +15,7 @@ sudo install -d -m 700 -o "$NUTZER" -g "$NUTZER" "$ORDNER"
 hole() { sudo curl -fsSL "$BASIS/$1" -o "$2"; }
 hole dokumente/werkzeug/cockpit_klima.py "$PROG/cockpit_klima.py"
 hole dokumente/werkzeug/cockpit_post.py "$PROG/cockpit_post.py"
+hole pi/cockpit_preise.py "$PROG/cockpit_preise.py"
 hole pi/cockpit_smoobu.py "$PROG/cockpit_smoobu.py"
 hole "pi/cockpit-dienst@.service" "/etc/systemd/system/cockpit-dienst@.service"
 for n in klima post smoobu; do hole "pi/cockpit-$n.timer" "/etc/systemd/system/cockpit-$n.timer"; done

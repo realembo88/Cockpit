@@ -16,6 +16,7 @@
 <div class="content" id="main"></div>
 </div>
 <script src="assets/cockpit.js"></script>
+<script src="assets/versionen.js"></script>
 <script>
 (function(){
 "use strict";
@@ -74,6 +75,7 @@ function render(){
     '<button class="btn ghost full" style="margin-top:10px" onclick="CP.kReset()">Standard-Reihenfolge</button>')+"</div>";
   /* Sicherung */
   var have=AREAS.filter(function(a){return C.getLocal(a,null)!=null;}),lb=C.lastBackup();
+  h+=neuPanel();
   h+=jobsPanel();
   h+='<div class="panel"><h3>💾 Sicherung aller Bereiche</h3><div class="small muted" style="margin-bottom:12px;line-height:1.6">Eine Datei mit allen Bereichen ('+have.map(function(a){return NAMES[a];}).join(", ")+'). Zugangsdaten (GitHub-Token, Smoobu-Schlüssel) sind <b>nicht</b> enthalten. Die Datei enthält aber deine Finanzdaten – bitte sicher ablegen, nicht öffentlich teilen.<br>Letzte Sicherung: <b>'+(lb?new Date(lb).toLocaleDateString("de-DE"):"noch nie")+'</b><br>Speicher auf diesem Gerät: <b>'+C.num(C.speicherInfo().belegt/1048576,1)+' von rund 5 MB</b> belegt</div>'+
     '<div class="row2">'+(C.canShareFiles()?'<button class="btn" style="background:#00bcd4" onclick="CP.bk(true)">📤 Teilen …</button>':'')+'<button class="btn'+(C.canShareFiles()?' ghost':'')+'" style="'+(C.canShareFiles()?'':'background:#00bcd4')+'" onclick="CP.bk(false)">💾 Als Datei speichern</button></div>'+
@@ -92,6 +94,14 @@ function render(){
 var kurseTs=null,kurseGeholt=false;
 function vor(ms){if(!ms)return "noch nie";var m=Math.round((Date.now()-ms)/60e3);if(m<1)return "gerade eben";if(m<60)return "vor "+m+" Min.";var h=Math.round(m/60);if(h<48)return "vor "+h+" Std.";return "vor "+Math.round(h/24)+" Tagen";}
 function ampel(ms,gelbH,rotH){if(!ms)return "⚪";var h=(Date.now()-ms)/36e5;return h>rotH?"🔴":h>gelbH?"🟡":"🟢";}
+function neuPanel(){var V=window.VERSIONEN||[],a=V[0];if(!a)return "";
+  function vgl(x,y){x=String(x||"0").split(".");y=String(y||"0").split(".");return (+x[0]-+y[0])||((+x[1]||0)-(+y[1]||0));}
+  var pi=(C.getLocal("fewopreise",null)||{}).version,brauch=V.map(function(x){return x.pi;}).filter(Boolean)[0],offen=brauch&&vgl(pi,brauch)<0;
+  function dat(d){return new Date(d+"T12:00:00").toLocaleDateString("de-DE",{day:"numeric",month:"long",year:"numeric"});}
+  function ein(x){return '<div style="padding:10px 0;border-top:1px solid var(--border)"><div style="color:#fff"><b>'+C.esc(x.v)+"</b> · "+C.esc(x.t)+'</div><div class="small muted">'+dat(x.d)+'</div><ul class="small" style="margin:6px 0 0;padding-left:18px;line-height:1.6">'+x.neu.map(function(n){return "<li>"+C.esc(n)+"</li>";}).join("")+"</ul>"+
+    (x.tun?'<div class="small" style="margin-top:6px;color:'+(x.pi&&vgl(pi,x.pi)>=0?"#69f0ae":"#ffb74d")+'">'+(x.pi&&vgl(pi,x.pi)>=0?"✓ erledigt: ":"Zu tun: ")+C.esc(x.tun)+"</div>":"")+"</div>";}
+  return '<div class="panel" id="neu"><h3>🏷 Was ist neu</h3><div class="small muted" style="margin-bottom:8px">Cockpit '+C.esc(a.v)+(pi?" · Raspberry Pi "+C.esc(pi):"")+(offen?' · <span style="color:#ffb74d">Pi aktualisieren</span>':"")+"</div>"+ein(a)+
+    (V.length>1?'<details style="margin-top:8px"><summary class="small" style="cursor:pointer">Frühere Versionen</summary>'+V.slice(1).map(ein).join("")+"</details>":"")+"</div>";}
 function jobsPanel(){if(!kurseGeholt){kurseGeholt=true;fetch("https://raw.githubusercontent.com/realembo88/Cockpit/kurse/kurse.json?t="+Math.floor(Date.now()/60e3),{cache:"no-store"})
     .then(function(r){return r.ok?r.json():null;}).then(function(j){if(j&&j.ts){kurseTs=j.ts;render();}}).catch(function(){});}
   var kl=C.getLocal("klima",null)||{},po=C.getLocal("post",null)||{},sg=C.getLocal("sicherung",null),w="dokumente/werkzeug/",

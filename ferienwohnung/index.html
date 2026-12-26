@@ -237,7 +237,7 @@ function vList(){
   var all=Object.keys(data.bookings).map(function(k){return data.bookings[k];}).filter(function(b){return !b.blocked&&(b.arr.slice(0,4)===String(st.year)||b.dep.slice(0,4)===String(st.year))&&(st.apt==="alle"||String(b.apt)===String(st.apt));}).sort(function(a,b){return b.arr.localeCompare(a.arr);});
   return filterBar()+'<div class="small muted" style="margin-bottom:8px">'+all.length+" Buchungen "+st.year+" (inkl. Stornierungen)</div>"+'<div class="panel" style="padding:4px 14px">'+(all.length?all.map(bkRow).join(""):'<div class="note" style="padding:12px 0">Keine.</div>')+"</div>";
 }
-/* ---------- Preise: nur Vorschläge, in Smoobu ändert das Cockpit nichts ---------- */
+/* ---------- Preise: Vorschläge; in Smoobu setzt sie nur der Pi, und nur wenn hier eingeschaltet ---------- */
 function tagK(s){return new Date(s+"T12:00:00").toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"numeric"});}
 function nachtT(b){return (b.n>1?tagK(b.von)+" bis "+tagK(b.bis):tagK(b.von))+' <span class="muted">· '+b.n+(b.n===1?" Nacht":" Nächte")+"</span>";}
 function preisDaten(){var W=preise&&preise.wohnungen||{},ids=Object.keys(W),id=W[st.pw]?st.pw:ids[0];return id?{ids:ids,id:id,w:W[id]}:null;}
@@ -245,11 +245,11 @@ function vPreise(){
   var P=preisDaten();
   if(!P)return '<div class="panel"><h3>💡 Preise</h3><div class="note">Noch keine Preise da. Der Raspberry Pi liest sie mit, sobald er aktualisiert ist: per SSH anmelden und den Einrichtungsbefehl noch einmal ausführen.</div></div>'+vRegeln();
   var heute=C.today(),mehr=P.ids.length>1,bu=Object.keys(data.bookings).map(function(k){return data.bookings[k];}).filter(function(b){return !b.cancelled&&!b.blocked&&(!mehr||b.apt===P.id||data.apartments[b.apt]===P.w.name);});
-  var A=FEWOP.auswerten({tage:P.w.tage,buchungen:bu,regeln:data.regeln,heute:heute,grundStand:preise.grundStand}),r=A.regeln;
+  var A=FEWOP.auswerten({tage:P.w.tage,buchungen:bu,regeln:data.regeln,heute:heute,grundStand:preise.grundStand,gesetzt:P.w.gesetzt,hand:P.w.hand}),r=A.regeln;
   var bald=A.naechte.filter(function(x){return FEWOP.abstand(heute,x.d)<=FEWOP.FERN;}),frei=bald.filter(function(x){return !x.zu;}).length,beleg=bald.filter(function(x){return x.belegt;}).length;
   var ab=A.bloecke.filter(function(b){return b.art==="runter";}),auf=A.bloecke.filter(function(b){return b.art==="rauf";}),oh=A.bloecke.filter(function(b){return b.art==="ohne";});
   var h=mehr?'<div class="filt">'+P.ids.map(function(i){return '<button class="pill'+(i===P.id?" on":"")+'" onclick="FW.pw(\''+C.esc(i)+'\')">'+C.esc(preise.wohnungen[i].name||i)+"</button>";}).join("")+"</div>":"";
-  h+='<div class="hero2"><div class="lab">Nächste 4 Wochen</div><div class="big">'+frei+" von "+bald.length+' Nächten frei</div><div class="small" style="margin-bottom:6px">'+beleg+" belegt · "+(bald.length-frei-beleg)+' gesperrt</div><div class="small muted">Preise aus Smoobu, Stand '+new Date(preise.stand).toLocaleString("de-DE",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"})+". Das Cockpit macht nur Vorschläge und ändert nichts in Smoobu.</div></div>";
+  h+='<div class="hero2"><div class="lab">Nächste 4 Wochen</div><div class="big">'+frei+" von "+bald.length+' Nächten frei</div><div class="small" style="margin-bottom:6px">'+beleg+" belegt · "+(bald.length-frei-beleg)+' gesperrt</div><div class="small muted">Preise aus Smoobu, Stand '+new Date(preise.stand).toLocaleString("de-DE",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"})+"</div></div>"+vAuto(P,A);
   if(!r.min)h+='<div class="banner">Bitte unten zuerst den Mindestpreis eintragen, sonst haben die Vorschläge keine Untergrenze.</div>';
   function liste(l,k){var a=st["alle"+k]?l:l.slice(0,8);return a.map(function(b){return '<div class="pv"><div><div class="t">'+nachtT(b)+'</div><div class="m">'+C.esc(b.grund)+'</div></div><div class="a"><span class="muted">'+C.eurRaw(b.p,0)+' →</span> <b class="'+b.art+'">'+C.eurRaw(b.ziel,0)+"</b></div></div>";}).join("")+
     (l.length>a.length?'<button class="btn ghost" style="margin-top:8px" onclick="FW.alle(\''+k+'\')">Alle '+l.length+" zeigen</button>":"");}
@@ -266,6 +266,27 @@ function vPreise(){
   h+='</div><div class="note" style="margin-top:10px">Euro pro Nacht. <span class="runter">Blau</span> = Vorschlag niedriger, <span class="rauf">gelb</span> = Vorschlag höher, weiß = unverändert, schraffiert = gesperrt. Zuschläge je Gast und Aufschläge der Portale sind nicht enthalten.</div></div>';
   return h+vRegeln();
 }
+var MODUS={aus:"Aus",test:"Test mit einer Nacht",an:"Automatisch",zurueck:"Zurück zum Grundpreis"};
+function zeitK(ms){return new Date(ms).toLocaleString("de-DE",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"});}
+function vAuto(P,A){
+  var a=(data.regeln||{}).auto||{},m=a.modus||"aus",s=preise.status||{},wartet=(a.t||0)>(s.auftrag||0),alt=!preise.version;
+  var li=A.naechte.filter(function(x){return x.art==="runter"||x.art==="rauf";}),ha=A.naechte.filter(function(x){return x.hand&&!x.zu;}),nG=Object.keys(P.w.gesetzt||{}).length;
+  function kn(k,t,g){return '<button class="btn'+(g?" ghost":"")+'" onclick="FW.auto(\''+k+'\')">'+t+"</button>";}
+  var h='<div class="panel"><h3>⇄ Übertragung nach Smoobu</h3><div style="font-size:16px;font-weight:700;color:'+(m==="an"?"#5eead4":"#fff")+'">'+MODUS[m]+"</div>";
+  if(alt&&m!=="aus")h+='<div class="banner" style="margin-top:10px">Der Raspberry Pi kennt die Übertragung noch nicht. Bitte dort den Einrichtungsbefehl einmal ausführen.</div>';
+  else if(wartet)h+='<div class="note">Der Raspberry Pi übernimmt das beim nächsten Abgleich (6:20 und 18:20 Uhr).</div>';
+  else if(s.t&&m!=="aus")h+='<div class="note">Zuletzt '+zeitK(s.t)+": "+(s.n===1?"1 Preis geändert":s.n+" Preise geändert")+(nG?" · "+nG+" Nächte vom Cockpit gesetzt":"")+"</div>";
+  if(s.fehler&&!wartet)h+='<div class="banner" style="margin-top:10px">⚠ '+C.esc(s.fehler)+"</div>";
+  if(m==="test"&&!wartet&&s.test&&s.test.nacht){var t=s.test;h+='<div class="note" style="margin-top:8px;color:#fff">'+(t.ok?"✓ "+tagK(t.nacht)+": "+C.eurRaw(t.grund,0)+" → "+C.eurRaw(t.preis,0)+". Steht so in Smoobu. Bitte prüfe, ob der Preis auch bei Booking.com ankommt.":
+      t.hand?"Diese Nacht wurde von Hand geändert und bleibt unberührt. Bitte eine andere wählen.":"Für "+tagK(t.nacht)+" gab es nichts zu ändern. Bitte eine andere Nacht wählen.")+"</div>";}
+  if(m==="aus"||m==="zurueck"||m==="test")h+=(li.length?'<div class="field" style="margin:12px 0 8px"><label>Nacht für den Test</label><select id="aNacht">'+li.slice(0,60).map(function(x){return '<option value="'+x.d+'">'+tagK(x.d)+": "+C.eurRaw(x.p,0)+" → "+C.eurRaw(x.ziel,0)+"</option>";}).join("")+"</select></div>":"")+
+    '<div class="row2" style="margin-top:10px">'+(li.length?kn("test",m==="test"?"Andere Nacht testen":"Mit einer Nacht testen",m==="test"):"")+(m==="test"&&s.test&&s.test.ok&&!wartet?kn("an","Automatik einschalten"):"")+"</div>";
+  if(m!=="aus")h+='<div class="row2" style="margin-top:8px">'+kn("aus","Ausschalten",true)+(m!=="zurueck"?kn("zurueck","Zurück zum Grundpreis",true):"")+"</div>";
+  h+='<div class="note" style="margin-top:10px">Nur freie Nächte, nie unter dem Mindestpreis. Preise, die du in Smoobu selbst änderst, bleiben unberührt'+(ha.length?" (zurzeit "+ha.length+(ha.length===1?" Nacht":" Nächte")+")":"")+". Ausschalten lässt die Preise stehen, wie sie sind.</div>";
+  var pr=(preise.protokoll||[]).slice().reverse();
+  if(pr.length)h+='<details style="margin-top:10px"><summary class="small" style="cursor:pointer;color:#fff">Protokoll ('+pr.length+")</summary>"+pr.slice(0,60).map(function(x){return '<div class="pv"><div><div class="t">'+tagK(x[1])+'</div><div class="m">'+zeitK(x[0])+" · "+C.esc(x[4])+'</div></div><div class="a">'+C.eurRaw(x[2],0)+" → <b>"+C.eurRaw(x[3],0)+"</b></div></div>";}).join("")+"</details>";
+  return h+"</div>";
+}
 function vSperren(l){if(!l.length)return "";var pu=l.filter(function(x){return x.puffer;}),re=l.filter(function(x){return !x.puffer;}),n=0;l.forEach(function(x){n+=x.n;});
   function z(x){return '<div class="pv"><div class="t">'+nachtT(x)+' <span class="muted">'+x.von.slice(0,4)+"</span></div></div>";}
   return '<div class="panel"><h3>🔒 Gesperrt</h3><div class="note">'+n+" Nächte ohne Buchung, aber in Smoobu nicht buchbar.</div>"+re.map(z).join("")+
@@ -279,7 +300,7 @@ function vRegeln(){var r=FEWOP.regeln(data.regeln);
     '<button class="btn" onclick="FW.regeln()">Regeln speichern</button></div>'+
     '<div class="panel"><h3>Veranstaltungen und eigene Zeiträume</h3>'+((r.termine||[]).length?r.termine.map(function(t,i){return '<div class="pv"><div><div class="t">'+C.esc(t.name)+'</div><div class="m">'+tagK(t.von)+" bis "+tagK(t.bis)+" "+t.bis.slice(0,4)+'</div></div><div class="a">+'+C.num(t.pz,0)+' % <button class="pill" aria-label="Termin entfernen" onclick="FW.terminWeg('+i+')">✕</button></div></div>';}).join(""):'<div class="note">Noch keine. Trag hier Zeiträume ein, in denen du mehr verlangen willst.</div>')+
     '<div class="field" style="margin-top:12px"><label>Name</label><input id="t_name"></div><div class="row2"><div class="field"><label>Erste Nacht</label><input id="t_von" type="date"></div><div class="field"><label>Letzte Nacht</label><input id="t_bis" type="date"></div></div><div class="row2"><div class="field"><label>Aufschlag %</label><input id="t_pz" inputmode="numeric" value="15"></div><div class="field"><label>&nbsp;</label><button class="btn" onclick="FW.termin()">Hinzufügen</button></div></div></div>'+
-    '<div class="panel"><h3>Grundpreise</h3><div class="note" style="margin-bottom:10px">Alle Prozente rechnen vom Grundpreis: dem Preis, der beim ersten Abruf in Smoobu stand. So wird ein übernommener Nachlass nicht noch einmal abgezogen. Nur wenn du deine normalen Preise in Smoobu neu festgelegt hast, hier zurücksetzen.</div><button class="btn ghost" onclick="FW.grund()">Aktuelle Preise als Grundpreise nehmen</button></div>';
+    '<div class="panel"><h3>Grundpreise</h3><div class="note" style="margin-bottom:10px">Alle Prozente rechnen vom Grundpreis: dem Preis, der beim ersten Abruf in Smoobu stand. So wird ein übernommener Nachlass nicht noch einmal abgezogen. Nur wenn du deine normalen Preise in Smoobu neu festgelegt hast, hier zurücksetzen. Danach gelten auch von Hand geänderte Nächte wieder als normal. Sind Preise gerade vom Cockpit gesetzt, vorher „Zurück zum Grundpreis“ wählen.</div><button class="btn ghost" onclick="FW.grund()">Aktuelle Preise als Grundpreise nehmen</button></div>';
 }
 function regelnSichern(r,t){r.t=Date.now();data.regeln=r;persist();flash(t);}
 function vSet(){
@@ -312,11 +333,18 @@ window.FW={
     if(!v("name")||!a||b<a||!(p>0))return alert("Bitte Name, Zeitraum und Aufschlag ausfüllen.");
     var r=FEWOP.regeln(data.regeln);r.termine=(r.termine||[]).concat([{name:v("name"),von:a,bis:b,pz:p}]).sort(function(x,y){return x.von.localeCompare(y.von);});regelnSichern(r,"✓ Termin gespeichert");},
   terminWeg:function(i){var r=FEWOP.regeln(data.regeln);r.termine=r.termine.filter(function(x,j){return j!==i;});regelnSichern(r,"Termin entfernt");},
-  grund:function(){if(!confirm("Die heutigen Smoobu-Preise als neue Grundpreise nehmen? Schon gesenkte Preise zählen dann als normal."))return;var r=FEWOP.regeln(data.regeln);r.grundNeu=Date.now();regelnSichern(r,"✓ Grundpreise zurückgesetzt");},
+  auto:function(k){var r=FEWOP.regeln(data.regeln),e=document.getElementById("aNacht"),n=e&&e.value;
+    if((k==="test"||k==="an")&&!r.min)return alert("Bitte zuerst unten den Mindestpreis eintragen und speichern.");
+    if(k==="test"&&!confirm("Der Raspberry Pi ändert dann den Preis für "+tagK(n)+" in Smoobu. Portale mit Preisabgleich übernehmen ihn. Fortfahren?"))return;
+    if(k==="an"&&!confirm("Der Raspberry Pi ändert dann zweimal täglich die Preise aller freien Nächte in Smoobu nach deinen Regeln, nie unter "+C.eurRaw(r.min,0)+" pro Nacht. Einschalten?"))return;
+    if(k==="zurueck"&&!confirm("Alle vom Cockpit gesetzten Preise wieder auf den Grundpreis setzen und die Automatik beenden?"))return;
+    r.auto={modus:k,t:Date.now()};if(k==="test")r.auto.nacht=n;regelnSichern(r,k==="aus"?"Automatik ausgeschaltet":"✓ Gespeichert, der Pi übernimmt es beim nächsten Abgleich");},
+  grund:function(){var P0=preisDaten();if(P0&&Object.keys(P0.w.gesetzt||{}).length)return alert("Einige Preise sind gerade vom Cockpit gesetzt. Bitte zuerst „Zurück zum Grundpreis“ wählen und den nächsten Abgleich abwarten.");if(!confirm("Die heutigen Smoobu-Preise als neue Grundpreise nehmen? Schon gesenkte Preise zählen dann als normal."))return;var r=FEWOP.regeln(data.regeln);r.grundNeu=Date.now();regelnSichern(r,"✓ Grundpreise zurückgesetzt");},
   saveKey:function(){st.key=document.getElementById("fwKey").value.trim();try{localStorage.setItem(KEY_LS,st.key);}catch(e){}st.tab="uebersicht";sync();},
   delKey:function(){st.key="";try{localStorage.removeItem(KEY_LS);}catch(e){}flash("Schlüssel entfernt");},
   imp:function(inp){var f=inp.files&&inp.files[0];inp.value="";if(!f)return;C.readFile(f).then(function(t){try{var n=importFile(t,f.name);st.err=null;st.tab="uebersicht";flash("✓ "+n+" Buchungen übernommen");}catch(e){flash("⚠ "+e.message+" – schick mir die Kopfzeile der Datei, dann passe ich den Import an",true);}});}
 };
+if(location.hash==="#preise")st.tab="preise";
 window.addEventListener("cockpit:priv",render);
 render();
 C.autoPull([AREA,"fewopreise"],function(a,d){if(a==="fewopreise")preise=d;else data=norm(d);render();});

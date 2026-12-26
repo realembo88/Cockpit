@@ -3,7 +3,7 @@
 Cockpit · Smoobu (Raspberry Pi)
 Holt zweimal täglich die Buchungen aus Smoobu und trägt sie in ferienwohnung.json im privaten Daten-Repo ein.
 Dazu die Preise der nächsten 12 Monate in fewopreise.json (Grundlage der Preisvorschläge im Cockpit).
-Liest nur, ändert nichts in Smoobu. Vom Gast werden ausschließlich Vorname, Initiale und Personenzahl übernommen.
+Preise setzt es in Smoobu nur, wenn das im Cockpit eingeschaltet ist (siehe cockpit_preise.py); Buchungen werden nie geändert. Vom Gast werden ausschließlich Vorname, Initiale und Personenzahl übernommen.
 
 Anmeldung nach dem Verfahren „HMAC“ (https://docs.smoobu.com/#hmac-authentication): API-Schlüssel und Geheimnis
 aus Smoobu → Einstellungen → Erweitert → API-Schlüssel. Beides liegt nur in smoobu_zugang.json (Rechte 600).
@@ -34,11 +34,15 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cockpit_preise as REGELN  # noqa: E402
+
 ORDNER = Path(os.environ.get("COCKPIT_ORDNER") or Path(__file__).resolve().parent)
 ZUGANG = ORDNER / "smoobu_zugang.json"
 REPO = os.environ.get("COCKPIT_DATEN_REPO", "").strip() or "realembo88/cockpit-daten"
 DATEI = "ferienwohnung.json"
 PREISE = "fewopreise.json"
+GESENDET = ORDNER / "preise_gesendet.json"
 SERVER = "https://login.smoobu.com"
 VERGLEICH = ("arr", "dep", "price", "channel", "guest", "adults", "children", "cancelled", "apt")
 
@@ -48,19 +52,22 @@ class Fehler(Exception):
 
 
 # ---------------------------------------------------------------- Smoobu
-def kopfzeilen(schluessel, geheimnis, methode, pfad, abfrage, zeit=None, nonce=None):
+def kopfzeilen(schluessel, geheimnis, methode, pfad, abfrage, zeit=None, nonce=None, inhalt=b""):
     zeit = zeit or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     nonce = nonce or str(uuid.uuid4())
-    kanon = "\n".join([methode, pfad, abfrage, zeit, nonce, hashlib.sha256(b"").hexdigest(), schluessel])
+    kanon = "\n".join([methode, pfad, abfrage, zeit, nonce, hashlib.sha256(inhalt).hexdigest(), schluessel])
     sig = base64.b64encode(hmac.new(geheimnis.encode(), kanon.encode(), hashlib.sha256).digest()).decode()
     return {"X-API-Key": schluessel, "X-Timestamp": zeit, "X-Nonce": nonce, "X-Signature": sig,
             "Accept": "application/json", "User-Agent": "cockpit-smoobu"}
 
 
-def smoobu(zugang, pfad, **werte):
+def smoobu(zugang, pfad, senden=None, **werte):
+    """Lesen (GET) oder, mit senden={...}, schreiben (POST)"""
+    methode, roh = ("GET", b"") if senden is None else ("POST", json.dumps(senden).encode())
     abfrage = urllib.parse.urlencode(sorted(werte.items()), quote_via=urllib.parse.quote)
     a = urllib.request.Request(SERVER + pfad + ("?" + abfrage if abfrage else ""),
-                               headers=kopfzeilen(zugang["schluessel"], zugang["geheimnis"], "GET", pfad, abfrage))
+                               method=methode, data=roh or None,
+                               headers=dict(kopfzeilen(zugang["schluessel"], zugang["geheimnis"], methode, pfad, abfrage, inhalt=roh), **({"Content-Type": "application/json"} if roh else {})))
     try:
         with urllib.request.urlopen(a, timeout=30) as r:
             return json.loads(r.read().decode("utf-8"))
@@ -144,20 +151,83 @@ def preise_text(preise):
     return f"Preise für {sum(len(t) for t in preise.values())} Nächte gelesen, {frei} frei" + (f", {min(werte):.0f} bis {max(werte):.0f} €" if werte else ", aber kein Preis hinterlegt")
 
 
-def preise_speichern(token, preise, wohnungen, regeln, jetzt):
+def preise_uebertragen(zugang, d, alt, belegt, roh, heute, jetzt, nur_test, wohnungen):
+    """Setzt Preise in Smoobu, wenn im Cockpit eingeschaltet. d (neuer Stand für fewopreise.json) wird ergänzt. Gibt Zeilen für das Protokoll zurück."""
+    auto = (roh or {}).get("auto") or {}
+    modus = auto.get("modus") if auto.get("modus") in ("test", "an", "zurueck") else "aus"
+    d["version"] = REGELN.VERSION
+    d["protokoll"] = list(alt.get("protokoll") or [])[-REGELN.PROTOKOLL_MAX:]
+    r, fehler, n = REGELN.regeln(roh), "", 0
+    if (roh or {}).get("grundNeu", 0) > (alt.get("grundStand") or 0):
+        alt, gemerkt = {}, {}                 # Grundpreise neu festgelegt: alles gilt wieder als normal
+        if not nur_test:
+            REGELN.merken(GESENDET, {})
+    else:
+        gemerkt = REGELN.gemerkte(GESENDET)
+    if modus in ("test", "an") and not r:
+        fehler, modus = "Die Regeln enthalten ungültige Werte.", "aus"
+    elif modus in ("test", "an") and not r["min"]:
+        fehler, modus = "Es ist kein Mindestpreis eingetragen.", "aus"
+    zeilen = []
+    for i, w in d["wohnungen"].items():
+        av = (alt.get("wohnungen") or {}).get(i) or {}
+        if modus == "aus":
+            w["gesetzt"], w["hand"] = {t: p for t, p in (av.get("gesetzt") or {}).items() if t >= heute}, av.get("hand") or {}
+            continue
+        plan, gesetzt, hand = REGELN.planen(w["tage"], av, modus, auto.get("nacht"), r, belegt, heute, gemerkt.get(i))
+        w["gesetzt"], w["hand"] = gesetzt, hand
+        for t, a, b, gr in plan if nur_test else plan[:0]:
+            zeilen.append(f"    {t}: {a:.0f} -> {b:.0f} € ({gr})")
+        if not plan or nur_test:
+            n += len(plan)
+            continue
+        gemerkt[i] = dict(gesetzt, **{x[0]: x[2] for x in plan})
+        REGELN.merken(GESENDET, gemerkt)
+        try:
+            gut, f, frisch = REGELN.uebertragen(lambda pfad, inhalt: smoobu(zugang, pfad, inhalt), lambda: preise_abrufen(zugang, {i: ""}, heute)[i], i, w["tage"], plan)
+        except Fehler as e:
+            gut, f, frisch = [], str(e), None
+        fehler = f or fehler
+        for t, a, b, gr in gut:
+            w["tage"][t][0] = b
+            if modus == "zurueck":
+                gesetzt.pop(t, None)
+            else:
+                gesetzt[t] = b
+            d["protokoll"].append([jetzt, t, a, b, gr])
+        n += len(gut)
+    d["protokoll"] = d["protokoll"][-REGELN.PROTOKOLL_MAX:]
+    d["status"] = {"modus": modus, "wunsch": auto.get("modus") or "aus", "t": jetzt, "n": n, "fehler": fehler, "auftrag": auto.get("t") or 0}
+    if modus == "test":
+        w = next(iter(d["wohnungen"].values()))
+        x = w["tage"].get(auto.get("nacht") or "") or []
+        d["status"]["test"] = {"nacht": auto.get("nacht"), "preis": x[0] if x else None, "grund": x[3] if len(x) > 3 else None, "ok": auto.get("nacht") in w["gesetzt"], "hand": auto.get("nacht") in w["hand"]}
+    if modus != "aus" or fehler:
+        kopf = {"test": "Test mit einer Nacht", "an": "Automatik an", "zurueck": "Zurück zum Grundpreis", "aus": "Automatik aus"}[modus]
+        zeilen.insert(0, f"  {kopf}: {n} {'Änderung' if n == 1 else 'Änderungen'}" + (" geplant" if nur_test else " in Smoobu gesetzt") + (f" – FEHLER: {fehler}" if fehler else ""))
+    return zeilen
+
+
+def preise_stand(token, preise, wohnungen, daten, zugang, heute, jetzt, nur_test):
+    """Preise einarbeiten, bei Bedarf übertragen, Stand ins Daten-Repo schreiben."""
+    datei, sha = holen(token, PREISE)
+    alt, roh = (datei or {}).get("data") or {}, daten.get("regeln")
+    d = preise_einarbeiten(alt, preise, wohnungen, roh, jetzt)
+    zeilen = preise_uebertragen(zugang, d, alt, REGELN.belegung(daten["bookings"].values()), roh, heute, jetzt, nur_test, wohnungen)
+    if nur_test:
+        return zeilen
+    inhalt = json.dumps({"schema": "cockpit/1", "bereich": "fewopreise", "updatedAt": jetzt, "data": d}, ensure_ascii=False, separators=(",", ":"))
+    body = {"message": "Ferienwohnung: Preise " + datetime.now().strftime("%d.%m. %H:%M"), "content": base64.b64encode(inhalt.encode()).decode()}
     for versuch in range(4):
-        datei, sha = holen(token, PREISE)
-        d = preise_einarbeiten((datei or {}).get("data"), preise, wohnungen, regeln, jetzt)
-        inhalt = json.dumps({"schema": "cockpit/1", "bereich": "fewopreise", "updatedAt": jetzt, "data": d}, ensure_ascii=False, separators=(",", ":"))
-        body = {"message": "Ferienwohnung: Preise " + datetime.now().strftime("%d.%m. %H:%M"), "content": base64.b64encode(inhalt.encode()).decode()}
         if sha:
             body["sha"] = sha
         code, _ = gh("PUT", token, body, PREISE)
         if code in (200, 201):
-            return
+            return zeilen
         if code not in (409, 422):
             raise Fehler(f"Speichern der Preise abgelehnt (Antwort {code}).")
         time.sleep(3 + 3 * versuch)
+        sha = holen(token, PREISE)[1]
     raise Fehler("Speichern der Preise mehrfach kollidiert.")
 
 
@@ -299,6 +369,8 @@ def lauf(nur_test):
             for arr, a, b in ber["preis"][:10]:
                 print(f"  Hinweis: Anreise {arr} – Betrag im Cockpit {a:.2f} €, in Smoobu {b:.2f} € (bleibt wie im Cockpit)")
             print(preis_info)
+            if preise:
+                print("\n".join(preise_stand(token, preise, wohnungen, d, zugang, heute, jetzt, True)) or "  Automatik aus")
             print("  (Test: nichts gespeichert)")
             return
         inhalt = json.dumps({"schema": "cockpit/1", "bereich": "ferienwohnung", "updatedAt": jetzt, "data": d}, ensure_ascii=False, indent=1)
@@ -310,7 +382,7 @@ def lauf(nur_test):
             print("OK: " + text)
             if preise:
                 try:
-                    preise_speichern(token, preise, wohnungen, d.get("regeln"), jetzt)
+                    preis_info = "\n".join([preis_info] + preise_stand(token, preise, wohnungen, d, zugang, heute, jetzt, False))
                 except Fehler as e:
                     preis_info = f"  Preise nicht gespeichert: {e}"
             print(preis_info)
