@@ -242,10 +242,17 @@ def lauf(nur_test):
     raise Fehler("Speichern mehrfach kollidiert – der nächste Lauf versucht es wieder.")
 
 
-def einrichten():
+def einrichten(stdin=False):
+    if stdin:      # Pi-Installer: erste Zeile Schlüssel, zweite Zeile Geheimnis
+        z = dict(zip(("schluessel", "geheimnis"), [x.strip() for x in sys.stdin.read().splitlines()] + ["", ""]))
+        return zugang_speichern(z)
     print("  Smoobu → Einstellungen → Erweitert → API-Schlüssel: Schlüssel anlegen, dann das Geheimnis erzeugen (wird nur einmal gezeigt).")
     z = {"schluessel": getpass.getpass("  API-Schlüssel einfügen (unsichtbar): ").strip(),
          "geheimnis": getpass.getpass("  Geheimnis einfügen (unsichtbar): ").strip()}
+    zugang_speichern(z)
+
+
+def zugang_speichern(z):
     if not z["schluessel"] or not z["geheimnis"]:
         raise Fehler("Nichts eingegeben – abgebrochen.")
     n = len(smoobu(z, "/api/apartments").get("apartments", []))
@@ -257,11 +264,12 @@ def einrichten():
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--einrichten", action="store_true")
+    p.add_argument("--einrichten-stdin", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--test", action="store_true")
     p.add_argument("--aufgabe", action="store_true", help=argparse.SUPPRESS)
     arg = p.parse_args()
     try:
-        einrichten() if arg.einrichten else lauf(arg.test)
+        einrichten(arg.einrichten_stdin) if arg.einrichten or arg.einrichten_stdin else lauf(arg.test)
     except Fehler as e:
         print("FEHLER: " + str(e))
         sys.exit(1)

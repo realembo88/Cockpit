@@ -1006,6 +1006,19 @@ def einrichten():
     return testen()
 
 
+def passwoerter_annehmen():
+    """Für den Pi-Installer: Zeilen „kennung<Tab>passwort“ von der Standardeingabe speichern."""
+    konten = {k["id"]: k for k in konten_laden()["konten"]}
+    n = 0
+    for z in sys.stdin.read().splitlines():
+        kid, _, pw = z.partition("\t")
+        if kid in konten and pw.strip():
+            passwort_speichern(kid, konten[kid].get("benutzer") or konten[kid]["adresse"], pw.strip())
+            n += 1
+    print(f"  {n} Passwort/Passwörter gespeichert.")
+    return 0
+
+
 def testen():
     cfg = konten_laden()
     alles_ok = True
@@ -1367,6 +1380,8 @@ def claude_connector():
 def main():
     pa = argparse.ArgumentParser(description="Postfächer ins Cockpit (post.json im Daten-Repo) und als Claude-Connector")
     pa.add_argument("--einrichten", action="store_true", help="Postfächer und Passwörter einrichten")
+    pa.add_argument("--konten", action="store_true", help=argparse.SUPPRESS)        # für pi/install.sh
+    pa.add_argument("--passwoerter-stdin", action="store_true", help=argparse.SUPPRESS)
     pa.add_argument("--test", action="store_true", help="Anmeldung, Ordner und Daten-Repo prüfen, nichts ändern")
     pa.add_argument("--claude", action="store_true", help="als Claude-Connector starten (macht die Claude-App selbst)")
     pa.add_argument("--claude-einrichten", action="store_true", help="Connector in die Claude-Desktop-App eintragen")
@@ -1378,6 +1393,12 @@ def main():
             return claude_connector()
         if a.einrichten:
             return einrichten()
+        if a.konten:
+            for k in konten_laden()["konten"]:
+                print(f"{k['id']}\t{k['name']} ({k['adresse']})\t{k['host']}\t{'da' if passwort_lesen(k['id']) else 'fehlt'}")
+            return 0
+        if a.passwoerter_stdin:
+            return passwoerter_annehmen()
         if a.test:
             return testen()
         if a.claude_einrichten:
