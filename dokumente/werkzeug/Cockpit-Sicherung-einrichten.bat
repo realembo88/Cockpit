@@ -10,6 +10,7 @@ rem  jeden Sonntag um 13:00 (verpasste Laeufe holt Windows nach dem Start nach),
 rem  ohne Fenster (pythonw). Jeder Lauf laedt das private Daten-Repo als ZIP
 rem  nach OneDrive\Cockpit-Sicherung (anderer Ordner: Windows-Variable
 rem  COCKPIT_SICHERUNG_ZIEL) und meldet den Stand ans Cockpit.
+rem  Zweiter Ort, z. B. Festplatte: wird unten abgefragt (COCKPIT_SICHERUNG_ZIEL2).
 rem  Token: COCKPIT_POST_TOKEN oder COCKPIT_KLIMA_TOKEN (wie bei Post/Raumklima).
 rem
 rem  Entfernen:   schtasks /delete /tn "Cockpit Sicherung" /f
@@ -76,6 +77,23 @@ else {
   return
 }
 
+# --- Zweiter Ort (Festplatte) ------------------------------------------------
+$z2 = [Environment]::GetEnvironmentVariable('COCKPIT_SICHERUNG_ZIEL2', 'User')
+Write-Host ''
+Write-Host '  Zusaetzlich zu OneDrive auf eine Festplatte sichern?'
+if ($z2) { Write-Host "  Bisher:    $z2 (Enter = so lassen, - = abschalten)" }
+else { Write-Host '  Ordner eingeben, z. B. X:\Cockpit-Sicherung (Enter = nur OneDrive)' }
+$neu = (Read-Host '  Ordner').Trim().Trim('"')
+if ($neu -eq '-') { [Environment]::SetEnvironmentVariable('COCKPIT_SICHERUNG_ZIEL2', $null, 'User'); $z2 = $null }
+elseif ($neu) {
+  try {
+    [IO.Directory]::CreateDirectory($neu) | Out-Null
+    [Environment]::SetEnvironmentVariable('COCKPIT_SICHERUNG_ZIEL2', $neu, 'User'); $z2 = $neu
+  } catch { Write-Host "  FEHLER: Ordner nicht anlegbar - zweiter Ort bleibt unveraendert." }
+}
+if ($z2) { Write-Host "  Zweiter Ort: $z2" } else { Write-Host '  Zweiter Ort: keiner' }
+Write-Host ''
+
 # --- Aufgabe anlegen: jeden Sonntag 13:00, verpasste Laeufe nach dem Start nachholen ---
 $argumente = ("$pyarg `"$skript`" --aufgabe").Trim()
 $benutzer = "$env:USERDOMAIN\$env:USERNAME"
@@ -119,7 +137,7 @@ Write-Host "  Aufgabe:   '$aufgabe' - jeden Sonntag 13:00"
 try {
   Start-ScheduledTask -TaskName $aufgabe
   Write-Host '  Erste Sicherung gestartet. In etwa einer Minute steht das Ergebnis in sicherung.log'
-  Write-Host '  und die ZIP-Datei in OneDrive\Cockpit-Sicherung.'
+  Write-Host '  und die ZIP-Dateien in OneDrive\Cockpit-Sicherung (und am zweiten Ort).'
 } catch {
   Write-Host '  Erste Sicherung folgt am Sonntag.'
 }

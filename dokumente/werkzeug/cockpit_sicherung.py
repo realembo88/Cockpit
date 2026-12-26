@@ -1,4 +1,5 @@
-"""Cockpit-Datensicherung: lädt das private Daten-Repo als ZIP und legt es in einem Ordner auf dem PC ab (Standard: OneDrive\\Cockpit-Sicherung).
+"""Cockpit-Datensicherung: lädt das private Daten-Repo und den Programmcode als ZIP und legt beides in OneDrive\\Cockpit-Sicherung ab,
+auf Wunsch zusätzlich an einem zweiten Ort (z. B. Festplatte). Fällt ein Ort aus, wird der andere trotzdem gesichert.
 
 Läuft wöchentlich über die Windows-Aufgabenplanung (Cockpit-Sicherung-einrichten.bat) und meldet den Stand als
 sicherung.json ins Daten-Repo – daran erkennt die Startseite, wenn die Sicherung ausbleibt.
@@ -7,10 +8,12 @@ Aufruf:
   python cockpit_sicherung.py              Sicherung jetzt anlegen (mit Fenster-Ausgabe)
   python cockpit_sicherung.py --aufgabe    dasselbe ohne Rückfrage (für die Aufgabenplanung)
   python cockpit_sicherung.py --test       nur prüfen: Token, Zugriff aufs Repo, Zielordner – nichts speichern
-  python cockpit_sicherung.py --ziel D:\\Sicherung   anderer Zielordner (oder Windows-Variable COCKPIT_SICHERUNG_ZIEL)
+  python cockpit_sicherung.py --ziel D:\\Sicherung   anderer erster Ort (oder Windows-Variable COCKPIT_SICHERUNG_ZIEL)
+  python cockpit_sicherung.py --ziel2 E:\\Sicherung  zweiter Ort (oder Windows-Variable COCKPIT_SICHERUNG_ZIEL2)
 
 Token: COCKPIT_SICHERUNG_TOKEN, sonst COCKPIT_POST_TOKEN oder COCKPIT_KLIMA_TOKEN (Lesen und Schreiben auf dem Daten-Repo).
-Aufbewahrt werden die 8 neuesten Sicherungen und zusätzlich je Monat die letzte der vergangenen 12 Monate.
+Aufbewahrt werden die 8 neuesten Sicherungen und zusätzlich je Monat die letzte der vergangenen 12 Monate,
+vom Programmcode die 4 neuesten.
 Nur Python-Standardbibliothek.
 """
 import argparse, base64, io, json, os, sys, time, urllib.error, urllib.request, zipfile
@@ -23,6 +26,17 @@ STANDARD_REPO = "realembo88/cockpit-daten"
 STATUS_DATEI = "sicherung.json"
 BEHALTEN_NEUESTE, BEHALTEN_MONATE = 8, 12
 PRAEFIX = "cockpit-daten_"
+CODE_REPO, CODE_PRAEFIX, CODE_BEHALTEN = "realembo88/Cockpit", "cockpit-code_", 4
+ANLEITUNG = """Cockpit wiederherstellen
+
+cockpit-daten_*.zip   alle Daten, je Bereich eine JSON-Datei
+cockpit-code_*.zip    das Programm (Webseite und Skripte)
+
+Nur Daten zurückholen: gewünschte JSON-Datei aus dem ZIP im privaten Daten-Repo auf GitHub hochladen (ersetzt den heutigen Stand).
+Ganz neu aufbauen: beide ZIPs entpacken, den Code in ein neues Repo mit GitHub Pages (oder auf einen Webserver) legen,
+die Daten in ein neues privates Repo, danach im Cockpit unter Einstellungen den Zugang eintragen.
+Passwörter, Token und Schlüssel sind absichtlich nicht enthalten.
+"""
 
 
 class Fehler(Exception):
@@ -109,6 +123,44 @@ def zip_holen(repo, token):
         raise Fehler(f"Download des ZIP fehlgeschlagen ({e.__class__.__name__}).")
 
 
+def code_holen():
+    """ZIP des öffentlichen Programmcodes – ohne Token."""
+    try:
+        u = f"https://codeload.github.com/{umgebung('COCKPIT_CODE_REPO') or CODE_REPO}/zip/refs/heads/main"
+        with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "cockpit-sicherung"}), timeout=180) as a:
+            daten = a.read()
+        z = zipfile.ZipFile(io.BytesIO(daten))
+        if z.testzip() or not any(n.endswith("/assets/cockpit.js") for n in z.namelist()):
+            raise Fehler("Das ZIP des Programmcodes ist unvollständig.")
+        return daten
+    except (urllib.error.URLError, OSError, zipfile.BadZipFile) as e:
+        raise Fehler(f"Programmcode nicht geladen ({e.__class__.__name__}).")
+
+
+def ablegen(ordner, daten, code, stempel):
+    """Schreibt die ZIPs in einen Ordner und räumt dort auf. Gibt die Zahl der Datensicherungen zurück."""
+    try:
+        ordner.mkdir(parents=True, exist_ok=True)
+        for praefix, inhalt in ((PRAEFIX, daten), (CODE_PRAEFIX, code)):
+            if inhalt:
+                tmp = ordner / (praefix + stempel + ".zip.teil")
+                tmp.write_bytes(inhalt)
+                if tmp.stat().st_size != len(inhalt):
+                    raise OSError("unvollständig geschrieben")
+                tmp.replace(ordner / (praefix + stempel + ".zip"))
+        (ordner / "WIEDERHERSTELLEN.txt").write_text(ANLEITUNG, encoding="utf-8-sig")
+    except OSError as e:
+        raise Fehler(f"{ordner} nicht beschreibbar ({e.strerror or e})")
+    anzahl, weg = aufraeumen(ordner)
+    for p in sorted(ordner.glob(CODE_PRAEFIX + "????-??-??_????.zip"), key=lambda p: p.name, reverse=True)[CODE_BEHALTEN:]:
+        try:
+            p.unlink()
+        except OSError as e:
+            log(f"WARNUNG: {p.name} nicht gelöscht: {e}")
+    log(f"OK: {ordner}" + (f" · entfernt: {', '.join(weg)}" if weg else ""))
+    return anzahl
+
+
 def pruefen(daten):
     """Gültiges ZIP mit den Datenbereichen? Gibt die Zahl der JSON-Dateien zurück."""
     try:
@@ -179,17 +231,16 @@ def main(argv=None):
     ap.add_argument("--aufgabe", action="store_true")
     ap.add_argument("--test", action="store_true")
     ap.add_argument("--ziel", default="")
+    ap.add_argument("--ziel2", default="")
     a = ap.parse_args(argv)
     repo = umgebung("COCKPIT_DATEN_REPO") or STANDARD_REPO
-    ziel = zielordner(a.ziel)
+    ziele = [zielordner(a.ziel)]
+    z2 = a.ziel2 or umgebung("COCKPIT_SICHERUNG_ZIEL2")
+    if z2:
+        ziele.append(Path(os.path.expandvars(os.path.expanduser(z2))))
     token = token_lesen()
     if not token:
         log("FEHLER: Kein Token – Windows-Variable COCKPIT_POST_TOKEN oder COCKPIT_KLIMA_TOKEN setzen (wie bei Post/Raumklima).")
-        return 1
-    try:
-        ziel.mkdir(parents=True, exist_ok=True)
-    except OSError as e:
-        log(f"FEHLER: Zielordner {ziel} nicht anlegbar: {e}")
         return 1
     if a.test:
         code, j, _ = gh("GET", f"https://api.github.com/repos/{repo}", token)
@@ -197,19 +248,38 @@ def main(argv=None):
             log(f"FEHLER: Kein Zugriff auf {repo} (GitHub {code}).")
             return 1
         print(f"  ✓ Token gültig, Daten-Repo {repo} erreichbar ({'privat' if j.get('private') else 'ÖFFENTLICH!'}).")
-        print(f"  ✓ Zielordner: {ziel}")
-        print("Alles bereit (--test: nichts gespeichert).")
-        return 0
+        ok = True
+        for z in ziele:
+            try:
+                z.mkdir(parents=True, exist_ok=True)
+                print(f"  ✓ Zielordner: {z}")
+            except OSError as e:
+                ok = False
+                print(f"  ✗ Zielordner {z} nicht erreichbar: {e.strerror or e}")
+        print("Alles bereit (--test: nichts gespeichert)." if ok else "Bitte den markierten Ordner prüfen.")
+        return 0 if ok else 1
     try:
         daten = zip_holen(repo, token)
         n = pruefen(daten)
-        name = PRAEFIX + datetime.now().strftime("%Y-%m-%d_%H%M") + ".zip"
-        tmp = ziel / (name + ".teil")
-        tmp.write_bytes(daten)
-        tmp.replace(ziel / name)
-        anzahl, weg = aufraeumen(ziel)
-        log(f"OK: {name} ({len(daten) / 1024 / 1024:.1f} MB, {n} Datenbereiche) in {ziel}" + (f" · entfernt: {', '.join(weg)}" if weg else ""))
-        status_melden(repo, token, {"datei": name, "bytes": len(daten), "bereiche": n, "anzahl": anzahl, "ordner": ziel.name})
+        stempel = datetime.now().strftime("%Y-%m-%d_%H%M")
+        try:
+            code = code_holen()
+        except Fehler as e:
+            code = b""
+            log("WARNUNG: " + str(e))
+        log(f"Geladen: {len(daten) / 1048576:.1f} MB Daten ({n} Bereiche), {len(code) / 1048576:.1f} MB Programm")
+        orte, anzahl = [], 0
+        for nr, z in enumerate(ziele, 1):
+            try:
+                anzahl = max(anzahl, ablegen(z, daten, code, stempel))
+                orte.append({"nr": nr, "ok": True})
+            except Fehler as e:
+                log(f"FEHLER am {nr}. Ort: {e}")
+                orte.append({"nr": nr, "ok": False})
+        if not any(o["ok"] for o in orte):
+            raise Fehler("An keinem Ort gesichert.")
+        status_melden(repo, token, {"datei": PRAEFIX + stempel + ".zip", "bytes": len(daten), "bereiche": n, "anzahl": anzahl,
+                                    "code": len(code), "orte": orte})
     except Fehler as e:
         log("FEHLER: " + str(e))
         return 1
