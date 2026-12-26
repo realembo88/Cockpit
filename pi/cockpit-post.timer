@@ -1,0 +1,10 @@
+[Unit]
+Description=Cockpit: Post alle 5 Minuten
+
+[Timer]
+OnCalendar=*:01/5
+Persistent=true
+Unit=cockpit-dienst@post.service
+
+[Install]
+WantedBy=timers.target

@@ -262,9 +262,9 @@ function vKlima(){
   var d=kd,jetzt=Date.now(),P=KLIMA.plaetze(d),h="";
   if(!d.stand)return '<div class="empty"><div class="big">🌡</div>Noch keine Messwerte.<br><span class="small">Sobald das Skript auf dem PC läuft, erscheinen hier die Temperaturen der Hue-Bewegungsmelder.</span></div>'+vKlimaEinrichtung(true);
   var alt=Math.round((jetzt-d.stand)/60000),warn=alt>45,ml=st.kLaeuft;
-  h+='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-4px 0 10px"><div class="note" style="flex:1;min-width:180px;font-size:12px'+(warn?";color:#fca5a5":"")+'">Letzte Messung '+kAlter(alt)+" ("+kZeit(d.stand)+" Uhr)"+(warn?" – läuft der PC bzw. die Aufgabe „Cockpit Raumklima“? Siehe klima.log.":" · alle 15 Min. vom PC")+"</div>"+
+  h+='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-4px 0 10px"><div class="note" style="flex:1;min-width:180px;font-size:12px'+(warn?";color:#fca5a5":"")+'">Letzte Messung '+kAlter(alt)+" ("+kZeit(d.stand)+" Uhr)"+(warn?(d.quelle==="pi"?" – läuft der Raspberry Pi?":" – läuft der PC bzw. die Aufgabe „Cockpit Raumklima“? Siehe klima.log."):" · alle 15 Min. vom "+(d.quelle==="pi"?"Raspberry Pi":"PC"))+"</div>"+
     '<button class="mini" onclick="H2.kNeu()" title="Neueste Werte von GitHub holen">↻ Neu laden</button>'+
-    (kPC()?'<button class="mini'+(ml?" ok":"")+'" onclick="H2.kMessen()"'+(ml?" disabled":"")+' title="Startet auf diesem PC sofort eine Messung">'+(ml?"⏳ Messung läuft …":"📡 Jetzt messen")+"</button>":"")+"</div>";
+    (kPC()&&d.quelle!=="pi"?'<button class="mini'+(ml?" ok":"")+'" onclick="H2.kMessen()"'+(ml?" disabled":"")+' title="Startet auf diesem PC sofort eine Messung">'+(ml?"⏳ Messung läuft …":"📡 Jetzt messen")+"</button>":"")+"</div>";
   if(st.kMsg)h+='<div class="note" style="margin:-4px 0 10px;font-size:12px;color:#fcd34d">'+esc(st.kMsg)+"</div>";
   if(!d.plan||!(d.plan.etagen||[]).length)h+='<div class="panel note">Für den Hausplan fehlen noch die Räume (Datenbereich klima → plan).</div>';
   else{var kn=kNetzAn(),et=d.plan.etagen.map(function(e){return e.id;});
@@ -301,7 +301,7 @@ function vKlima(){
     h+="</div>";}
   /* Licht: aktueller Stand je Hue-Raum */
   if(d.licht.lampen.length){var lr=KLIMA.lichtRaeume(d),an=Object.keys(lr).filter(function(k){return lr[k].an;}).sort(),aus=Object.keys(lr).filter(function(k){return !lr[k].an;}).sort();
-    h+='<div class="panel"><h3 style="margin:0 0 4px">💡 Licht</h3><div class="note" style="margin-bottom:6px">Stand '+kZeit(d.licht.stand)+" Uhr (alle 15 Min. vom PC) · schalten weiter über die Hue-App</div>"+
+    h+='<div class="panel"><h3 style="margin:0 0 4px">💡 Licht</h3><div class="note" style="margin-bottom:6px">Stand '+kZeit(d.licht.stand)+" Uhr (alle 15 Min.) · schalten weiter über die Hue-App</div>"+
       (an.length?an.map(function(k){var r=lr[k];return '<div style="padding:6px 0;border-top:1px solid var(--border)"><b>💡 '+esc(k)+'</b> <span class="small muted">'+r.an+" von "+r.n+" an</span><br><span class=\"small muted\">"+r.lampen.filter(function(l){return l.an;}).map(function(l){return esc(l.n)+(l.hell&&l.hell<100?" ("+l.hell+" %)":"");}).join(", ")+"</span></div>";}).join(""):'<div class="small muted" style="padding:6px 0">Alle Lampen sind aus.</div>')+
       (aus.length?'<div class="note" style="margin-top:6px">Aus: '+aus.map(esc).join(", ")+"</div>":"")+"</div>";}
   return h+vKlimaEinrichtung(false);}

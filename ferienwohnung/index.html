@@ -61,7 +61,7 @@ function merge(l,r,lU,rU){l=norm(JSON.parse(JSON.stringify(l)));r=norm(JSON.pars
   var out=blank();out.apartments=Object.assign({},r.apartments,l.apartments);
   var ids={};Object.keys(r.bookings).concat(Object.keys(l.bookings)).forEach(function(i){ids[i]=1;});
   Object.keys(ids).forEach(function(i){var a=l.bookings[i],b=r.bookings[i];out.bookings[i]=!a?b:!b?a:((a.upd||0)>=(b.upd||0)?a:b);});
-  out.lastSync=Math.max(l.lastSync||0,r.lastSync||0)||null;out._summary=summaryFor(out);return out;}
+  if(l.quelle||r.quelle)out.quelle=l.quelle||r.quelle;out.lastSync=Math.max(l.lastSync||0,r.lastSync||0)||null;out._summary=summaryFor(out);return out;}
 C.registerMerge(AREA,merge);
 
 var data=norm(C.getLocal(AREA,blank));
@@ -155,6 +155,8 @@ function importFile(text,fname){
     var id=cId>-1&&String(r[cId]).trim()?String(r[cId]).trim():"csv-"+arr+"-"+dep+"-"+aptId;
     var b={id:id,apt:aptId,arr:arr,dep:dep,price:cP>-1?num(r[cP]):0,channel:cC>-1?String(r[cC]).trim()||"Direkt":"Direkt",guest:cG>-1?shortName(r[cG]):"",
       adults:cAd>-1?num(r[cAd]):0,children:cKi>-1?num(r[cKi]):0,cancelled:cSt>-1&&/storn|cancel/i.test(r[cSt]),blocked:cSt>-1&&/block|sperr/i.test(r[cSt]),commission:null,upd:Date.now()};
+    /* schon über die Schnittstelle (Pi) geholt? Dann nicht doppelt anlegen */
+    if(Object.keys(data.bookings).some(function(k){var x=data.bookings[k];return k.indexOf("csv-")!==0&&x.arr===arr&&x.dep===dep;}))return;
     data.bookings[id]=b;n++;});
   data.lastSync=Date.now();persist();return n;
 }
@@ -178,7 +180,7 @@ function filterBar(){
   var apts=Object.keys(data.apartments);
   return '<div class="filt"><div class="yr"><button onclick="FW.yr(-1)">‹</button><b>'+st.year+'</b><button onclick="FW.yr(1)">›</button></div>'+
     (apts.length>1?'<button class="pill'+(st.apt==="alle"?" on":"")+'" onclick="FW.apt(\'alle\')">Alle</button>'+apts.map(function(a){return '<button class="pill'+(String(st.apt)===a?" on":"")+'" onclick="FW.apt(\''+a+'\')">'+C.esc(data.apartments[a])+"</button>";}).join(""):"")+
-    '<span style="flex:1"></span>'+(st.key?'<button class="pill" onclick="FW.sync()"'+(st.loading?" disabled":"")+'>'+(st.loading?"Lädt …":"↻ Smoobu")+"</button>":"")+"</div>";
+    '<span style="flex:1"></span>'+(st.key&&data.quelle!=="pi"?'<button class="pill" onclick="FW.sync()"'+(st.loading?" disabled":"")+'>'+(st.loading?"Lädt …":"↻ Smoobu")+"</button>":"")+"</div>";
 }
 function vDash(){
   var list=active(),S=yearStats(st.year,list),t=S.tot,today=C.today();
@@ -220,6 +222,7 @@ function vList(){
   return filterBar()+'<div class="small muted" style="margin-bottom:8px">'+all.length+" Buchungen "+st.year+" (inkl. Stornierungen)</div>"+'<div class="panel" style="padding:4px 14px">'+(all.length?all.map(bkRow).join(""):'<div class="note" style="padding:12px 0">Keine.</div>')+"</div>";
 }
 function vSet(){
+  if(data.quelle==="pi")return '<div class="panel"><h3>⚙️ Smoobu läuft automatisch</h3><div class="note">Der Raspberry Pi holt die Buchungen zweimal täglich, zuletzt '+(data.lastSync?new Date(data.lastSync).toLocaleString("de-DE",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}):"–")+'. Schlüssel und Geheimnis liegen nur auf dem Pi. Vom Gast werden nur Vorname, Initiale und Personenzahl gespeichert.</div></div>';
   return '<div class="panel"><h3>⚙️ Smoobu verbinden</h3>'+(st.err?errBanner():"")+
     '<div class="note" style="margin-bottom:12px">Den API-Schlüssel findest du in Smoobu unter <b>Einstellungen → Profil → API-Key</b> (bzw. Einstellungen → Erweitert → API-Schlüssel). Er wird <b>nur auf diesem Gerät</b> gespeichert, nicht im Repo und nicht im öffentlichen Code.</div>'+
     '<div class="field"><label>Smoobu API-Schlüssel</label><input id="fwKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="'+C.esc(st.key)+'"></div>'+

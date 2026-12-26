@@ -16,7 +16,7 @@
    Bewegung wird bewusst nicht gelesen (Treppenhaus und Ferienwohnung nutzen auch Mieter und Gäste). */
 var KLIMA=(function(){
 "use strict";
-function blank(){return {sensoren:{},werte:{},tage:{},stand:0,plan:null,plaetze:{},korr:{},licht:{stand:0,lampen:[]}};}
+function blank(){return {sensoren:{},werte:{},tage:{},stand:0,plan:null,plaetze:{},korr:{},licht:{stand:0,lampen:[]},quelle:"pc"};}
 function obj(x){return x&&typeof x==="object"&&!Array.isArray(x)?x:{};}
 function norm(d){d=obj(d);var b=blank();Object.keys(b).forEach(function(k){if(d[k]!=null)b[k]=d[k];});
   ["sensoren","werte","tage","plaetze","korr"].forEach(function(k){b[k]=obj(b[k]);});b.stand=+b.stand||0;
@@ -29,7 +29,7 @@ function merge(a,b){a=norm(a);b=norm(b);var o=norm(a);
     Object.keys(w[tag]).forEach(function(sid){var r=w[tag][sid]||[],q=z[sid]||[];var n=[];for(var i=0;i<24;i++){var v=r[i]!=null?r[i]:q[i];n.push(v==null?null:v);}z[sid]=n;});});});
   o.tage=Object.assign({},a.tage);Object.keys(b.tage).forEach(function(tag){o.tage[tag]=Object.assign({},o.tage[tag]||{},b.tage[tag]);});
   Object.keys(o.tage).forEach(function(tag){if(o.werte[tag])delete o.tage[tag];});
-  o.stand=Math.max(a.stand,b.stand);o.licht=b.licht.stand>=a.licht.stand?b.licht:a.licht;o.plan=(+((b.plan||{}).t)||0)>=(+((a.plan||{}).t)||0)?(b.plan||a.plan):a.plan;return o;}
+  o.stand=Math.max(a.stand,b.stand);o.quelle=(b.stand>=a.stand?b:a).quelle;o.licht=b.licht.stand>=a.licht.stand?b.licht:a.licht;o.plan=(+((b.plan||{}).t)||0)>=(+((a.plan||{}).t)||0)?(b.plan||a.plan):a.plan;return o;}
 
 function korr(d,sid){var k=d.korr[sid];return k&&isFinite(+k.k)?+k.k:0;}
 /* Melder für einen Platz: Zuordnung von Hand, sonst gleicher Name */
@@ -51,7 +51,7 @@ function planLicht(d,r){var lr=lichtRaeume(d),namen=(Array.isArray(r.hue)?r.hue:
 function akkuNiedrig(s){return s&&((s.akku!=null&&+s.akku<=20)||s.akkuStatus==="low"||s.akkuStatus==="critical");}
 /* Hinweise für die Startseite: schwache Batterie, Melder offline, keine Messung seit 24 Std. */
 function hinweise(d,jetzt){jetzt=jetzt||Date.now();var out=[];if(!d||!d.stand)return out;
-  var h=Math.round((jetzt-d.stand)/3600e3);if(h>=24)out.push({ic:"🌡",txt:"Raumklima: seit "+(h<48?h+" Std.":Math.round(h/24)+" Tagen")+" keine Messung",sub:"PC aus oder Aufgabe „Cockpit Raumklima“ prüfen (klima.log)",prio:9});
+  var h=Math.round((jetzt-d.stand)/3600e3);if(h>=24)out.push({ic:"🌡",txt:"Raumklima: seit "+(h<48?h+" Std.":Math.round(h/24)+" Tagen")+" keine Messung",sub:d.quelle==="pi"?"Raspberry Pi prüfen: journalctl -u cockpit-dienst@klima":"PC aus oder Aufgabe „Cockpit Raumklima“ prüfen (klima.log)",prio:9});
   Object.keys(d.sensoren).forEach(function(sid){var s=d.sensoren[sid];
     if(akkuNiedrig(s)){var kr=s.akkuStatus==="critical"||(s.akku!=null&&+s.akku<=5);out.push({ic:"🔋",txt:"Melder „"+s.name+"“: Batterie "+(s.akku!=null?s.akku+" %":kr?"fast leer":"schwach"),sub:"Batterie im Melder tauschen",prio:kr?20:13,rot:kr});}
     if(s.online===false&&h<24)out.push({ic:"📡",txt:"Melder „"+s.name+"“ nicht erreichbar",sub:"Batterie oder Abstand zur Bridge prüfen",prio:12});});

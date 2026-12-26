@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""
+Cockpit · Smoobu (Raspberry Pi)
+Holt zweimal täglich die Buchungen aus Smoobu und trägt sie in ferienwohnung.json im privaten Daten-Repo ein.
+Liest nur. Vom Gast werden ausschließlich Vorname, Initiale und Personenzahl übernommen.
+
+Anmeldung nach dem Verfahren „HMAC“ (https://docs.smoobu.com/#hmac-authentication): API-Schlüssel und Geheimnis
+aus Smoobu → Einstellungen → Erweitert → API-Schlüssel. Beides liegt nur in smoobu_zugang.json (Rechte 600).
+
+So passen die neuen Buchungen zu den alten aus dem CSV-Import (gleiche An- und Abreise = gleiche Buchung):
+  · vergangene Aufenthalte aus dem CSV bleiben unverändert (Beträge für die Steuer),
+  · laufende und künftige werden durch den Smoobu-Stand ersetzt,
+  · künftige, die es in Smoobu nicht mehr gibt, werden als storniert markiert, nicht gelöscht.
+
+Aufruf:  --einrichten   Zugang abfragen und prüfen
+         --test         abrufen und anzeigen, was sich ändern würde – nichts speichern
+"""
+import argparse
+import base64
+import copy
+import getpass
+import hashlib
+import hmac
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+ORDNER = Path(os.environ.get("COCKPIT_ORDNER") or Path(__file__).resolve().parent)
+ZUGANG = ORDNER / "smoobu_zugang.json"
+REPO = os.environ.get("COCKPIT_DATEN_REPO", "").strip() or "realembo88/cockpit-daten"
+DATEI = "ferienwohnung.json"
+SERVER = "https://login.smoobu.com"
+VERGLEICH = ("arr", "dep", "price", "channel", "guest", "adults", "children", "cancelled", "apt")
+
+
+class Fehler(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- Smoobu
+def kopfzeilen(schluessel, geheimnis, methode, pfad, abfrage, zeit=None, nonce=None):
+    zeit = zeit or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    nonce = nonce or str(uuid.uuid4())
+    kanon = "\n".join([methode, pfad, abfrage, zeit, nonce, hashlib.sha256(b"").hexdigest(), schluessel])
+    sig = base64.b64encode(hmac.new(geheimnis.encode(), kanon.encode(), hashlib.sha256).digest()).decode()
+    return {"X-API-Key": schluessel, "X-Timestamp": zeit, "X-Nonce": nonce, "X-Signature": sig,
+            "Accept": "application/json", "User-Agent": "cockpit-smoobu"}
+
+
+def smoobu(zugang, pfad, **werte):
+    abfrage = urllib.parse.urlencode(sorted(werte.items()), quote_via=urllib.parse.quote)
+    a = urllib.request.Request(SERVER + pfad + ("?" + abfrage if abfrage else ""),
+                               headers=kopfzeilen(zugang["schluessel"], zugang["geheimnis"], "GET", pfad, abfrage))
+    try:
+        with urllib.request.urlopen(a, timeout=30) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            raise Fehler("Smoobu lehnt die Anmeldung ab – Schlüssel und Geheimnis prüfen, Uhrzeit des Pi muss stimmen.")
+        raise Fehler(f"Smoobu antwortet mit Fehler {e.code}.")
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise Fehler(f"Smoobu nicht erreichbar ({e.__class__.__name__}).")
+
+
+def kurzname(n):
+    t = str(n or "").split()
+    return "" if not t else t[0] if len(t) == 1 else f"{t[0]} {t[-1][0]}."
+
+
+def zahl(x):
+    try:
+        return round(float(x), 2)
+    except (TypeError, ValueError):
+        return 0
+
+
+def buchung(o, jetzt):
+    arr, dep = str(o.get("arrival") or "")[:10], str(o.get("departure") or "")[:10]
+    if len(arr) != 10 or len(dep) != 10 or not o.get("id"):
+        return None
+    ap = o.get("apartment") or {}
+    return {"id": str(o["id"]), "apt": str(ap.get("id") or ""), "arr": arr, "dep": dep, "price": zahl(o.get("price")),
+            "channel": (o.get("channel") or {}).get("name") or "Direkt",
+            "guest": kurzname(o.get("guest-name") or f"{o.get('firstname') or ''} {o.get('lastname') or ''}"),
+            "adults": int(zahl(o.get("adults"))), "children": int(zahl(o.get("children"))),
+            "cancelled": "cancel" in str(o.get("type") or "").lower(), "blocked": bool(o.get("is-blocked-booking")),
+            "commission": None, "created": str(o.get("created-at") or "")[:10], "upd": jetzt}
+
+
+def abrufen(zugang, von, bis, jetzt):
+    wohnungen = {str(a["id"]): a.get("name") or "" for a in smoobu(zugang, "/api/apartments").get("apartments", []) if a.get("id")}
+    out, seite = [], 1
+    while True:
+        j = smoobu(zugang, "/api/reservations", **{"from": von, "to": bis, "showCancellation": "true", "excludeBlocked": "true",
+                                                    "pageSize": "100", "page": str(seite)})
+        out += [b for b in (buchung(o, jetzt) for o in j.get("bookings", [])) if b and not b["blocked"]]
+        if seite >= int(j.get("page_count") or 1):
+            return wohnungen, out
+        seite += 1
+        if seite > 50:
+            raise Fehler("Unerwartet viele Seiten von Smoobu – abgebrochen.")
+
+
+# ---------------------------------------------------------------- Zusammenführen
+def einarbeiten(alt, wohnungen, neue, heute, bis, jetzt):
+    """Liefert (Daten, Bericht). alt bleibt unverändert."""
+    d = copy.deepcopy(alt) if isinstance(alt, dict) else {}
+    d.setdefault("apartments", {})
+    d.setdefault("bookings", {})
+    B, A = d["bookings"], d["apartments"]
+    ber = {"neu": 0, "geaendert": 0, "ersetzt": 0, "storniert": 0, "preis": []}
+    # Wohnungen: vorhandene Kennung weiterbenutzen, sonst zählt die Auslastung eine Wohnung doppelt
+    karte = {}
+    for i, n in wohnungen.items():
+        gleich = [i] if i in A else [k for k, v in A.items() if str(v).strip().lower() == n.strip().lower()]
+        if not gleich and len(A) == 1 and len(wohnungen) == 1:
+            gleich = list(A)
+        karte[i] = gleich[0] if gleich else i
+        if not gleich:
+            A[i] = n
+    nach_tag = {}
+    for k, b in B.items():
+        if k.startswith("csv-"):
+            nach_tag.setdefault((b.get("arr"), b.get("dep")), []).append(k)
+    for b in sorted(neue, key=lambda x: x["cancelled"]):      # gültige zuerst: sie bekommen den CSV-Eintrag
+        b = dict(b, apt=karte.get(b["apt"], b["apt"]))
+        tag = (b["arr"], b["dep"])
+        alt_b = B.get(b["id"])
+        if alt_b is not None:
+            if any(alt_b.get(f) != b.get(f) for f in VERGLEICH):
+                B[b["id"]] = dict(alt_b, **b)
+                ber["geaendert"] += 1
+            continue
+        csv = nach_tag.get(tag) or []
+        if csv and b["dep"] < heute:
+            c = B[csv[0]]
+            if not b["cancelled"] and abs(zahl(c.get("price")) - b["price"]) >= 0.01:
+                ber["preis"].append((b["arr"], zahl(c.get("price")), b["price"]))
+            continue
+        if csv:
+            for k in csv:
+                B.pop(k, None)
+            nach_tag[tag] = []
+            ber["ersetzt"] += 1
+        else:
+            ber["neu"] += 1
+        B[b["id"]] = b
+    if neue:      # nur bei gelungenem Abruf mit Inhalt: künftige CSV-Buchungen, die Smoobu nicht mehr kennt
+        for k, b in B.items():
+            if k.startswith("csv-") and heute <= str(b.get("arr")) <= bis and not b.get("cancelled"):
+                b["cancelled"], b["upd"] = True, jetzt
+                ber["storniert"] += 1
+    d["lastSync"], d["quelle"] = jetzt, "pi"
+    d["_summary"] = kennzahl(d, heute)
+    return d, ber
+
+
+def kennzahl(d, heute):
+    """wie summaryFor() in ferienwohnung/index.html"""
+    gueltig = [b for b in d["bookings"].values() if not b.get("cancelled") and not b.get("blocked")]
+    if not gueltig:
+        return {"k": "—", "s": "Noch keine Buchungen"}
+    y, naechte, umsatz = int(heute[:4]), 0, 0.0
+    for b in gueltig:
+        a, e = date.fromisoformat(b["arr"]), date.fromisoformat(b["dep"])
+        n = (e - a).days
+        im = sum(1 for i in range(max(n, 0)) if (a + timedelta(days=i)).year == y)
+        naechte += im
+        umsatz += (b.get("price") or 0) / n * im if n > 0 else 0
+    tage = (date(y + 1, 1, 1) - date(y, 1, 1)).days * max(1, len(d["apartments"]))
+    an = min((b["arr"] for b in gueltig if b["arr"] >= heute), default=None)
+    mon = ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."]
+    return {"k": f"{int(umsatz + 0.5):,}".replace(",", ".") + " €",
+            "s": f"Auslastung {y} {int(naechte / tage * 100 + 0.5)} %" + (f" · nächste Anreise {int(an[8:])}. {mon[int(an[5:7]) - 1]}" if an else "")}
+
+
+# ---------------------------------------------------------------- GitHub (privates Daten-Repo)
+def gh(methode, token, daten=None):
+    a = urllib.request.Request(f"https://api.github.com/repos/{REPO}/contents/{DATEI}", method=methode,
+                               data=json.dumps(daten).encode() if daten else None,
+                               headers={"Authorization": "Bearer " + token, "User-Agent": "cockpit-smoobu", "X-GitHub-Api-Version": "2022-11-28",
+                                        "Accept": "application/vnd.github+json", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(a, timeout=30) as r:
+            return r.status, json.loads(r.read().decode() or "{}")
+    except urllib.error.HTTPError as e:
+        return e.code, {}
+    except (urllib.error.URLError, OSError) as e:
+        raise Fehler(f"GitHub nicht erreichbar ({e.__class__.__name__}).")
+
+
+def holen(token):
+    code, j = gh("GET", token)
+    if code == 404:
+        return None, None
+    if code != 200 or not j.get("content"):
+        raise Fehler(f"Daten-Repo nicht lesbar (Antwort {code}) – Token prüfen.")
+    return json.loads(base64.b64decode(j["content"]).decode("utf-8")), j["sha"]
+
+
+def lauf(nur_test):
+    try:
+        zugang = json.loads(ZUGANG.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise Fehler("Smoobu-Zugang fehlt – mit --einrichten anlegen.")
+    token = os.environ.get("COCKPIT_TOKEN", "").strip()
+    if not token:
+        raise Fehler("COCKPIT_TOKEN fehlt.")
+    jetzt, heute = int(time.time() * 1000), date.today().isoformat()
+    von, bis = f"{int(heute[:4]) - 1}-01-01", f"{int(heute[:4]) + 2}-12-31"
+    wohnungen, neue = abrufen(zugang, von, bis, jetzt)
+    for versuch in range(4):
+        datei, sha = holen(token)
+        d, ber = einarbeiten((datei or {}).get("data"), wohnungen, neue, heute, bis, jetzt)
+        text = (f"{len(neue)} Buchungen abgerufen: {ber['neu']} neu, {ber['geaendert']} geändert, "
+                f"{ber['ersetzt']} aus dem CSV ersetzt, {ber['storniert']} nicht mehr in Smoobu")
+        if nur_test:
+            print("  " + text)
+            print("  Kachel: " + d["_summary"]["k"] + " · " + d["_summary"]["s"])
+            for arr, a, b in ber["preis"][:10]:
+                print(f"  Hinweis: Anreise {arr} – Betrag im Cockpit {a:.2f} €, in Smoobu {b:.2f} € (bleibt wie im Cockpit)")
+            print("  (Test: nichts gespeichert)")
+            return
+        inhalt = json.dumps({"schema": "cockpit/1", "bereich": "ferienwohnung", "updatedAt": jetzt, "data": d}, ensure_ascii=False, indent=1)
+        body = {"message": "Ferienwohnung: Smoobu-Abgleich " + datetime.now().strftime("%d.%m. %H:%M"), "content": base64.b64encode(inhalt.encode()).decode()}
+        if sha:
+            body["sha"] = sha
+        code, _ = gh("PUT", token, body)
+        if code in (200, 201):
+            print("OK: " + text)
+            return
+        if code not in (409, 422):
+            raise Fehler(f"Speichern abgelehnt (Antwort {code}).")
+        time.sleep(3 + 3 * versuch)
+    raise Fehler("Speichern mehrfach kollidiert – der nächste Lauf versucht es wieder.")
+
+
+def einrichten():
+    print("  Smoobu → Einstellungen → Erweitert → API-Schlüssel: Schlüssel anlegen, dann das Geheimnis erzeugen (wird nur einmal gezeigt).")
+    z = {"schluessel": getpass.getpass("  API-Schlüssel einfügen (unsichtbar): ").strip(),
+         "geheimnis": getpass.getpass("  Geheimnis einfügen (unsichtbar): ").strip()}
+    if not z["schluessel"] or not z["geheimnis"]:
+        raise Fehler("Nichts eingegeben – abgebrochen.")
+    n = len(smoobu(z, "/api/apartments").get("apartments", []))
+    with open(os.open(ZUGANG, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        json.dump(z, f)
+    print(f"  OK: Anmeldung klappt, Unterkünfte gefunden: {n}")
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--einrichten", action="store_true")
+    p.add_argument("--test", action="store_true")
+    p.add_argument("--aufgabe", action="store_true", help=argparse.SUPPRESS)
+    arg = p.parse_args()
+    try:
+        einrichten() if arg.einrichten else lauf(arg.test)
+    except Fehler as e:
+        print("FEHLER: " + str(e))
+        sys.exit(1)

@@ -1,0 +1,10 @@
+[Unit]
+Description=Cockpit: Raumklima alle 15 Minuten
+
+[Timer]
+OnCalendar=*:02/15
+Persistent=true
+Unit=cockpit-dienst@klima.service
+
+[Install]
+WantedBy=timers.target

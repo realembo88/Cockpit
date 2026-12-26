@@ -31,7 +31,8 @@ Benötigt nur Python 3.9+ (keine Zusatzpakete).
 
 Was wo liegt (nichts davon steht im Code oder im Repo):
   post_konten.json       neben diesem Skript – Postfächer (Adresse, Server). Ohne Passwörter.
-  Passwörter             Windows-Anmeldeinformationsverwaltung („Cockpit Post: <konto>“).
+  Passwörter             Windows-Anmeldeinformationsverwaltung („Cockpit Post: <konto>“);
+                         auf dem Raspberry Pi post_passwoerter.json, nur für den Dienst lesbar.
   COCKPIT_POST_TOKEN     GitHub-Token nur für das Daten-Repo (sonst wird COCKPIT_KLIMA_TOKEN genommen).
   COCKPIT_DATEN_REPO     optional, Standard: realembo88/cockpit-daten
   post.log               Protokoll der Läufe · post_aktionen.log  jede einzelne Änderung
@@ -84,10 +85,13 @@ def ohne_konsole_absichern():
 ohne_konsole_absichern()
 
 HIER = Path(__file__).resolve().parent
-KONTEN_DATEI = HIER / "post_konten.json"
-LOG_DATEI = HIER / "post.log"
-AKTIONEN_DATEI = HIER / "post_aktionen.log"
-SPERR_DATEI = HIER / "post.lock"
+# Auf dem Raspberry Pi liegen Zugangsdaten getrennt vom Programm (COCKPIT_ORDNER, siehe pi/install.sh)
+ORDNER = Path(os.environ.get("COCKPIT_ORDNER") or HIER)
+KONTEN_DATEI = ORDNER / "post_konten.json"
+PASSWORT_DATEI = ORDNER / "post_passwoerter.json"   # nur auf dem Pi (Rechte 600), unter Windows nie benutzt
+LOG_DATEI = ORDNER / "post.log"
+AKTIONEN_DATEI = ORDNER / "post_aktionen.log"
+SPERR_DATEI = ORDNER / "post.lock"
 DATEI = "post.json"                 # im Daten-Repo
 STANDARD_REPO = "realembo88/cockpit-daten"
 
@@ -132,6 +136,8 @@ def log(text):
         print(zeile, file=sys.stderr if NUR_STDERR else sys.stdout, flush=True)
     except (OSError, ValueError):
         pass
+    if os.environ.get("COCKPIT_ORDNER"):   # Pi: das Systemprotokoll (journalctl) reicht, schont die Speicherkarte
+        return
     try:
         alt = LOG_DATEI.read_text(encoding="utf-8").splitlines()[-1500:] if LOG_DATEI.exists() else []
         LOG_DATEI.write_text("\n".join(alt + [zeile]) + "\n", encoding="utf-8")
@@ -178,9 +184,18 @@ if os.name == "nt":
     _CRED_TYPE_GENERIC, _CRED_PERSIST_LOCAL_MACHINE = 1, 2
 
 
+def passwoerter_pi():
+    try:
+        d = json.loads(PASSWORT_DATEI.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def passwort_lesen(konto_id):
-    if os.name != "nt":   # nur für Tests auf anderen Systemen
-        return os.environ.get("COCKPIT_POST_PW_" + re.sub(r"\W", "_", konto_id).upper(), "")
+    if os.name != "nt":   # Pi: Datei mit Rechten 600 · Umgebungsvariable nur für Tests
+        t = os.environ.get("COCKPIT_POST_PW_" + re.sub(r"\W", "_", konto_id).upper(), "")
+        return t or passwoerter_pi().get(konto_id, "")
     p = ctypes.POINTER(_CREDENTIAL)()
     if not _advapi.CredReadW(TRESOR + konto_id, _CRED_TYPE_GENERIC, 0, ctypes.byref(p)):
         return ""
@@ -193,7 +208,15 @@ def passwort_lesen(konto_id):
 
 def passwort_speichern(konto_id, benutzer, passwort):
     if os.name != "nt":
-        raise Fehler("Passwörter speichert das Skript nur unter Windows (Anmeldeinformationsverwaltung).")
+        if not os.environ.get("COCKPIT_ORDNER"):
+            raise Fehler("Passwörter speichert das Skript nur unter Windows oder auf dem eingerichteten Raspberry Pi.")
+        alle = passwoerter_pi()
+        alle[konto_id] = passwort
+        neu = PASSWORT_DATEI.with_suffix(".neu")
+        with open(os.open(neu, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            json.dump(alle, f)
+        os.replace(neu, PASSWORT_DATEI)
+        return
     blob = passwort.encode("utf-16-le")
     puffer = ctypes.create_string_buffer(blob, len(blob))
     c = _CREDENTIAL()
@@ -638,7 +661,7 @@ def ausfuehren(p, aktion, uids, info):
 
 # ---------------------------------------------------------------- Datenbereich post (wie im Cockpit: post/logic.js)
 def leer():
-    return {"stand": 0, "fehler": [], "konten": {}, "mails": [], "auftraege": {}, "erledigt": {}, "regeln": {}, "protokoll": []}
+    return {"stand": 0, "fehler": [], "konten": {}, "mails": [], "auftraege": {}, "erledigt": {}, "regeln": {}, "protokoll": [], "quelle": ""}
 
 
 def norm(d):
@@ -794,6 +817,7 @@ def einarbeiten(datei, erg, jetzt_ms):
     d["mails"] = erg["mails"]
     d["fehler"] = erg["fehler"]
     d["stand"] = jetzt_ms
+    d["quelle"] = os.environ.get("COCKPIT_QUELLE") or "pc"
     d["erledigt"].update(erg["erledigt"])
     d["protokoll"] = (sorted(erg["protokoll"], key=lambda x: -x["t"]) + d["protokoll"])[:PROTOKOLL_MAX]
     grenze = jetzt_ms - ERLEDIGT_MERKEN_TAGE * 864e5
@@ -815,7 +839,7 @@ def wesentlich(d):
 
 # ---------------------------------------------------------------- GitHub (privates Daten-Repo)
 def token_lesen():
-    for name in ("COCKPIT_POST_TOKEN", "COCKPIT_KLIMA_TOKEN"):
+    for name in ("COCKPIT_POST_TOKEN", "COCKPIT_KLIMA_TOKEN", "COCKPIT_TOKEN"):
         t = os.environ.get(name, "").strip()
         if not t and os.name == "nt":   # unter der Aufgabenplanung fehlt eine frisch gesetzte Variable manchmal
             try:
@@ -942,10 +966,9 @@ def frage(text, vorgabe=""):
 
 
 def einrichten():
-    if os.name != "nt":
-        print("  Hinweis: Passwörter kann das Skript nur unter Windows speichern.")
     cfg = konten_laden(pflicht=False)
-    print("\n  === Cockpit · Post einrichten ===\n  Passwörter landen in der Windows-Anmeldeinformationsverwaltung, nicht in einer Datei.\n")
+    print("\n  === Cockpit · Post einrichten ===\n  " + ("Passwörter landen in der Windows-Anmeldeinformationsverwaltung, nicht in einer Datei."
+          if os.name == "nt" else "Passwörter bleiben auf diesem Gerät, lesbar nur für den Cockpit-Dienst.") + "\n")
     if not cfg["konten"]:
         print("  Vorschlag: drei Postfächer. Adresse leer lassen = überspringen.\n")
         for kid, name in (("privat", "Privat"), ("rezensation", "RE.zensation"), ("ferienwohnung", "Ferienwohnung")):

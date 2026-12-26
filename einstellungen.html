@@ -99,8 +99,9 @@ function jobsPanel(){if(!kurseGeholt){kurseGeholt=true;fetch("https://raw.github
       dl=function(f,t){return '<a class="btn ghost" style="flex:0 0 auto;text-decoration:none;padding:6px 10px;font-size:12px" href="'+w+f+'" download>⬇ '+t+"</a>";},
       zeile=function(a,name,wie,ms,extra){return '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--border)"><div>'+a+'</div><div style="flex:1"><div>'+name+' <span class="small muted">· '+wie+'</span></div><div class="small muted">'+vor(ms)+(extra?" · "+extra:"")+"</div></div></div>";};
   return '<div class="panel" id="jobs"><h3>🛠 Hintergrund-Jobs</h3><div class="small muted" style="margin-bottom:6px;line-height:1.6">Was im Hintergrund Daten liefert. Bleibt etwas zu lange aus, erscheint ein Hinweis auf der Startseite.</div>'+
-    zeile(stumm?"🟡":ampel(kl.stand,1,24),"🌡 Raumklima","PC, alle 15 Min.",kl.stand,stumm?stumm+" Melder ohne neue Werte":"")+
-    zeile(ampel(po.stand,1,24),"✉️ Post","PC, alle 5 Min.",po.stand,"")+
+    zeile(stumm?"🟡":ampel(kl.stand,1,24),"🌡 Raumklima",(kl.quelle==="pi"?"Raspberry Pi":"PC")+", alle 15 Min.",kl.stand,stumm?stumm+" Melder ohne neue Werte":"")+
+    zeile(ampel(po.stand,1,24),"✉️ Post",(po.quelle==="pi"?"Raspberry Pi":"PC")+", alle 5 Min.",po.stand,"")+
+    ((C.getLocal("ferienwohnung",null)||{}).quelle==="pi"?zeile(ampel(C.getLocal("ferienwohnung",null).lastSync,14,48),"🏡 Smoobu","Raspberry Pi, zweimal täglich",C.getLocal("ferienwohnung",null).lastSync,""):"")+
     zeile(ampel(sg&&sg.stand,8*24,21*24),"💾 Datensicherung","PC, sonntags",sg&&sg.stand,sg&&sg.datei?C.esc(sg.datei)+" ("+(sg.bytes/1048576).toFixed(1).replace(".",",")+" MB, "+sg.anzahl+" Sicherungen im Ordner)":"noch nicht eingerichtet")+
     (C.getLocal("energielive",null)?zeile(ampel((C.getLocal("energielive",null)||{}).stand,1,24),"⚡ Energie (evcc)","Raspberry Pi, alle 15 Min.",(C.getLocal("energielive",null)||{}).stand,""):"")+
     zeile(ampel(kurseTs,30,72),"📈 Kurse","GitHub, werktags alle 20 Min.",kurseTs,"ETFs, Bitcoin, Aktien für Finanzen → Vermögen")+

@@ -23,12 +23,14 @@ var AKTIONEN={
   abmelden:{ic:"✉✕",n:"Abmelden",lang:"abmelden und in den Papierkorb"}
 };
 var REGEL_AKTIONEN=["papierkorb","spam","gelesen"];
-function blank(){return {stand:0,fehler:[],konten:{},mails:[],auftraege:{},erledigt:{},regeln:{},protokoll:[]};}
+function blank(){return {stand:0,fehler:[],konten:{},mails:[],auftraege:{},erledigt:{},regeln:{},protokoll:[],quelle:"pc"};}
+/* wer liest die Mails? */
+function geraet(d){return d&&d.quelle==="pi"?"Raspberry Pi":"PC";}
 function obj(x){return x&&typeof x==="object"&&!Array.isArray(x)?x:{};}
 function arr(x){return Array.isArray(x)?x:[];}
 function norm(d){d=obj(d);var b=blank();
   b.stand=+d.stand||0;b.fehler=arr(d.fehler);b.konten=obj(d.konten);b.mails=arr(d.mails).filter(function(m){return m&&m.id;});
-  b.auftraege=obj(d.auftraege);b.erledigt=obj(d.erledigt);b.regeln=obj(d.regeln);b.protokoll=arr(d.protokoll);
+  b.auftraege=obj(d.auftraege);b.erledigt=obj(d.erledigt);b.regeln=obj(d.regeln);b.protokoll=arr(d.protokoll);b.quelle=d.quelle==="pi"?"pi":"pc";
   if(d._summary)b._summary=d._summary;return b;}
 function byT(a,b){var o=Object.assign({},a);Object.keys(b).forEach(function(k){if(!o[k]||(+(b[k]||{}).t||0)>=(+(o[k]||{}).t||0))o[k]=b[k];});return o;}
 /* Zusammenführen: was der PC schreibt, kommt vom neueren Abgleich; Aufträge und Regeln je Eintrag der neuere */
@@ -74,12 +76,12 @@ function zahlen(d){var ung=0,fe=0;Object.keys(d.konten).forEach(function(k){ung+
   return {ung:ung,nl:d.mails.filter(function(m){return m.nl;}).length,fehlerKonten:fe,wartend:Object.keys(wartend(d)).length};}
 function summary(d){d=norm(d);if(!d.stand&&!Object.keys(d.konten).length)return {k:"—",s:"PC-Skript noch nicht eingerichtet"};
   var z=zahlen(d),s=z.fehlerKonten?"⚠ "+z.fehlerKonten+" Postfach"+(z.fehlerKonten>1?"fächer":"")+" nicht erreichbar":(z.nl?z.nl+" Newsletter/Werbung":"keine Werbung");
-  if(z.wartend)s+=" · "+z.wartend+" wartet auf PC";
+  if(z.wartend)s+=" · "+z.wartend+" wartet auf "+geraet(d);
   return {k:z.ung+" ungelesen",s:s};}
 /* Hinweise für „Heute & demnächst“ auf der Startseite */
 function hinweise(d,jetzt){d=norm(d);var out=[];if(!d.stand)return out;
   var h=Math.round((jetzt-d.stand)/3600e3);
-  if(h>=24)out.push({ic:"✉️",txt:"Post: seit "+(h<48?h+" Std.":Math.round(h/24)+" Tagen")+" kein Abgleich",sub:"PC aus oder Aufgabe „Cockpit Post“ prüfen (post.log)",prio:9});
+  if(h>=24)out.push({ic:"✉️",txt:"Post: seit "+(h<48?h+" Std.":Math.round(h/24)+" Tagen")+" kein Abgleich",sub:d.quelle==="pi"?"Raspberry Pi prüfen: journalctl -u cockpit-dienst@post":"PC aus oder Aufgabe „Cockpit Post“ prüfen (post.log)",prio:9});
   Object.keys(d.konten).forEach(function(k){var x=d.konten[k];if(x.fehler)out.push({ic:"✉️",txt:"Post: "+(x.name||k)+" nicht erreichbar",sub:String(x.fehler).slice(0,90),prio:8.6,rot:true});});
   return out;}
 function vor(ms,jetzt){var m=Math.round((jetzt-ms)/60e3);if(m<1)return "gerade eben";if(m<60)return "vor "+m+" Min.";var h=Math.round(m/60);if(h<48)return "vor "+h+" Std.";return "vor "+Math.round(h/24)+" Tagen";}
@@ -88,7 +90,7 @@ function datumKurz(iso,jetzt){if(!iso)return "";var d=new Date(iso.replace(" ","
   if(d.toDateString()===j.toDateString())return hm;var g=new Date(j);g.setDate(g.getDate()-1);if(d.toDateString()===g.toDateString())return "gestern";
   return ("0"+d.getDate()).slice(-2)+"."+("0"+(d.getMonth()+1)).slice(-2)+"."+(d.getFullYear()!==j.getFullYear()?String(d.getFullYear()).slice(2):"");}
 
-return {AKTIONEN:AKTIONEN,REGEL_AKTIONEN:REGEL_AKTIONEN,blank:blank,norm:norm,merge:merge,zustand:zustand,wartend:wartend,auftrag:auftrag,
+return {geraet:geraet,AKTIONEN:AKTIONEN,REGEL_AKTIONEN:REGEL_AKTIONEN,blank:blank,norm:norm,merge:merge,zustand:zustand,wartend:wartend,auftrag:auftrag,
   stornieren:stornieren,regel:regel,regelAus:regelAus,regelnAktiv:regelnAktiv,adresseOk:adresseOk,liste:liste,absender:absender,linkOk:linkOk,
   zahlen:zahlen,summary:summary,hinweise:hinweise,vor:vor,datumKurz:datumKurz,kontenVon:kontenVon};
 })();

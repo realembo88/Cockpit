@@ -55,8 +55,10 @@ OHNE_KONSOLE = sys.stdout is None or sys.stdin is None
 ohne_konsole_absichern()
 
 HIER = Path(__file__).resolve().parent
-CONFIG_DATEI = HIER / "hue_config.json"
-LOG_DATEI = HIER / "klima.log"
+# Auf dem Raspberry Pi liegen Zugangsdaten getrennt vom Programm (COCKPIT_ORDNER, siehe pi/install.sh)
+ORDNER = Path(os.environ.get("COCKPIT_ORDNER") or HIER)
+CONFIG_DATEI = ORDNER / "hue_config.json"
+LOG_DATEI = ORDNER / "klima.log"
 DATEI = "klima.json"           # im Daten-Repo
 STANDARD_REPO = "realembo88/cockpit-daten"
 SUCHE_URL = "https://discovery.meethue.com/"   # Philips: IP-Adressen der Bridges im eigenen Heimnetz
@@ -76,6 +78,8 @@ def log(text):
         print(text)
     except Exception:
         pass
+    if os.environ.get("COCKPIT_ORDNER"):   # Pi: das Systemprotokoll (journalctl) reicht, schont die Speicherkarte
+        return
     try:
         alt = LOG_DATEI.read_text(encoding="utf-8").splitlines() if LOG_DATEI.exists() else []
         LOG_DATEI.write_text("\n".join((alt + [zeile])[-300:]) + "\n", encoding="utf-8")
@@ -278,7 +282,7 @@ def alle_lesen(cfg):
 
 # ---------------------------------------------------------------- GitHub (privates Daten-Repo)
 def token_lesen():
-    t = os.environ.get("COCKPIT_KLIMA_TOKEN", "").strip()
+    t = (os.environ.get("COCKPIT_KLIMA_TOKEN") or os.environ.get("COCKPIT_TOKEN") or "").strip()
     if t or os.name != "nt":
         return t
     try:  # unter der Aufgabenplanung fehlt eine frisch gesetzte Variable manchmal in os.environ
@@ -350,7 +354,7 @@ def zusammenfuehren(datei, werte, jetzt=None, lampen=None, gelesen=None):
             if v:
                 tage.setdefault(t, {})[sid] = [min(v), max(v), round(sum(v) / len(v), 1)]
         del stunden[t]
-    d.update({"sensoren": sensoren, "werte": stunden, "tage": tage, "stand": ms})
+    d.update({"sensoren": sensoren, "werte": stunden, "tage": tage, "stand": ms, "quelle": os.environ.get("COCKPIT_QUELLE") or "pc"})
     if lampen is not None:   # Lichtstatus: nur der aktuelle Stand; Lampen nicht erreichter Bridges bleiben vom letzten Mal
         alt = [l for l in ((d.get("licht") or {}).get("lampen") or []) if l.get("bridge") not in (gelesen or [])]
         d["licht"] = {"stand": ms, "lampen": alt + lampen}

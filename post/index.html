@@ -120,8 +120,8 @@ function render(){
 }
 /* Stand und Postfach-Auswahl */
 function kopf(){if(!data.stand)return "";var j=jetzt(),alt=j-data.stand>30*60e3,z=P.zahlen(data);
-  var h='<div class="st"><span>Abgleich vom PC: <b class="'+(alt?"alt":"")+'">'+P.vor(data.stand,j)+"</b>"+(alt?" – PC aus? Aufgabe „Cockpit Post“ prüfen":"")+"</span>"+
-    (z.wartend?"<span>⏳ <b>"+z.wartend+"</b> Mail"+(z.wartend>1?"s":"")+" warten auf den PC</span>":"")+"</div>";
+  var h='<div class="st"><span>Abgleich vom '+P.geraet(data)+': <b class="'+(alt?"alt":"")+'">'+P.vor(data.stand,j)+"</b>"+(alt?(data.quelle==="pi"?" – läuft der Raspberry Pi?":" – PC aus? Aufgabe „Cockpit Post“ prüfen"):"")+"</span>"+
+    (z.wartend?"<span>⏳ <b>"+z.wartend+"</b> Mail"+(z.wartend>1?"s":"")+" warten auf den "+P.geraet(data)+"</span>":"")+"</div>";
   var ks=Object.keys(data.konten);if(ks.length<1)return h;
   h+='<div class="kk"><button class="'+(st.k?"":"on")+'" onclick="PO.k(\'\')">Alle <b>'+z.ung+"</b></button>"+ks.map(function(k){var x=data.konten[k];
     return '<button class="'+(st.k===k?"on":"")+(x.fehler?" rot":"")+'" onclick="PO.k(\''+esc(k)+'\')" title="'+esc(x.fehler||x.adr||"")+'">'+(x.fehler?"⚠ ":"")+esc(x.name||k)+" <b>"+(+x.ungelesen||0)+"</b></button>";}).join("")+"</div>";
@@ -160,8 +160,8 @@ function wartePanel(){var ids=Object.keys(data.auftraege).sort(function(a,b){ret
   var w=ids.filter(function(a){var z=P.zustand(data,a);return z==="wartet"||z==="laeuft";}),f=ids.filter(function(a){return P.zustand(data,a)==="fertig";}).slice(0,6);
   if(!w.length&&!f.length)return "";
   var h='<div class="panel">';
-  if(w.length)h+="<h3>⏳ Wartet auf den PC</h3>"+w.map(function(aid){var a=data.auftraege[aid],x=A[a.aktion]||{};
-    return '<div class="au"><span>'+x.ic+'</span><div class="tx">'+(a.n||(a.mails||[]).length)+" Mail"+((a.n||0)===1?"":"s")+" "+esc(x.lang||a.aktion)+"<small>"+P.vor(a.t,jetzt())+(P.zustand(data,aid)==="laeuft"?" · teilweise erledigt":" · spätestens 5 Min. nach dem nächsten PC-Lauf")+"</small></div>"+
+  if(w.length)h+="<h3>⏳ Wartet auf den "+P.geraet(data)+"</h3>"+w.map(function(aid){var a=data.auftraege[aid],x=A[a.aktion]||{};
+    return '<div class="au"><span>'+x.ic+'</span><div class="tx">'+(a.n||(a.mails||[]).length)+" Mail"+((a.n||0)===1?"":"s")+" "+esc(x.lang||a.aktion)+"<small>"+P.vor(a.t,jetzt())+(P.zustand(data,aid)==="laeuft"?" · teilweise erledigt":" · spätestens 5 Min. nach dem nächsten Lauf")+"</small></div>"+
       (P.zustand(data,aid)==="wartet"?'<button class="ab" onclick="PO.storno(\''+aid+'\')">Stornieren</button>':"")+"</div>";}).join("");
   if(f.length)h+='<details'+(w.length?"":" open")+' style="margin-top:'+(w.length?"10":"0")+'px"><summary class="small muted" style="cursor:pointer">Zuletzt erledigt</summary>'+f.map(function(aid){var a=data.auftraege[aid],e=data.erledigt[aid]||{},x=A[a.aktion]||{};
     return '<div class="au"><span>'+x.ic+'</span><div class="tx">'+(+e.ok||0)+" von "+(a.n||(a.mails||[]).length)+" "+esc(x.lang||a.aktion)+"<small>"+P.vor(e.t||a.t,jetzt())+"</small>"+
@@ -200,7 +200,7 @@ function vProtokoll(){var l=data.protokoll.filter(function(p){return !st.k||p.k=
 
 /* ---------- Einrichtung ---------- */
 function vEinrichtung(){var w="../dokumente/werkzeug/",ok=!!data.stand;
-  var h='<div class="panel"><h3>✉️ Post – läuft von selbst am PC</h3><div class="note">Ein Skript auf deinem PC meldet sich alle 5 Minuten per IMAP bei deinen Postfächern an, erledigt die Aufträge von hier, wendet deine Regeln an und schreibt Absender und Betreff der ungelesenen Mails ins private Daten-Repo. Passwörter bleiben in der Windows-Anmeldeinformationsverwaltung, Mailtexte verlassen den PC nie.</div>'+
+  var h=(data.quelle==="pi"?'<div class="panel"><h3>✉️ Post – läuft auf dem Raspberry Pi</h3><div class="note">Der Abgleich läuft dort alle 5 Minuten, zuletzt '+P.vor(data.stand,jetzt())+(data.fehler.length?' · <span style="color:#f87171">'+data.fehler.map(esc).join("; ")+"</span>":" · ohne Fehler")+'. Der Claude-Connector bleibt am PC. Die Anleitung unten gilt nur noch dafür. Die Aufgabe „Cockpit Post“ am PC muss abgeschaltet bleiben.</div></div>':"")+'<div class="panel"><h3>✉️ Post – Einrichtung am PC</h3><div class="note">Ein Skript auf deinem PC meldet sich alle 5 Minuten per IMAP bei deinen Postfächern an, erledigt die Aufträge von hier, wendet deine Regeln an und schreibt Absender und Betreff der ungelesenen Mails ins private Daten-Repo. Passwörter bleiben in der Windows-Anmeldeinformationsverwaltung, Mailtexte verlassen den PC nie.</div>'+
     '<div class="step"><div class="n">1</div><div class="t">Beide Dateien in denselben Ordner wie <code>cockpit_klima.py</code> legen:<div><a class="dl" href="'+w+'cockpit_post.py" download>⬇ cockpit_post.py</a><a class="dl" href="'+w+'Cockpit-Post-einrichten.bat" download>⬇ Cockpit-Post-einrichten.bat</a><br>Chrome warnt bei .bat-Dateien – „Behalten“ wählen.</div></div></div>'+
     '<div class="step"><div class="n">2</div><div class="t">Postfächer vorbereiten:<div>• <b>GMX</b>: Einstellungen → POP3/IMAP Abruf → „POP3 und IMAP Zugriff erlauben“.<br>• <b>Gmail</b>: Google-Konto → Sicherheit → App-Passwörter (braucht die Bestätigung in zwei Schritten). Das normale Passwort funktioniert nicht.<br>• <b>Strato</b>: nichts zu tun, Server <code>imap.strato.de</code>.</div></div></div>'+
     '<div class="step"><div class="n">3</div><div class="t">In dem Ordner eine Eingabeaufforderung öffnen und <code>python cockpit_post.py --einrichten</code> starten.<div>Fragt Adressen und Passwörter ab (Eingabe unsichtbar) und prüft am Ende jedes Postfach. Später jederzeit: <code>python cockpit_post.py --test</code>.</div></div></div>'+
@@ -223,7 +223,7 @@ function abmeldenMit(ids){var je={},rest=[];ids.forEach(function(id){var m=mailV
   if(m.ek&&(!je[m.a]||(m.d||"")>(je[m.a].d||"")))je[m.a]=m;});
   var ab=Object.keys(je).map(function(a){return je[a].id;});ids.forEach(function(id){if(ab.indexOf(id)<0)rest.push(id);});
   return {ab:ab,rest:rest,absender:Object.keys(je)};}
-function fertig(n,text){try{window.scrollTo(0,0);}catch(e){}st.sel={};st.msg={t:n+" Mail"+(n===1?"":"s")+" "+text+" – der PC erledigt das beim nächsten Abgleich (alle 5 Min.)."};render();}
+function fertig(n,text){try{window.scrollTo(0,0);}catch(e){}st.sel={};st.msg={t:n+" Mail"+(n===1?"":"s")+" "+text+" – der "+P.geraet(data)+" erledigt das beim nächsten Abgleich (alle 5 Min.)."};render();}
 
 window.PO={
   tab:function(t){st.tab=t;st.sel={};try{history.replaceState(null,"",t==="ungelesen"?location.pathname:"#"+t);}catch(e){}render();},

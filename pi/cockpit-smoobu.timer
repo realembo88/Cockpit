@@ -1,0 +1,10 @@
+[Unit]
+Description=Cockpit: Smoobu zweimal täglich
+
+[Timer]
+OnCalendar=*-*-* 06,18:20
+Persistent=true
+Unit=cockpit-dienst@smoobu.service
+
+[Install]
+WantedBy=timers.target

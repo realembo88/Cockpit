@@ -1,0 +1,19 @@
+[Unit]
+Description=Cockpit: %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=cockpit-dienste
+ExecStart=/usr/bin/python3 /opt/cockpit-dienste/cockpit_%i.py --aufgabe
+Environment=TZ=Europe/Berlin COCKPIT_ORDNER=/var/lib/cockpit-dienste COCKPIT_QUELLE=pi PYTHONUNBUFFERED=1
+EnvironmentFile=/etc/cockpit-energie.env
+TimeoutStartSec=280
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/cockpit-dienste
+UMask=0077
