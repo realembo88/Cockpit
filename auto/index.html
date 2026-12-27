@@ -61,7 +61,7 @@ var blank=AUTO.blank,norm=AUTO.norm,merge=AUTO.merge;
 C.registerMerge("auto",merge);
 
 var data=norm(C.getLocal(AREA,blank));
-var st={car:"corsa",tab:"uebersicht",flash:null,form:null,setup:false,startInput:""};
+var st={car:AUTO.vorhanden(data)[0]||"corsa",tab:"uebersicht",flash:null,form:null,setup:false,startInput:""};
 
 function car(){return CARS[st.car];} function cd(){return data[st.car];}
 function blankForm(){var c=cd();return {date:C.today(),odo:"",fill:"",price:String(c.lastPrice!=null?c.lastPrice:car().defPrice).replace(".",","),note:""};}
@@ -83,13 +83,16 @@ function render(){
   var k=car();
   document.getElementById("top").innerHTML=C.topbar({title:"Auto",icon:"🚗",sub:k.name,accent:k.accent,accent2:k.accent2});
   C.paintStatus();
-  document.getElementById("cars").innerHTML=Object.keys(CARS).map(function(id){var c=CARS[id];
+  document.getElementById("cars").innerHTML=Object.keys(CARS).filter(function(id){return !AUTO.verkauft(data,id)||id===st.car;}).map(function(id){var c=CARS[id];
     return '<button class="'+(st.car===id?"on":"")+'" style="'+(st.car===id?"background:"+c.accent+";border-color:"+c.accent:"")+'" onclick="A.car(\''+id+'\')">'+c.icon+" "+c.short+"</button>";}).join("");
   var tabs=[["uebersicht","📊 Übersicht"],["eintrag","＋ Eintrag"],["logbuch","📋 Logbuch"],["fahrzeug","🔧 Fahrzeug"+(faelligN(st.car)?" ("+faelligN(st.car)+")":"")],["vergleich","💰 Vergleich"],["daten","💾 Daten"]];
   document.getElementById("tabs").innerHTML=tabs.map(function(t){return '<button class="tab'+(st.tab===t[0]?" on":"")+'" onclick="A.tab(\''+t[0]+'\')">'+t[1]+"</button>";}).join("");
   var h="";
   if(st.flash)h+='<div class="flash'+(st.flash.warn?" warn":"")+'">'+C.esc(st.flash.t)+"</div>";
-  var needSetup=cd().startOdo==null||st.setup;
+  var weg=AUTO.verkauft(data,st.car);
+  if(weg&&st.tab!=="vergleich"&&st.tab!=="daten")h+='<div class="panel" style="border-color:#94a3b866"><b>🏁 '+k.short+" verkauft"+(weg.am?" am "+AUTO.de(weg.am):"")+'</b><div class="small muted" style="margin:6px 0 10px">Keine Termine und Hinweise mehr. Alle Daten sind noch da.</div>'+
+    '<div class="fz-lbl">Verkauft am (optional)</div><input class="fz-inp" type="date" value="'+C.esc(weg.am||"")+'" max="'+C.today()+'" onchange="A.wegAm(this.value)"><div class="fz-acts"><button class="fz-mini" onclick="A.zurueck()">↩ Doch wieder aufnehmen</button></div></div>';
+  var needSetup=!weg&&(cd().startOdo==null||st.setup);
   if(needSetup&&(st.tab==="uebersicht"||st.tab==="eintrag"))h+=viewSetup();
   h+=({uebersicht:viewDash,eintrag:viewAdd,logbuch:viewLog,fahrzeug:viewFz,vergleich:viewCompare,daten:viewData}[st.tab])();
   document.getElementById("main").innerHTML=h;
@@ -171,7 +174,7 @@ function jsq(x){return String(x==null?"":x).replace(/\\/g,"\\\\").replace(/'/g,"
 function wann(n){return n<0?(n===-1?"seit gestern":"seit "+(-n)+" Tagen"):n===0?"heute":n===1?"morgen":"in "+n+" Tagen";}
 function faelligN(fz){try{return AUTO.termine(data,C.today()).filter(function(e){return e.faellig&&e.fz===fz;}).length;}catch(x){return 0;}}
 /* Standard-Termine einmalig je Fahrzeug anlegen (gelöschte bleiben weg) */
-function sichern(){if(AUTO.standard(data,st.car,C.today()))persist();}
+function sichern(){if(!AUTO.verkauft(data,st.car)&&AUTO.standard(data,st.car,C.today()))persist();}
 function chip(v,L){if(v.aus)return '<span class="fz-when grau">pausiert</span>';
   if(L.n==null&&L.kr==null)return '<span class="fz-when">Datum fehlt</span>';
   if(L.ueber)return '<span class="fz-when rot">'+(L.n!=null&&L.n<0?wann(L.n):"km erreicht")+"</span>";
@@ -221,6 +224,7 @@ function viewFz(){var k=car(),fz=st.car,s=AUTO.stamm(data,fz),idx=docIdx(),t=C.t
       kv("Kilometerstand",ka?C.int(ka)+" km":"–")+(s.reifenS?kv("Sommerreifen",C.esc(s.reifenS)):"")+(s.reifenW?kv("Winterreifen",C.esc(s.reifenW)):"")+(s.lager?kv("Reifen bei",C.esc(s.lager)):"")+(s.notiz?kv("Notiz",C.esc(s.notiz)):"")+
       (!s.kennzeichen?kzVorschlag(fz,idx):"")+'<div class="fz-acts"><button class="fz-mini" onclick="A.stEdit(true)">✏️ Stammdaten bearbeiten</button></div>';}
   h+="</div>";
+  if(!AUTO.verkauft(data,fz))h+='<div class="panel"><h3>🏁 Fahrzeug verkauft?</h3><div class="fz-note">Der '+k.short+' verschwindet dann aus der Auswahl und erinnert nicht mehr. Einträge und Dokumente bleiben erhalten, rückgängig geht jederzeit unter „Daten“.</div><div class="fz-acts"><button class="fz-mini" onclick="A.weg()">Als verkauft markieren</button></div></div>';
   /* Dokumente */
   var docs=AUTO.docMatch(data,fz,idx),nIgn=Object.keys(s.ign||{}).filter(function(x){return x.indexOf("doc:")===0;}).length,zeig=st.alleDocs?docs:docs.slice(0,6);
   h+='<div class="panel"><h3>📂 Dokumente ('+docs.length+")</h3>"+(!window.DOKS||!idx.length?'<div class="fz-note">Noch kein Dokumenten-Index – unter <a href="../dokumente/index.html" style="color:#38bdf8">Dokumente</a> am PC einrichten.</div>':
@@ -269,6 +273,8 @@ function kv(l,v){return '<div class="kv"><span>'+l+"</span><span>"+v+"</span></d
 
 function viewData(){var anz=Object.keys(CARS).map(function(id){var k=CARS[id];return '<b style="color:'+k.accent+'">'+data[id].entries.length+"</b> "+k.short;}).join(", ");
   return '<div class="panel"><h3>💾 Daten</h3><div class="small muted" style="margin-bottom:14px">Gespeicherte Einträge: '+anz+'. '+(C.configured()?"Synchronisiert automatisch mit GitHub.":'Nur lokal – <a href="../einstellungen.html">Sync einrichten</a>.')+"</div>"+
+    (function(){var w=AUTO.IDS.filter(function(id){return AUTO.verkauft(data,id);});return w.length?'<b class="small">Verkaufte Fahrzeuge</b><div style="margin:4px 0 16px">'+w.map(function(id){var v=AUTO.verkauft(data,id);
+      return '<div class="fz-row"><div class="l"><b>🏁 '+CARS[id].name+'</b><div class="s">'+(v.am?"verkauft am "+AUTO.de(v.am):"ohne Verkaufsdatum")+'</div></div><div class="fz-acts" style="margin-top:0"><button class="fz-mini" onclick="A.zeig(\''+id+'\')">Ansehen</button></div></div>';}).join("")+"</div>":"";})()+
     '<div class="row2" style="margin-bottom:18px"><button class="btn" onclick="A.exp()">⬇ Export (JSON)</button></div>'+
     '<b class="small">Import</b><div class="small muted" style="margin:4px 0 8px">Auch Exporte aus dem alten Auto-Tracker werden erkannt. Einträge werden mit den vorhandenen <b>zusammengeführt</b>, doppelte nicht zweimal übernommen.</div>'+
     '<textarea class="ta" id="imp" placeholder="JSON hier einfügen…"></textarea><div class="row2" style="margin-top:10px"><button class="btn" style="background:#00c853" onclick="A.imp()">✓ Importieren</button><label class="btn ghost" style="text-align:center;cursor:pointer">📁 Datei…<input type="file" accept=".json,application/json" style="display:none" onchange="A.impFile(this)"></label></div></div>';
@@ -281,6 +287,10 @@ function applyImport(raw){var d;try{d=JSON.parse(raw);}catch(e){flash("⚠ Kein 
   data=merge(data,norm(im),1,0);persist();st.tab="uebersicht";st.form=blankForm();flash("Importiert ✓");}
 
 window.A={
+  weg:function(){if(!confirm(car().name+" als verkauft markieren?"))return;var s=AUTO.stamm(data,st.car);s.weg={am:C.today()};s.t=Date.now();persist();render();window.scrollTo(0,0);},
+  wegAm:function(v){var s=AUTO.stamm(data,st.car);s.weg={am:v||""};s.t=Date.now();persist();render();},
+  zurueck:function(){var s=AUTO.stamm(data,st.car);delete s.weg;s.t=Date.now();persist();flash(car().short+" wieder aufgenommen ✓");},
+  zeig:function(id){st.car=id;st.tab="fahrzeug";render();window.scrollTo(0,0);},
   car:function(id){st.car=id;st.setup=false;st.form=blankForm();st.erl=null;st.edit=null;st.stEdit=false;if(st.tab==="daten"||st.tab==="vergleich")st.tab="uebersicht";if(st.tab==="fahrzeug")sichern();render();},
   tab:function(t){st.tab=t;if(t==="fahrzeug")sichern();render();},
   vy:function(y){st.vy=y;render();},

@@ -3,6 +3,8 @@
    Zu jeder Version gehört auf GitHub die Markierung v<Nummer>. Der Verlauf ist öffentlich: nichts Privates hineinschreiben.
    pi: So neu müssen die Dienste auf dem Raspberry Pi mindestens sein. tun: was von Hand zu erledigen ist. */
 window.VERSIONEN=[
+  {v:"3.2",d:"2026-12-27",t:"Fahrzeuge als verkauft markieren",neu:[
+    "Auto: Ein verkauftes Fahrzeug verschwindet aus der Auswahl und erinnert nicht mehr, seine Daten bleiben erhalten"]},
   {v:"3.1",d:"2026-12-26",t:"Preise automatisch nach Smoobu",pi:"3.1",tun:"Raspberry Pi: Einrichtungsbefehl einmal ausführen",neu:[
     "Ferienwohnung: Der Raspberry Pi kann Preise nach deinen Regeln in Smoobu setzen, mit Test, Protokoll, Ausschalter und Rückweg zum Grundpreis",
     "Einstellungen: Versionsnummer und „Was ist neu“"]},

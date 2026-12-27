@@ -269,7 +269,7 @@ def kfz_termine(a, t):
         return out
     for v in aktiv(a.get("termine")):
         fz = v.get("fz")
-        if v.get("aus") or fz not in KFZ_NAMEN:
+        if v.get("aus") or fz not in KFZ_NAMEN or ((a.get("stamm") or {}).get(fz) or {}).get("weg"):
             continue
         name, vl0 = KFZ_ARTEN.get(v.get("art"), (v.get("art") or "Termin", 14))
         if v.get("art") == "frei" and v.get("name"):

@@ -61,6 +61,9 @@ function merge(l,r,lU,rU){
   out.stamm=byT(l.stamm,r.stamm);out.termine=byT(l.termine,r.termine);
   return out;
 }
+/* Verkaufte Fahrzeuge: stamm[fz].weg = {am:"JJJJ-MM-TT"|""}. Einträge, Termine und Dokumente bleiben erhalten, es erinnert nur nichts mehr. */
+function verkauft(x,fz){var s=((x||{}).stamm||{})[fz];return s&&s.weg?s.weg:null;}
+function vorhanden(x){return IDS.filter(function(k){return !verkauft(x,k);});}
 function aktiv(o){return Object.keys(o||{}).map(function(k){return o[k];}).filter(function(x){return x&&!x.del;});}
 var REIHE=Object.keys(ARTEN);
 function termineVon(x,fz){return aktiv(norm(x).termine).filter(function(t){return t.fz===fz;}).sort(function(a,b){return REIHE.indexOf(a.art)-REIHE.indexOf(b.art)||String(a.id).localeCompare(String(b.id));});}
@@ -88,7 +91,7 @@ function lage(x,v,t){t=t||heute();var A=ARTEN[v.art]||{},kr=kmRest(x,v),n=v.datu
 function kmTxt(kr){return kr>=0?"noch "+Math.round(kr).toLocaleString("de-DE")+" km":Math.round(-kr).toLocaleString("de-DE")+" km drüber";}
 /* Einträge für die Sammelliste (Startseite, Verträge & Fristen, Wochenvorschau) */
 function termine(x,t){t=t||heute();var out=[];if(!x)return out;x=norm(x);
-  aktiv(x.termine).forEach(function(v){if(v.aus||!FZ[v.fz])return;var L=lage(x,v,t);if(L.n==null&&!L.kmF)return;
+  aktiv(x.termine).forEach(function(v){if(v.aus||!FZ[v.fz]||verkauft(x,v.fz))return;var L=lage(x,v,t);if(L.n==null&&!L.kmF)return;
     var info=[v.letzteAm?"zuletzt "+de(v.letzteAm):"",L.kr!=null?kmTxt(L.kr):"",v.notiz||""].filter(Boolean).join(" · ");
     /* nur per km fällig: als heute fällig einsortieren */
     var dat=L.datF||L.n==null?(v.datum||t):(L.kmF?t:v.datum),n=L.n==null||(!L.datF&&L.kmF)?0:L.n;
@@ -166,7 +169,7 @@ function monate(c){var out={},e=((c&&c.entries)||[]).filter(function(x){return x
     for(var t=1;t<=tg;t++){var dd=iso(new Date(d(prev.date).getTime()+t*DAY));m(dd.slice(0,7)).km+=km/tg;}});
   Object.keys(out).forEach(function(k){var o=out[k];o.km=Math.round(o.km*10)/10;o.fill=Math.round(o.fill*100)/100;o.cost=Math.round(o.cost*100)/100;});
   return out;}
-return {FZ:FZ,IDS:IDS,monate:monate,ARTEN:ARTEN,KM_VORLAUF:KM_VORLAUF,heute:heute,tage:tage,plusM:plusM,de:de,parse:parse,blank:blank,norm:norm,merge:merge,aktiv:aktiv,
+return {FZ:FZ,IDS:IDS,verkauft:verkauft,vorhanden:vorhanden,monate:monate,ARTEN:ARTEN,KM_VORLAUF:KM_VORLAUF,heute:heute,tage:tage,plusM:plusM,de:de,parse:parse,blank:blank,norm:norm,merge:merge,aktiv:aktiv,
   termineVon:termineVon,stamm:stamm,kmAktuell:kmAktuell,standard:standard,neuFrei:neuFrei,erledigt:erledigt,kmRest:kmRest,name:name,titel:titel,lage:lage,kmTxt:kmTxt,
   termine:termine,naechster:naechster,docMatch:docMatch,fahrzeugVon:fahrzeugVon,kennzeichenVorschlag:kennzeichenVorschlag,kennzeichenFrei:kennzeichenFrei,vorschlaege:vorschlaege,uebernehmen:uebernehmen,reifenArt:reifenArt};
 })();
