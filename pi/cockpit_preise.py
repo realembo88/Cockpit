@@ -16,8 +16,8 @@ import math
 import os
 from datetime import date, timedelta
 
-VERSION = "3.1"
-STD = {"min": None, "max": None, "wt": [[28, 10], [14, 15], [7, 20]], "we": [[14, 10], [7, 15]], "ft": 15, "gw": 15, "sf": 10, "termine": [], "grundNeu": 0}
+VERSION = "3.3"
+STD = {"min": None, "minWe": None, "max": None, "wt": [[28, 10], [14, 15], [7, 20]], "we": [[14, 10], [7, 15]], "ft": 15, "gw": 15, "sf": 10, "termine": [], "grundNeu": 0}
 FERN, GEFRAGT = 28, 0.75
 # Schulferien Bayern wie in ferienwohnung/preise.js (SF)
 SF = [("Weihnachtsferien", "2026-12-24", "2027-01-08"), ("Frühjahrsferien", "2027-02-08", "2027-02-12"), ("Osterferien", "2027-03-22", "2027-04-02"),
@@ -129,6 +129,11 @@ def gefragt(belegt, heute):
     return {m: b / n >= GEFRAGT for m, (n, b) in o.items()}
 
 
+def mindest(r, s):
+    """Mindestpreis der Nacht: Fr und Sa eigener Wert, sonst der allgemeine (So bis Do)"""
+    return r["minWe"] if wochenende(s) and r["minWe"] else r["min"]
+
+
 def stufe(stufen, tage):
     o = None
     for x in stufen or []:
@@ -159,8 +164,9 @@ def soll(s, g, r, heute, gm):
     ziel = math.floor(g * (1 + pz / 100) + 0.5)
     if pz > 0 and r["max"]:
         ziel = max(g, min(ziel, r["max"]))
-    if r["min"] and ziel < r["min"]:
-        ziel, gr = r["min"], gr + ", bis Mindestpreis"
+    mi = mindest(r, s)
+    if mi and ziel < mi:
+        ziel, gr = mi, gr + ", bis Mindestpreis"
     return ziel, gr
 
 
@@ -172,7 +178,7 @@ def regeln(roh):
     """Regeln aus dem Daten-Repo, streng geprüft: Unsinn schaltet die Übertragung ab statt falsche Preise zu setzen."""
     r = {k: (roh or {}).get(k, v) for k, v in STD.items()}
     ist = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
-    ok = all(ist(r[k]) and 0 <= r[k] <= 100 for k in ("ft", "gw", "sf")) and all(r[k] is None or (ist(r[k]) and r[k] > 0) for k in ("min", "max"))
+    ok = all(ist(r[k]) and 0 <= r[k] <= 100 for k in ("ft", "gw", "sf")) and all(r[k] is None or (ist(r[k]) and r[k] > 0) for k in ("min", "minWe", "max"))
     ok = ok and all(isinstance(r[k], list) and all(isinstance(x, list) and len(x) == 2 and ist(x[0]) and ist(x[1]) and 0 <= x[1] <= 90 for x in r[k]) for k in ("wt", "we"))
     ok = ok and all(isinstance(t, dict) and len(str(t.get("von"))) == 10 and len(str(t.get("bis"))) == 10 and ist(t.get("pz")) and 0 <= t["pz"] <= 100 for t in r["termine"] or [])
     return r if ok else None
@@ -208,7 +214,7 @@ def planen(tage, alt, modus, nacht, r, belegt, heute, gemerkt):
                 plan.append((s, p, g, "zurück zum Grundpreis"))
         elif modus == "an" or (modus == "test" and s == nacht):
             z, gr = soll(s, g, r, heute, gm)
-            if z != p and z >= r["min"] and z <= max(2 * g, r["min"]):
+            if z != p and z >= mindest(r, s) and z <= max(2 * g, mindest(r, s)):
                 plan.append((s, p, z, gr))
     return plan, gesetzt, hand
 

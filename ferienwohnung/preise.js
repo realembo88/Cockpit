@@ -4,7 +4,7 @@
    schon übernommener Nachlass am nächsten Tag noch einmal abgezogen. */
 (function(){
 "use strict";
-var STD={min:null,max:null,wt:[[28,10],[14,15],[7,20]],we:[[14,10],[7,15]],ft:15,gw:15,sf:10,termine:[],grundNeu:0,t:0},FERN=28,GEFRAGT=0.75;
+var STD={min:null,minWe:null,max:null,wt:[[28,10],[14,15],[7,20]],we:[[14,10],[7,15]],ft:15,gw:15,sf:10,termine:[],grundNeu:0,t:0},FERN=28,GEFRAGT=0.75;
 function p2(n){return ("0"+n).slice(-2);}
 function iso(d){return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate());}
 function dt(s){return new Date(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10),12);}
@@ -36,6 +36,8 @@ function wochenende(s){var w=dt(s).getDay();return w===5||w===6;}
 function gefragteMonate(belegt,heute){var o={},i,s,m;for(i=1;i<=730;i++){s=plus(heute,-i);if(!wochenende(s))continue;m=+s.slice(5,7);o[m]=o[m]||{n:0,b:0};o[m].n++;if(belegt[s])o[m].b++;}
   Object.keys(o).forEach(function(k){o[k].q=o[k].b/o[k].n;});return o;}
 function belegung(buchungen){var o={};(buchungen||[]).forEach(function(b){for(var s=b.arr,i=0;s<b.dep&&i<400;i++,s=plus(s,1))o[s]=1;});return o;}
+/* Mindestpreis der Nacht: Fr und Sa eigener Wert, sonst der allgemeine (So bis Do) */
+function mindest(r,s){return wochenende(s)&&r.minWe?r.minWe:r.min;}
 /* höchste Stufe, deren Frist schon erreicht ist: [[Tage vorher, %], …] */
 function stufe(st,tage){var o=null;(st||[]).forEach(function(x){if(+x[1]>0&&tage<=+x[0]&&(!o||+x[0]<+o[0]))o=x;});return o;}
 /* Eine Nacht bewerten */
@@ -55,10 +57,11 @@ function nacht(s,t,r,heute,gm,grundAlt,eigen,hand){
   }
   var ziel=Math.floor(g*(1+pz/100)+0.5);
   if(pz>0&&r.max)ziel=Math.max(g,Math.min(ziel,r.max));
-  if(r.min&&ziel<r.min){ziel=r.min;gr=pz<0&&p>r.min?gr+", bis Mindestpreis":p<r.min?"unter Mindestpreis":gr;}
+  var mi=mindest(r,s);
+  if(mi&&ziel<mi){ziel=mi;gr=pz<0&&p>mi?gr+", bis Mindestpreis":p<mi?"unter Mindestpreis":gr;}
   o.soll=ziel;if(hand)return o;
   if(eigen&&ziel!==p){o.ziel=ziel;o.art=ziel<p?"runter":"rauf";o.grund=gr||"Grundpreis";return o;}
-  if((pz<0&&ziel<p)||(pz>0&&ziel>p)||(r.min&&p<r.min)){o.ziel=ziel;o.art=ziel<p?"runter":"rauf";o.grund=gr;}
+  if((pz<0&&ziel<p)||(pz>0&&ziel>p)||(mi&&p<mi)){o.ziel=ziel;o.art=ziel<p?"runter":"rauf";o.grund=gr;}
   return o;}
 /* Gesperrte Zeiträume: in Smoobu nicht verfügbar, aber ohne Buchung. puffer = einzelne Nacht direkt vor oder nach einer Buchung */
 function sperren(tg,bel,heute){var o=[],c=null;Object.keys(tg||{}).sort().forEach(function(s){if(s<heute||tg[s][2]||bel[s]){c=null;return;}

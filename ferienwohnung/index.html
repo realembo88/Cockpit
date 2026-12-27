@@ -294,7 +294,7 @@ function vSperren(l){if(!l.length)return "";var pu=l.filter(function(x){return x
 function vRegeln(){var r=FEWOP.regeln(data.regeln);
   function s3(k,l){return '<div class="small" style="color:#fff;margin:12px 0 6px">'+l+"</div>"+[0,1,2].map(function(i){var x=(r[k]||[])[i]||["",""];return '<div class="stf"><span><input id="r_'+k+i+'t" inputmode="numeric" aria-label="Tage vorher" value="'+C.esc(x[0])+'"> Tage vorher</span><span>− <input id="r_'+k+i+'p" inputmode="numeric" aria-label="Nachlass in Prozent" value="'+C.esc(x[1])+'"> %</span></div>';}).join("");}
   function ei(k,l,u){return '<div class="field"><label>'+l+'</label><input id="r_'+k+'" inputmode="decimal" value="'+(r[k]==null?"":C.esc(String(r[k]).replace(".",",")))+'">'+(u?'<div class="note">'+u+"</div>":"")+"</div>";}
-  return '<div class="panel"><h3>Regeln</h3><div class="row2">'+ei("min","Mindestpreis pro Nacht (€)")+ei("max","Höchstpreis (€, optional)")+"</div>"+
+  return '<div class="panel"><h3>Regeln</h3><div class="row2">'+ei("min","Mindestpreis So bis Do (€)")+ei("minWe","Mindestpreis Fr und Sa (€)")+'</div><div class="row2">'+ei("max","Höchstpreis (€, optional)")+"<div></div></div>"+
     s3("wt","Unter der Woche noch frei (So bis Do)")+s3("we","Wochenende noch frei (Fr, Sa, Feiertage)")+
     '<div class="row2" style="margin-top:14px">'+ei("ft","Feiertage + %")+ei("gw","Gefragte Wochenenden + %")+'</div><div class="row2">'+ei("sf","Schulferien Bayern + %")+'<div></div></div><div class="note" style="margin-bottom:12px">Aufschläge gelten für Nächte, die mehr als '+FEWOP.FERN+" Tage entfernt sind. Treffen mehrere zu, gilt der höchste. Gefragt ist ein Wochenende, wenn in diesem Kalendermonat zuletzt mindestens 75 % der Freitag- und Samstagnächte belegt waren.</div>"+
     '<button class="btn" onclick="FW.regeln()">Regeln speichern</button></div>'+
@@ -324,10 +324,10 @@ window.FW={
   pmon:function(d){var a=st.pm||C.today().slice(0,7),x=new Date(+a.slice(0,4),+a.slice(5,7)-1+d,1);st.pm=x.getFullYear()+"-"+("0"+(x.getMonth()+1)).slice(-2);render();},
   regeln:function(){var r=FEWOP.regeln(data.regeln),bad=false;
     function z(id,leer){var e=document.getElementById("r_"+id).value.trim();if(!e)return leer;var n=C.parseNum(e);if(n==null||isNaN(n)||n<0){bad=true;return leer;}return n;}
-    r.min=z("min",null);r.max=z("max",null);r.ft=z("ft",0);r.gw=z("gw",0);r.sf=z("sf",0);
+    r.min=z("min",null);r.minWe=z("minWe",null);r.max=z("max",null);r.ft=z("ft",0);r.gw=z("gw",0);r.sf=z("sf",0);
     ["wt","we"].forEach(function(k){r[k]=[0,1,2].map(function(i){return [z(k+i+"t",null),z(k+i+"p",null)];}).filter(function(x){return x[0]!=null&&x[1]!=null;});if(r[k].some(function(x){return x[1]>90;}))bad=true;});
     if(bad)return alert("Bitte nur Zahlen eintragen, Nachlass höchstens 90 %.");
-    if(r.max&&r.min&&r.max<r.min)return alert("Der Höchstpreis liegt unter dem Mindestpreis.");
+    if(r.max&&(r.max<(r.min||0)||r.max<(r.minWe||0)))return alert("Der Höchstpreis liegt unter dem Mindestpreis.");
     regelnSichern(r,"✓ Regeln gespeichert");},
   termin:function(){function v(i){return document.getElementById("t_"+i).value.trim();}var a=v("von"),b=v("bis")||a,p=C.parseNum(v("pz"));
     if(!v("name")||!a||b<a||!(p>0))return alert("Bitte Name, Zeitraum und Aufschlag ausfüllen.");
@@ -335,8 +335,10 @@ window.FW={
   terminWeg:function(i){var r=FEWOP.regeln(data.regeln);r.termine=r.termine.filter(function(x,j){return j!==i;});regelnSichern(r,"Termin entfernt");},
   auto:function(k){var r=FEWOP.regeln(data.regeln),e=document.getElementById("aNacht"),n=e&&e.value;
     if((k==="test"||k==="an")&&!r.min)return alert("Bitte zuerst unten den Mindestpreis eintragen und speichern.");
+    if((k==="test"||k==="an")&&r.minWe&&preise.version&&parseFloat(preise.version)<3.3)alert("Der Raspberry Pi kennt den eigenen Mindestpreis für Freitag und Samstag noch nicht. Bitte dort danach den Einrichtungsbefehl ausführen.");
+    if(k==="an"&&r.minWe&&!(parseFloat(preise.version)>=3.3))return;
     if(k==="test"&&!confirm("Der Raspberry Pi ändert dann den Preis für "+tagK(n)+" in Smoobu. Portale mit Preisabgleich übernehmen ihn. Fortfahren?"))return;
-    if(k==="an"&&!confirm("Der Raspberry Pi ändert dann zweimal täglich die Preise aller freien Nächte in Smoobu nach deinen Regeln, nie unter "+C.eurRaw(r.min,0)+" pro Nacht. Einschalten?"))return;
+    if(k==="an"&&!confirm("Der Raspberry Pi ändert dann zweimal täglich die Preise aller freien Nächte in Smoobu nach deinen Regeln, nie unter "+C.eurRaw(r.min,0)+(r.minWe?" (Fr und Sa "+C.eurRaw(r.minWe,0)+")":"")+" pro Nacht. Einschalten?"))return;
     if(k==="zurueck"&&!confirm("Alle vom Cockpit gesetzten Preise wieder auf den Grundpreis setzen und die Automatik beenden?"))return;
     r.auto={modus:k,t:Date.now()};if(k==="test")r.auto.nacht=n;regelnSichern(r,k==="aus"?"Automatik ausgeschaltet":"✓ Gespeichert, der Pi übernimmt es beim nächsten Abgleich");},
   grund:function(){var P0=preisDaten();if(P0&&Object.keys(P0.w.gesetzt||{}).length)return alert("Einige Preise sind gerade vom Cockpit gesetzt. Bitte zuerst „Zurück zum Grundpreis“ wählen und den nächsten Abgleich abwarten.");if(!confirm("Die heutigen Smoobu-Preise als neue Grundpreise nehmen? Schon gesenkte Preise zählen dann als normal."))return;var r=FEWOP.regeln(data.regeln);r.grundNeu=Date.now();regelnSichern(r,"✓ Grundpreise zurückgesetzt");},
