@@ -644,7 +644,7 @@ window.D2={
   open:function(id){var e=data.index.filter(function(x){return x.id===id;})[0];if(!e)return;D.oeffnen(e).then(function(){if(st.perm==="prompt")init();},function(err){flash("⚠ "+(err.message||err),true);});}
 };
 document.addEventListener("keydown",function(e){if(e.key==="Escape"&&st.prevName)D2.closePrev();});
-function hashTab(){if(location.hash==="#offen"){st.tab="archiv";st.foffen=true;return true;}if(location.hash==="#arzt"){st.tab="arzt";return true;}return false;}
+function hashTab(){var ht={"#eingang":"eingang","#archiv":"archiv","#einrichtung":"einr"}[location.hash];if(ht){st.tab=ht;return true;}if(location.hash==="#offen"){st.tab="archiv";st.foffen=true;return true;}if(location.hash==="#arzt"){st.tab="arzt";return true;}return false;}
 hashTab();window.addEventListener("hashchange",function(){if(hashTab())render();});
 render();init();
 C.autoPull([AREA,"beihilfe","einkaeufe","zuordnung","finanzen","vertraege","auto","haus","energie"],function(a,d){if(a===AREA)data=norm(d);if(a==="beihilfe")bh=BHI.norm(d);if(a!=="einkaeufe"){st.bz=null;st.op=null;render();}});

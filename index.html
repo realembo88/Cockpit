@@ -138,20 +138,21 @@ function heuteListe(){
   if(window.MEMO){try{MEMO.heute(C.getLocal("memo",null),t).forEach(function(e){add(e.ic,e.txt,e.sub,e.prio,e.href,e.rot,e.haken?e.id:null);});}catch(x){}}
   /* Raumklima: schwache Batterie, Melder offline, keine Messung seit einem Tag */
   if(window.BHI){try{var dk=C.getLocal("dokumente",null)||{};BHI.hinweise(C.getLocal("beihilfe",null),dk.index||[],dk.konfig||null,Date.now()).forEach(function(x){add(x.ic,x.txt,x.sub,x.prio,"dokumente/index.html#arzt",x.rot);});}catch(x){}}
-  if(window.POST){try{POST.hinweise(C.getLocal("post",null),Date.now()).forEach(function(x){add(x.ic,x.txt,x.sub,x.prio,"post/index.html",x.rot);});}catch(x){}}
+  if(window.POST){try{POST.hinweise(C.getLocal("post",null),Date.now()).forEach(function(x){add(x.ic,x.txt,x.sub,x.prio,/kein Abgleich/.test(x.txt)?"einstellungen.html#jobs":"post/index.html",x.rot);});}catch(x){}}
   /* Wächter Datensicherung (PC-Aufgabe „Cockpit Sicherung“, wöchentlich) */
   try{var sg=C.getLocal("sicherung",null),sgT=sg&&+sg.stand;if(!sgT)add("💾","Datensicherung einrichten","Wöchentliche ZIP-Sicherung nach OneDrive – Einstellungen → Hintergrund-Jobs",5,"einstellungen.html#jobs");
     else if((sg.orte||[]).some(function(o){return !o.ok;}))add("💾","Datensicherung: "+(sg.orte[0].ok?"Festplatte":"OneDrive")+" war nicht erreichbar","Der andere Ort wurde gesichert – sicherung.log am PC",7,"einstellungen.html#jobs");
     else if(Date.now()-sgT>9*864e5)add("💾","Datensicherung seit "+Math.round((Date.now()-sgT)/864e5)+" Tagen nicht gelaufen","PC aus oder Aufgabe „Cockpit Sicherung“ prüfen (sicherung.log)",9,"einstellungen.html#jobs",Date.now()-sgT>21*864e5);}catch(x){}
   try{var fp=C.getLocal("fewopreise",null);if(fp&&fp.status&&fp.status.fehler)add("🏡","Preise nicht nach Smoobu übertragen",fp.status.fehler,9,"ferienwohnung/index.html#preise",true);}catch(x){}
   /* Wächter Energie (Pi-Dienst „cockpit-energie“, alle 15 Min.) – erst, wenn er einmal geliefert hat */
-  try{var el=C.getLocal("energielive",null),elT=el&&+el.stand;if(elT&&Date.now()-elT>2*36e5)add("⚡","Energie: seit "+Math.round((Date.now()-elT)/36e5)+" Std. keine Werte vom Pi","Pi oder evcc aus? journalctl -u cockpit-energie",8.5,"energie/index.html",Date.now()-elT>24*36e5);}catch(x){}
+  try{var el=C.getLocal("energielive",null),elT=el&&+el.stand;if(elT&&Date.now()-elT>2*36e5)add("⚡","Energie: seit "+Math.round((Date.now()-elT)/36e5)+" Std. keine Werte vom Pi","Pi oder evcc aus? journalctl -u cockpit-energie",8.5,"einstellungen.html#jobs",Date.now()-elT>24*36e5);}catch(x){}
   /* gestern ungewöhnlich viel Strom im Haus (ohne Wallbox) */
   if(window.ENAW){try{var au=ENAW.auffaellig(C.getLocal("energielive",null),t);if(au&&au.hoch)add("⚡","Hoher Stromverbrauch am "+V.deKurz(au.tag),C.num(au.kwh,1)+" kWh statt sonst etwa "+C.num(au.ueblich,1)+" kWh (ohne Wallbox)",7,"energie/index.html#live");}catch(x){}}
+  var jwOffen=null;
   /* Jahreswechsel: 20.12. bis 31.01., solange etwas offen ist */
   if(window.JW){try{var jh=JW.hinweis(t,{jw:C.getLocal("jahreswechsel",null),energie:C.getLocal("energie",null),auto:C.getLocal("auto",null),finanzen:C.getLocal("finanzen",null),live:C.getLocal("energielive",null),fewo:C.getLocal("ferienwohnung",null),abfall:C.getLocal("abfall",null),sicherung:C.getLocal("sicherung",null)});
-    if(jh)add("🎆",jh.jetzt?"Zähler und Kilometer zum Jahresende ablesen":"Jahreswechsel "+jh.y+" vorbereiten",jh.offen+" von "+jh.alle+" Punkten offen",jh.jetzt?0:4,"jahreswechsel/index.html",jh.jetzt);}catch(x){}}
-  if(window.KLIMA){try{KLIMA.hinweise(KLIMA.norm(C.getLocal("klima",null)),Date.now()).forEach(function(x){add(x.ic,x.txt,x.sub,x.prio,"haus/index.html#klima",x.rot);});}catch(x){}}
+    jwOffen=jh;if(jh)add("🎆",jh.jetzt?"Zähler und Kilometer zum Jahresende ablesen":"Jahreswechsel "+jh.y+" vorbereiten",jh.offen+" von "+jh.alle+" Punkten offen",jh.jetzt?0:4,"jahreswechsel/index.html",jh.jetzt);}catch(x){}}
+  if(window.KLIMA){try{KLIMA.hinweise(KLIMA.norm(C.getLocal("klima",null)),Date.now()).forEach(function(x){add(x.ic,x.txt,x.sub,x.prio,/keine Messung/.test(x.txt)?"einstellungen.html#jobs":"haus/index.html#klima",x.rot);});}catch(x){}}
   /* Notvorrat: Durchsicht etwa halbjährlich (erst, wenn der Bereich genutzt wird) */
   if(window.VORS){try{var vo=C.getLocal("vorsorge",null);if(vo&&vo.durchsicht&&VORS.faellig(vo,t))add("🎒","Notvorrat durchsehen","zuletzt "+V.de(vo.durchsicht)+" · Haltbarkeit prüfen, Wasser tauschen",12,"vorsorge/index.html");}catch(x){}}
   /* Notvorrat: Produkte, die abgelaufen sind oder in den nächsten 30 Tagen ablaufen */
@@ -164,8 +165,15 @@ function heuteListe(){
   if(vt&&fin&&Array.isArray(fin.tx)&&window.FIN){try{FIN.setPartnerMap(fin.pmap,fin.tmap,fin.zmap);fixL=FIN.fixkosten(fin).list;vt=V.norm(vt);
     if(V.preisSync(vt,fixL,t)){vt._summary=V.summary(vt,C.getLocal("haus",null));C.save("vertraege",vt);}
     V.aktiv(vt.vertraege).forEach(function(v){var p=vt.preis[v.id];if(p&&v.fixKey&&V.preisRelevant(v))belegt[v.fixKey+"|"+p.d]=1;});}catch(x){}}
+  /* eingetragene Zählerstände und Druckwerte haken ihre Frist selbst ab */
+  if(vt)try{var vm=V.norm(vt);if(V.messSync(vm,C.getLocal("energie",null),C.getLocal("haus",null),t)){vm._summary=V.summary(vm,C.getLocal("haus",null),C.getLocal("auto",null));C.save("vertraege",vm);}vt=vm;}catch(x){}
+  var zl=[];
   try{V.termine(vt,{haus:C.getLocal("haus",null),kfz:C.getLocal("auto",null),t:t}).forEach(function(e){if(!e.faellig)return;
+    if(e.mess==="gas"||e.mess==="strom"||e.mess==="wasser"){
+      if(jwOffen&&jwOffen.ablesen&&e.datum===jwOffen.y+"-12-31")return; /* steckt schon im Jahreswechsel */
+      zl.push(e);return;}
     add(e.typ==="kuendigung"?"✂️":e.typ==="auto"?"🏘️":e.typ==="preis"?"📈":e.typ==="kfz"?"🚗":"📌",e.titel,V.wann(e.tage)+" · "+V.de(e.datum)+(e.typ==="kuendigung"&&e.ende?" (zum "+V.de(e.ende)+")":"")+(e.typ==="kfz"&&e.info?" · "+e.info:""),e.tage,e.href,e.tage<0);});}catch(x){}
+  if(zl.length)add("🔢","Zähler ablesen: "+zl.map(function(e){return {gas:"Gas",strom:"Strom",wasser:"Wasser"}[e.mess];}).join(", "),V.wann(zl[0].tage)+" · "+V.de(zl[0].datum)+" · Stand in Energie eintragen",zl[0].tage,zl[0].href,zl[0].tage<0);
   /* Bescheinigungen des Vorjahres (Februar bis Mai), je steuerlich markiertem Vertrag */
   var bJ=window.STEUER?STEUER.besFenster(t):null;
   if(bJ){try{var sd=C.getLocal("steuer",null)||{},dk=C.getLocal("dokumente",null);
@@ -175,8 +183,8 @@ function heuteListe(){
   var fw=C.getLocal("ferienwohnung",null);
   if(fw&&fw.bookings)Object.keys(fw.bookings).forEach(function(k){var b=fw.bookings[k];if(!b||b.cancelled||b.blocked||!b.arr)return;
     var na=V.tage(t,b.arr),nd=b.dep?V.tage(t,b.dep):99,g=(+b.adults||0)+(+b.children||0),n=b.dep?V.tage(b.arr,b.dep):0;
-    if(na>=0&&na<=3)add("🧳","Anreise "+(na===0?"heute":na===1?"morgen":V.deKurz(b.arr)),(g?g+" Gäste · ":"")+n+" Nächte",na,"ferienwohnung/index.html");
-    if(nd>=0&&nd<=1)add("🧹","Abreise "+(nd===0?"heute":"morgen")+" – Reinigung",V.deKurz(b.dep),nd,"ferienwohnung/index.html");});
+    if(na>=0&&na<=3)add("🧳","Anreise "+(na===0?"heute":na===1?"morgen":V.deKurz(b.arr)),(g?g+" Gäste · ":"")+n+" Nächte",na,"ferienwohnung/index.html#buchungen");
+    if(nd>=0&&nd<=1)add("🧹","Abreise "+(nd===0?"heute":"morgen")+" – Reinigung",V.deKurz(b.dep),nd,"ferienwohnung/index.html#kalender");});
   /* Dokumente im Eingang (Stand des letzten Abgleichs am PC) */
   var dok=C.getLocal("dokumente",null);
   /* Kontoauszüge im Eingang: der jüngere Stand zählt – Dokumente zählt sie, Finanzen übernimmt sie */
@@ -184,7 +192,7 @@ function heuteListe(){
   if(ke&&ke.ts&&ke.ts>=((dok&&dok.upd)||0))kc=ke.n||0;
   else if(kc&&finE&&Array.isArray(finE.imports)&&dok.upd){var nach={};finE.imports.forEach(function(i){if(i&&i.auto&&i.ts>dok.upd)nach[i.file]=1;});kc=Math.max(0,kc-Object.keys(nach).length);}
   if(kc>0)add("🏦",kc+(kc===1?" Kontoauszug":" Kontoauszüge")+" im Eingang","am PC Finanzen öffnen – wird automatisch übernommen",5,"finanzen/index.html#import");
-  if(dok&&dok.eingang>0)add("📥",dok.eingang+(dok.eingang===1?" Dokument":" Dokumente")+" im Eingang","am PC unter Dokumente prüfen und ablegen",6,"dokumente/index.html");
+  if(dok&&dok.eingang>0)add("📥",dok.eingang+(dok.eingang===1?" Dokument":" Dokumente")+" im Eingang","am PC unter Dokumente prüfen und ablegen",6,"dokumente/index.html#eingang");
   /* Heizung der Ferienwohnung nach Belegung (Heizperiode) */
   try{V.heizHinweise(fw,C.getLocal("haus",null),t,-1,0).forEach(function(e){add("🌡️",e.titel,e.info,e.tage<0?0:1,e.href,e.tage<0);});}catch(x){}
   if(window.DOKS&&dok){try{
@@ -201,10 +209,10 @@ function heuteListe(){
     var hm=dok.hm,ref=dok.upd?Math.min(Date.now(),dok.upd):Date.now();
     if(hm){
       if(hm.ziel){var alt=hm.sOk?Math.floor((ref-Date.parse(hm.sOk))/864e5):null,gr=Math.max(14,(+hm.tage||7)*2);
-        if(alt==null||alt>gr)add("💾",alt==null?"Sicherung der Ablage noch nie gelaufen":"Sicherung der Ablage seit "+alt+" Tagen nicht gelaufen",hm.sFehler||"Laufwerk anschließen – der Hausmeister holt es nach",8,"dokumente/index.html",true);}
-      if(hm.lauf&&dok.upd&&dok.upd-Date.parse(hm.lauf)>3*864e5)add("🤖","Hausmeister lief seit "+V.de(hm.lauf)+" nicht mehr","Aufgabe in Windows eingerichtet? Dokumente → Einrichtung",8.5,"dokumente/index.html");
-      if(hm.fotos)add("📷",hm.fotos+(hm.fotos===1?" Foto":" Fotos")+" ohne lesbaren Zählerstand","liegen im Eingang – neu fotografieren oder löschen",13,"dokumente/index.html");
-      if(hm.auto)add("🤖",hm.auto+(hm.auto===1?" Brief":" Briefe")+" automatisch abgelegt","bekannte Absender, letzte 7 Tage – kurz drüberschauen",14,"dokumente/index.html");}
+        if(alt==null||alt>gr)add("💾",alt==null?"Sicherung der Ablage noch nie gelaufen":"Sicherung der Ablage seit "+alt+" Tagen nicht gelaufen",hm.sFehler||"Laufwerk anschließen – der Hausmeister holt es nach",8,"dokumente/index.html#einrichtung",true);}
+      if(hm.lauf&&dok.upd&&dok.upd-Date.parse(hm.lauf)>3*864e5)add("🤖","Hausmeister lief seit "+V.de(hm.lauf)+" nicht mehr","Aufgabe in Windows eingerichtet? Dokumente → Einrichtung",8.5,"dokumente/index.html#einrichtung");
+      if(hm.fotos)add("📷",hm.fotos+(hm.fotos===1?" Foto":" Fotos")+" ohne lesbaren Zählerstand","liegen im Eingang – neu fotografieren oder löschen",13,"dokumente/index.html#eingang");
+      if(hm.auto)add("🤖",hm.auto+(hm.auto===1?" Brief":" Briefe")+" automatisch abgelegt","bekannte Absender, letzte 7 Tage – kurz drüberschauen",14,"dokumente/index.html#archiv");}
   }catch(x){}}
   /* Finanzen: veraltete Buchungen, fehlende Kategorien, Preiserhöhungen */
   if(fin&&Array.isArray(fin.tx)&&fin.tx.length&&window.FIN){try{

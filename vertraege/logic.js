@@ -82,13 +82,24 @@ function monatlich(v){return v.betrag&&v.rh?v.betrag/(+v.rh||1):0;}
 function naechste(f){if(!f.datum)return null;var D=f.datum,w=+f.wdh||0,i=0,mo=Array.isArray(f.monate)&&f.monate.length?f.monate:null;
   if(!w)return f.erledigt?null:D;
   while(i<2000&&((f.erledigt&&D<=f.erledigt)||(mo&&mo.indexOf(+D.slice(5,7))<0))){D=plusM(D,w);i++;}return D;}
+/* Wo wird eine Frist gelöst? Zählerstände in Energie, Heizung in Haus → Technik, alles andere direkt an der Frist */
+function messArt(f){var s=String(f.titel||"").toLowerCase();if(/ables/.test(s)&&/z(ä|ae)hler/.test(s)){if(/gas/.test(s))return "gas";if(/wasser/.test(s))return "wasser";if(/strom/.test(s))return "strom";return "";}
+  if(/anlagendruck/.test(s))return "druck";if(f.id==="f-heiz-wartung")return "wartung";return "";}
+var MESS_FELD={gas:"g",wasser:"w",strom:"sb"},MESS_ZIEL={gas:"energie/index.html#gas",wasser:"energie/index.html#wasser",strom:"energie/index.html#strom",druck:"haus/index.html#ablesung",wartung:"haus/index.html#wartung"};
+function fristZiel(f){return MESS_ZIEL[messArt(f)]||"vertraege/index.html#f-"+f.id;}
+/* Fällige Ablesungen abhaken, sobald der Wert eingetragen ist (Zähler: Monat der Frist in Energie, Druck: Ablesung in Haus → Technik). Liefert die Zahl der Änderungen. */
+function messSync(x,en,haus,t){x=norm(x);t=t||heute();var n=0;aktiv(x.fristen).forEach(function(f){var a=messArt(f),i,D,da;if(!a||a==="wartung")return;
+    for(i=0;i<24;i++){D=naechste(f);var vl=f.vorlauf!=null?+f.vorlauf:14;if(!D||tage(t,D)>vl)return;
+      if(MESS_FELD[a]){var J=en&&en.data&&en.data[D.slice(0,4)],m=J&&J.m&&J.m[+D.slice(5,7)-1],v=m&&m[MESS_FELD[a]];da=v!=null&&String(v).trim()!=="";}
+      else{var von=plusT(D,-vl);da=((haus&&haus.technik&&haus.technik.ablesungen)||[]).some(function(q){return q&&!q.del&&q.druck!=null&&q.druck!==""&&q.datum>=von;});}
+      if(!da)return;f.erledigt=D;f.t=Date.now();n++;if(!+f.wdh)return;}});return n;}
 function ohneDatum(x){return aktiv(norm(x).fristen).filter(function(f){return !f.datum;});}
 /* automatische Fristen aus anderen Bereichen: Nebenkostenabrechnung je Mietpartei und Jahr (§ 556 BGB: 12 Monate nach Ende des Zeitraums) */
 function autoFristen(haus,t){t=t||heute();var out=[],jetzt=+t.slice(0,4);
   ((haus&&haus.belegung)||[]).forEach(function(b){if(!b||b.art!=="miete"||b.del)return;
     for(var y=jetzt-1;y<=jetzt;y++){var von=b.von||"0000",bis=b.bis||"9999";if(von>y+"-12-31"||bis<y+"-01-01")continue;
       if(y===jetzt&&bis>=t)continue; /* laufendes Jahr erst nach Auszug abrechenbar */
-      out.push({id:"nka:"+y+":"+b.id,titel:"Nebenkostenabrechnung "+y+" an "+(b.name||"Mieter"),datum:(y+1)+"-12-31",vorlauf:60,quelle:"haus",href:"haus/index.html"});}});
+      out.push({id:"nka:"+y+":"+b.id,titel:"Nebenkostenabrechnung "+y+" an "+(b.name||"Mieter"),datum:(y+1)+"-12-31",vorlauf:60,quelle:"haus",href:"haus/index.html#abrechnung"});}});
   /* Heizung: Sommer- und Winterbetrieb (mit Haus → Technik). Mehr als 3 Wochen vorbei → nicht mehr melden. */
   if(hatHeizung(haus))[["sommer","05-15","Heizung auf Sommerbetrieb (nur Warmwasser) – Thermostate ganz auf"],["winter","09-25","Heizung auf Winterbetrieb – Thermostate wieder auf Normalstellung"]].forEach(function(a){
     var D=jetzt+"-"+a[1];if(tage(D,t)>21)return;out.push({id:"heiz-"+a[0]+":"+jetzt,titel:a[2],datum:D,vorlauf:7,quelle:"haus",href:"haus/index.html#technik"});});
@@ -148,7 +159,7 @@ function termine(x,ctx){x=norm(x);ctx=ctx||{};var t=ctx.t||heute(),out=[];
     out.push({typ:"kuendigung",id:v.id,titel:"Kündigen bis: "+(v.name||"Vertrag"),datum:r.bis,tage:r.tage,ende:r.ende,faellig:v.erinnern!==false&&!ok&&r.tage<=(+v.vorlauf||30),
       info:(+v.verl?"sonst verlängert bis "+de(plusM(r.ende,+v.verl)):"danach jederzeit kündbar")+" · Frist "+fristText(v),href:"vertraege/index.html#v-"+v.id,erledigt:ok});});
   aktiv(x.fristen).forEach(function(f){var D=naechste(f);if(!D)return;var n=tage(t,D);
-    out.push({typ:"frist",id:f.id,titel:f.titel||"Frist",datum:D,tage:n,faellig:n<=(f.vorlauf!=null?+f.vorlauf:14),info:[+f.wdh?rhText(f.wdh):"",f.notiz||""].filter(Boolean).join(" · "),href:"vertraege/index.html#fristen"});});
+    out.push({typ:"frist",id:f.id,titel:f.titel||"Frist",datum:D,tage:n,faellig:n<=(f.vorlauf!=null?+f.vorlauf:14),info:[+f.wdh?rhText(f.wdh):"",f.notiz||""].filter(Boolean).join(" · "),mess:messArt(f),href:fristZiel(f)});});
   preisTermine(x,t).forEach(function(e){out.push(e);});
   autoFristen(ctx.haus,t).forEach(function(a){var s=x.auto[a.id];if(s&&s.erledigt)return;var n=tage(t,a.datum);
     out.push({typ:"auto",id:a.id,titel:a.titel,datum:a.datum,tage:n,faellig:n<=a.vorlauf,info:"automatisch aus Haus",href:a.href});});
@@ -250,7 +261,7 @@ function nummernAus(zs){zs=(zs||[]).filter(Boolean).map(String);var cnt={},info=
   return gut.map(function(k){return info[k];}).sort(function(a,b){return (b.art?1:0)-(a.art?1:0);}).slice(0,4);}
 
 return {GRUPPEN:GRUPPEN,VORLAGEN:VORLAGEN,RHYTHMUS:RHYTHMUS,FRIST_VORLAGEN:FRIST_VORLAGEN,heute:heute,plusM:plusM,plusT:plusT,tage:tage,de:de,deKurz:deKurz,parse:parse,wann:wann,
-  blank:blank,norm:norm,merge:merge,aktiv:aktiv,neueId:neueId,termin:termin,fristText:fristText,rhText:rhText,monatlich:monatlich,naechste:naechste,autoFristen:autoFristen,heizHinweise:heizHinweise,heizSaison:heizSaison,
+  blank:blank,norm:norm,merge:merge,aktiv:aktiv,neueId:neueId,termin:termin,fristText:fristText,rhText:rhText,monatlich:monatlich,naechste:naechste,messArt:messArt,fristZiel:fristZiel,messSync:messSync,autoFristen:autoFristen,heizHinweise:heizHinweise,heizSaison:heizSaison,
   termine:termine,ohneDatum:ohneDatum,summary:summary,gruppeAus:gruppeAus,vorlageFuer:vorlageFuer,vorschlaege:vorschlaege,nummernAus:nummernAus,
   preisSync:preisSync,preisRelevant:preisRelevant,PREIS_TAGE:PREIS_TAGE,
   suchBegriff:suchBegriff,docMatch:docMatch,nrTreffer:nrTreffer,dnorm:dnorm,

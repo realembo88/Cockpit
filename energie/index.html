@@ -1439,6 +1439,11 @@ if(typeof Chart!=='undefined'){Chart.defaults.color='#5c7aaa';Chart.defaults.bor
 S.tab='uebersicht';
 loadState();rApp();zfLaden();wLaden(false);
 if(location.hash==='#live'){S.tab='live';rApp();}
+/* #gas, #wasser, #strom: direkt zum Feld des Monats, der gerade abzulesen ist (ab dem 20. der laufende, sonst der Vormonat) */
+{const ab={'#gas':['gas','mg_'],'#wasser':['wasser','mw_'],'#strom':['strom','mb_']}[location.hash];
+ if(ab){const h=new Date(),z=new Date(h.getFullYear(),h.getMonth()-(h.getDate()<20?1:0),1);S.tab=ab[0];if(S.data&&S.data[z.getFullYear()])S.year=z.getFullYear();rApp();
+  setTimeout(()=>{const e=document.getElementById(ab[1]+z.getMonth());if(!e)return;e.scrollIntoView({behavior:'smooth',block:'center'});e.focus({preventScroll:true});},350);}
+ else if(/^#(preise|daten)$/.test(location.hash)){S.tab=location.hash.slice(1);rApp();}}
 if(location.hash==='#fotos')setTimeout(()=>{const el=document.getElementById('fotos');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});},300);
 try{const _p=Cockpit.getLocal('energie',null);if(_p&&_p._summary&&/•••/.test(JSON.stringify(_p._summary)))saveState(false);
   /* Hauptwohnung-Rest für den Bereich Haus aktuell halten (z. B. nach einer neuen App-Version) */

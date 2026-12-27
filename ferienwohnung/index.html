@@ -346,7 +346,7 @@ window.FW={
   delKey:function(){st.key="";try{localStorage.removeItem(KEY_LS);}catch(e){}flash("Schlüssel entfernt");},
   imp:function(inp){var f=inp.files&&inp.files[0];inp.value="";if(!f)return;C.readFile(f).then(function(t){try{var n=importFile(t,f.name);st.err=null;st.tab="uebersicht";flash("✓ "+n+" Buchungen übernommen");}catch(e){flash("⚠ "+e.message+" – schick mir die Kopfzeile der Datei, dann passe ich den Import an",true);}});}
 };
-if(location.hash==="#preise")st.tab="preise";
+if(/^#(kalender|buchungen|preise|einstellungen)$/.test(location.hash))st.tab=location.hash.slice(1);
 window.addEventListener("cockpit:priv",render);
 render();
 C.autoPull([AREA,"fewopreise"],function(a,d){if(a==="fewopreise")preise=d;else data=norm(d);render();});

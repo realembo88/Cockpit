@@ -63,7 +63,7 @@ var C=window.Cockpit,V=window.VERTR,AREA="vertraege";
 C.registerMerge(AREA,V.merge);
 var data=V.norm(C.getLocal(AREA,V.blank));
 var st={tab:"termine",open:null,fOpen:null,neuF:null,flash:null,spaeter:false};
-(function(){var h=location.hash||"";if(h==="#fristen")st.tab="termine";else if(h.indexOf("#v-")===0){st.tab="vertraege";st.open=h.slice(3);}else if(h==="#vertraege")st.tab="vertraege";})();
+(function(){var h=location.hash||"";if(h==="#fristen")st.tab="termine";else if(h.indexOf("#f-")===0){st.tab="termine";st.sprung=h.slice(3);}else if(h.indexOf("#v-")===0){st.tab="vertraege";st.open=h.slice(3);}else if(h==="#vertraege")st.tab="vertraege";})();
 
 function persist(){data._summary=V.summary(data);C.save(AREA,data);}
 function flash(t,warn){st.flash={t:t,warn:!!warn};render();clearTimeout(flash.tm);flash.tm=setTimeout(function(){st.flash=null;render();},warn?5000:2600);}
@@ -102,13 +102,13 @@ function vTermine(){
 }
 function terminRow(e){
   var ic=e.typ==="kuendigung"?"✂️":e.typ==="auto"?"🏘️":e.typ==="preis"?"📈":e.typ==="kfz"?"🚗":"📌",id=jsq(e.id);
-  var h='<div class="row"><div class="l"><b>'+ic+" "+esc(e.titel)+"</b>"+whenChip(e.tage,e.faellig)+'<div class="s">'+(e.typ==="preis"?"prüfen bis ":"")+V.deKurz(e.datum)+" "+e.datum.slice(0,4)+(e.info?" · "+esc(C.maskText(e.info)):"")+"</div>";
+  var h='<div class="row" id="t-'+esc(e.id)+'"><div class="l"><b>'+ic+" "+esc(e.titel)+"</b>"+whenChip(e.tage,e.faellig)+'<div class="s">'+(e.typ==="preis"?"prüfen bis ":"")+V.deKurz(e.datum)+" "+e.datum.slice(0,4)+(e.info?" · "+esc(C.maskText(e.info)):"")+"</div>";
   if(e.typ==="kuendigung"&&data.vertraege[e.id])h+=nrZeile(data.vertraege[e.id]);
   if(e.typ==="kuendigung")h+='<div class="acts">'+(e.erledigt?'<span class="chip">behalten – Erinnerung erst wieder im nächsten Zeitraum</span>':'<button class="mini ok" onclick="V2.gekuendigt(\''+id+'\')">✓ gekündigt</button><button class="mini" onclick="V2.behalten(\''+id+'\')">behalten</button>')+'<button class="mini" onclick="V2.oeffne(\''+id+'\')">Vertrag</button></div>';
   else if(e.typ==="preis")h+='<div class="acts"><button class="mini ok" onclick="V2.autoOk(\''+id+'\')">✓ geprüft</button><button class="mini" onclick="V2.oeffne(\''+jsq(e.vid)+'\')">Vertrag</button></div>';
   else if(e.typ==="kfz")h+='<div class="acts"><a class="mini ok" style="text-decoration:none" href="../'+e.href+'">🔧 im Auto erledigen</a></div>';
   else if(e.typ==="auto")h+='<div class="acts"><button class="mini ok" onclick="V2.autoOk(\''+id+'\')">✓ erledigt</button><a class="mini" style="text-decoration:none" href="../'+e.href+'">Haus öffnen</a></div>';
-  else{h+='<div class="acts"><button class="mini ok" onclick="V2.fristOk(\''+id+'\')">✓ erledigt</button><button class="mini" onclick="V2.fristEdit(\''+id+'\')">✏️ ändern</button></div>';
+  else{h+='<div class="acts">'+(e.mess?'<a class="mini ok" style="text-decoration:none" href="../'+e.href+'">'+(e.mess==="wartung"?"Eintragen":"Wert eintragen")+"</a>":"")+'<button class="mini ok" onclick="V2.fristOk(\''+id+'\')">✓ erledigt</button><button class="mini" onclick="V2.fristEdit(\''+id+'\')">✏️ ändern</button></div>';
     if(st.fOpen===e.id)h+=fristForm(data.fristen[e.id],false);}
   return h+"</div></div>";
 }
@@ -260,6 +260,7 @@ window.V2={
 function preisSync(){try{if(V.preisSync(data,fixListe()))persist();}catch(e){}}
 window.addEventListener("cockpit:priv",render);
 preisSync();render();
+if(st.sprung)setTimeout(function(){var e=document.getElementById("t-"+st.sprung);if(!e)return;var d=e.closest("details");if(d)d.open=true;e.scrollIntoView({behavior:"smooth",block:"center"});e.style.boxShadow="0 0 0 2px #f59e0b";setTimeout(function(){e.style.boxShadow="";},2500);},300);
 C.autoPull([AREA,"finanzen","haus","dokumente","steuer","auto"],function(a,d){if(a===AREA)data=V.norm(d);if(a===AREA||a==="finanzen")preisSync();render();});
 })();
 </script>
