@@ -53,6 +53,8 @@ details summary{cursor:pointer;}
 </div>
 <script src="../assets/cockpit.js"></script>
 <script src="../finanzen/logic.js"></script>
+<script src="../finanzen/analyse.js"></script>
+<script src="../finanzen/daten.js"></script>
 <script src="../dokumente/logic.js"></script>
 <script src="../auto/logic.js"></script>
 <script src="logic.js"></script>
@@ -60,9 +62,9 @@ details summary{cursor:pointer;}
 (function(){
 "use strict";
 var C=window.Cockpit,V=window.VERTR,AREA="vertraege";
-C.registerMerge(AREA,V.merge);
+C.registerMerge(AREA,V.merge);C.registerMerge("finanzen",FINDAT.merge);
 var data=V.norm(C.getLocal(AREA,V.blank));
-var st={tab:"termine",open:null,fOpen:null,neuF:null,flash:null,spaeter:false};
+var st={f:"laufend",ber:"alle",tab:"termine",open:null,fOpen:null,neuF:null,flash:null,spaeter:false};
 (function(){var h=location.hash||"";if(h==="#fristen")st.tab="termine";else if(h.indexOf("#f-")===0){st.tab="termine";st.sprung=h.slice(3);}else if(h.indexOf("#v-")===0){st.tab="vertraege";st.open=h.slice(3);}else if(h==="#vertraege")st.tab="vertraege";})();
 
 function persist(){data._summary=V.summary(data);C.save(AREA,data);}
@@ -78,8 +80,8 @@ function whenChip(n,faellig){if(n==null)return "";var cls=n<0?"rot":faellig?"":n
 
 /* ---------- Rahmen ---------- */
 function render(){
-  document.getElementById("top").innerHTML=C.topbar({title:"Verträge & Fristen",icon:"📑",sub:"Kündigungstermine · Fristen · Erinnerungen",accent:"#f59e0b",accent2:"#d97706"});C.paintStatus();
-  var tabs=[["termine","📅 Termine"],["vertraege","📑 Verträge"]];
+  document.getElementById("top").innerHTML=C.topbar({title:"Verträge & Fristen",icon:"📑",sub:"Kosten · Kündigungstermine · Fristen",accent:"#f59e0b",accent2:"#d97706"});C.paintStatus();
+  var tabs=[["termine","📅 Termine"],["vertraege","📑 Verträge & Kosten"]];
   document.getElementById("tabs").innerHTML=tabs.map(function(t){return '<button class="tab'+(st.tab===t[0]?" on":"")+'" onclick="V2.tab(\''+t[0]+'\')">'+t[1]+"</button>";}).join("");
   var h="";if(st.flash)h+='<div class="flash'+(st.flash.warn?" warn":"")+'">'+esc(st.flash.t)+"</div>";
   h+=(st.tab==="termine"?vTermine:vVertraege)();
@@ -125,25 +127,58 @@ function fristForm(f,neu){var id=neu?"__neu":jsq(f.id);
 }
 
 /* ---------- Verträge ---------- */
+/* Bestätigungen und Merker zu regelmäßigen Zahlungen liegen bei den Kontodaten (finanzen: fix, fixMan, abo) */
+function finSave(fn){var f=C.getLocal("finanzen",null);if(!f||!Array.isArray(f.tx)){flash("⚠ Finanzdaten sind auf diesem Gerät noch nicht geladen",true);return false;}
+  f=FINDAT.norm(f);fn(f);f._summary=FINDAT.summary(f);C.save("finanzen",f);return true;}
+function lage(){var f=fin(),A=null;if(f)try{FIN.setPartnerMap(f.pmap,f.tmap,f.zmap);A=FANA.aboListe(FINDAT.norm(f),{vertraege:data});}catch(e){A=null;}return V.posten(data,A,f&&f.abo,V.heute());}
+/* Ø Einnahmen der letzten 12 Monate ohne Umbuchungen */
+function einnahmen(){var f=fin();if(!f||!f.tx||!f.tx.length)return 0;var R=f.rules||FIN.DEFAULT_RULES,ref=f.tx.reduce(function(m,t){return t.d>m?t.d:m;},""),ab=FIN.addMonths(ref,-12),s=0,m={},I=FANA.intern(f);
+  f.tx.forEach(function(t){if(t.d<=ab)return;m[t.d.slice(0,7)]=1;if(t.b>0&&!(I[t.id]&&!FANA.vonHand(t))&&!FIN.isNeutral(FIN.category(t,R),R))s+=t.b;});return s/Math.max(1,Math.min(12,Object.keys(m).length));}
+var ENTSCHEID=[["behalten","Behalten"],["kuendigen","Kündigen"],["gekuendigt","Gekündigt"]];
 function vVertraege(){
-  var t=V.heute(),list=V.aktiv(data.vertraege),fx=fixByKey(),akt=list.filter(function(v){return v.status!=="beendet"&&v.status!=="gekuendigt";});
-  var mon=akt.reduce(function(s,v){return s+V.monatlich(v);},0),offen=akt.filter(function(v){return V.termin(v,t).art==="unbekannt";}).length;
-  var h='<div class="grid2" style="margin-bottom:14px">'+kpi("📑","laufende Verträge",akt.length)+kpi("💶","Kosten pro Monat",C.eur(mon,0))+"</div>";
-  if(offen)h+='<div class="note" style="margin:-6px 0 12px;color:#fbbf24">Bei '+offen+" Vertr"+(offen===1?"ag":"ägen")+" fehlt noch „Läuft bis“ – dann kann das Cockpit den Kündigungstermin ausrechnen.</div>";
-  var vs=V.vorschlaege(data,fixListe());
-  if(vs.length)h+='<div class="panel" style="border-color:#f59e0b66"><h3>✨ Aus deinen Fixkosten ('+vs.length+')</h3><div class="note" style="margin-bottom:6px">Bestätigte regelmäßige Abbuchungen aus Finanzen, die noch nicht als Vertrag erfasst sind. „Erfassen“ übernimmt Name, Betrag und Rhythmus – Laufzeit und Kündigungsfrist trägst du einmal nach.</div>'+
-    vs.slice(0,st.alleVs?999:8).map(function(x){return '<div class="row"><div class="l"><b>'+esc(x.name)+'</b><div class="s">'+esc(x.rhName||"")+" · "+esc(x.grp||x.cat||"")+'</div></div><div class="r">'+C.eur(x.amount)+'<div class="acts" style="justify-content:flex-end"><button class="mini ok" onclick="V2.ausFix(\''+jsq(x.key)+'\')">Erfassen</button><button class="mini" onclick="V2.ignFix(\''+jsq(x.key)+'\')">✕</button></div></div></div>';}).join("")+
-    (vs.length>8&&!st.alleVs?'<button class="btn ghost full" style="margin-top:8px" onclick="V2.alleVs()">Alle '+vs.length+" zeigen</button>":"")+"</div>";
-  h+='<button class="btn ghost full" style="margin-bottom:14px" onclick="V2.neuV()">＋ Vertrag hinzufügen</button>';
-  var by={};akt.forEach(function(v){(by[v.gruppe||"Sonstiges"]=by[v.gruppe||"Sonstiges"]||[]).push(v);});
-  V.GRUPPEN.concat(Object.keys(by).filter(function(g){return V.GRUPPEN.indexOf(g)<0;})).forEach(function(g){if(!by[g])return;
-    var sum=by[g].reduce(function(s,v){return s+V.monatlich(v);},0);
-    h+='<div class="panel"><h3>'+esc(g)+' <span class="small muted">· '+C.eur(sum,0)+" / Monat</span></h3>"+by[g].sort(function(a,b){return String(a.name).localeCompare(String(b.name));}).map(function(v){return vRow(v,fx,t);}).join("")+"</div>";});
-  if(!akt.length&&!vs.length)h+='<div class="empty"><div class="big">📑</div>Noch keine Verträge.<br><span class="small">Sobald in Finanzen Fixkosten bestätigt sind, erscheinen sie hier als Vorschläge.</span></div>';
-  var ende=list.filter(function(v){return v.status==="beendet"||v.status==="gekuendigt";});
-  if(ende.length)h+='<details class="panel"><summary class="small muted">Gekündigt / beendet ('+ende.length+")</summary>"+ende.map(function(v){return vRow(v,fx,t);}).join("")+"</details>";
+  var t=V.heute(),L=lage(),fx=fixByKey(),inB=function(z){return st.ber==="alle"||z.ber===st.ber;},alle=L.liste.filter(inB),lauf=alle.filter(function(z){return z.laeuft&&!(z.stumm&&!z.v);}),
+      mon=lauf.reduce(function(s,z){return s+z.monat;},0),ein=einnahmen(),z0=function(s){return lauf.filter(function(z){return s==="offen"?!z.status:z.status===s;});},
+      weg=alle.filter(function(z){return z.status==="gekuendigt";}),still=alle.filter(function(z){return z.stumm&&!z.v&&z.status!=="gekuendigt";}),
+      ohne=lauf.filter(function(z){return z.v&&V.termin(z.v,t).art==="unbekannt";}).length;
+  var h='<div class="grid2" style="margin-bottom:14px">'+kpi("💶","Kosten pro Monat",C.eur(mon,0))+kpi("📆","Kosten pro Jahr",C.eur(mon*12,0))+
+    kpi("📊","Anteil an Ø Einnahmen",ein>0?Math.round(100*lauf.reduce(function(s,z){return s+z.monat;},0)/ein)+" %":"–")+kpi("💚","Schon gespart pro Jahr",C.eur(L.gespart,0))+"</div>";
+  if(!fin())h+='<div class="note" style="margin:-6px 0 12px;color:#fbbf24">Die Kontodaten sind auf diesem Gerät noch nicht geladen. Regelmäßige Zahlungen erscheinen, sobald der Abgleich durch ist.</div>';
+  var neu=L.neu.filter(inB);
+  if(neu.length)h+='<details class="panel" style="border-color:#f59e0b66"'+(st.neuAuf||neu.length<=3?" open":"")+' ontoggle="V2.neuAuf(this.open)"><summary style="font-weight:700">✨ Neu erkannt ('+neu.length+')</summary><div class="note" style="margin:6px 0">Regelmäßige Abbuchungen aus deinen Konten. Gehört das zu deinen laufenden Kosten?</div>'+
+    neu.map(function(x){var k=jsq(x.key),zu=V.passend(L.liste,x);return '<div class="row"><div class="l"><b>'+esc(x.name)+'</b><div class="s">'+esc(x.rhName)+" · "+esc(x.kat||"")+(x.variabel?" · schwankend":"")+'</div></div><div class="r">'+C.eur(x.betrag)+'<div class="acts" style="justify-content:flex-end"><button class="mini ok" onclick="V2.fx(\''+k+'\',\'ok\')">Ja</button><button class="mini" onclick="V2.fx(\''+k+'\',\'no\')">Nein</button></div></div></div>'+(zu?'<div class="acts" style="margin:0 0 8px"><button class="mini ok" onclick="V2.fxZu(\''+k+'\',\''+jsq(zu.id)+'\')">Gehört zum Vertrag „'+esc(zu.name)+'“</button></div>':"");}).join("")+
+    '<button class="btn ghost full" style="margin-top:8px" onclick="V2.fxAlle()">Alle '+neu.length+" übernehmen</button></details>";
+  h+='<div class="chips">'+[["alle","Alle"],["privat","Privat"],["geschaeft","Geschäft"]].map(function(b){return '<button class="mini'+(st.ber===b[0]?" ok":"")+'" onclick="V2.ber(\''+b[0]+'\')">'+b[1]+"</button>";}).join("")+"</div>";
+  var F=[["laufend","Laufend",lauf],["offen","Zu prüfen",z0("offen")],["kuendigen","Kündigen",z0("kuendigen")],["behalten","Behalten",z0("behalten")],["gekuendigt","Gekündigt",weg],["still","Nicht mehr gebucht",still]];
+  h+='<div class="chips">'+F.filter(function(f){return f[2].length||f[0]==="laufend"||f[0]===st.f;}).map(function(f){return '<button class="mini'+(st.f===f[0]?" ok":"")+'" onclick="V2.filter(\''+f[0]+'\')">'+f[1]+" ("+f[2].length+")</button>";}).join("")+"</div>";
+  if(ohne&&st.f==="laufend")h+='<div class="note" style="margin:0 0 12px;color:#fbbf24">Bei '+ohne+" Vertr"+(ohne===1?"ag":"ägen")+" fehlt noch „Läuft bis“. Damit rechnet das Cockpit den Kündigungstermin aus.</div>";
+  if(L.kuendigen&&st.f==="kuendigen")h+='<div class="note" style="margin:0 0 12px">Zum Kündigen vorgemerkt: '+C.eur(L.kuendigen,0)+" im Jahr.</div>";
+  var sel=F.filter(function(f){return f[0]===st.f;})[0][2],by={};if(st.open&&!sel.some(function(z){return z.id===st.open||z.v&&z.v.id===st.open;})){var o=L.liste.filter(function(z){return z.v&&z.v.id===st.open;})[0];if(o)sel=[o].concat(sel);}
+  sel.forEach(function(z){(by[z.gruppe]=by[z.gruppe]||[]).push(z);});
+  var su=function(g){return by[g].reduce(function(s,z){return s+z.monat;},0);};
+  Object.keys(by).sort(function(a,b){return su(b)-su(a);}).forEach(function(g){h+='<div class="panel"><h3>'+esc(g)+' <span class="small muted">· '+C.eur(su(g),0)+" / Monat</span></h3>"+by[g].map(function(z){return pRow(z,fx,t);}).join("")+"</div>";});
+  if(!sel.length)h+='<div class="empty">'+(st.f==="laufend"?'<div class="big">📑</div>Noch keine laufenden Kosten.<br><span class="small">Sie erscheinen, sobald Kontoauszüge geladen sind.</span>':"Nichts in dieser Ansicht.")+"</div>";
+  h+='<button class="btn ghost full" style="margin-bottom:14px" onclick="V2.neuV()">＋ Vertrag von Hand hinzufügen</button>';
+  var in30=FIN.addMonths(t,1),due=lauf.filter(function(z){return z.x&&z.x.aktiv&&z.x.next&&z.x.next<=in30;}).sort(function(a,b){return a.x.next.localeCompare(b.x.next);});
+  if(due.length)h+='<details class="panel"><summary class="small muted">⏰ Nächste Abbuchungen in 30 Tagen ('+due.length+" · "+C.eur(due.reduce(function(s,z){return s+z.x.betrag;},0),0)+")</summary>"+due.map(function(z){return '<div class="row"><div class="l">'+esc(z.name)+'<div class="s">'+(z.x.next<t?'<span style="color:#fbbf24">erwartet am '+V.de(z.x.next)+", noch nicht gebucht</span>":V.de(z.x.next))+'</div></div><div class="r">'+C.eur(z.x.betrag)+"</div></div>";}).join("")+"</details>";
+  var nein=fixListe().filter(function(x){return x.status==="no";});
+  if(nein.length)h+='<details class="panel"><summary class="small muted">Gehört nicht zu den laufenden Kosten ('+nein.length+")</summary>"+nein.map(function(x){return '<div class="row"><div class="l">'+esc(x.name)+'<div class="s">'+esc(x.rhName)+'</div></div><div class="r">'+C.eur(x.amount)+' <button class="mini" onclick="V2.fx(\''+jsq(x.key)+'\',\'ok\')">doch aufnehmen</button></div></div>';}).join("")+"</details>";
   return h;
 }
+function chips(z){var x=z.x,c="";if(!x)return "";
+  if(x.teurer)c+='<span class="chip up">↑ teurer seit '+V.de(x.teurer.d)+": "+C.eur(x.teurer.von)+" → "+C.eur(x.teurer.zu)+"</span>";
+  if(x.mehrfach)c+='<span class="chip" style="color:#fbbf24">'+x.mehrfach+" Zahlungen an „"+esc(x.norm)+"“</span>";
+  if(z.v&&z.stumm)c+='<span class="chip" style="color:#fbbf24">zuletzt nicht mehr gebucht</span>';
+  return c?'<div style="margin-top:5px;line-height:1.9">'+c+"</div>":"";}
+function knoepfe(z){return '<div class="acts">'+ENTSCHEID.map(function(e){var on=z.status===e[0];return '<button class="mini'+(on?" ok":"")+'" aria-pressed="'+on+'" onclick="V2.entscheid(\''+jsq(z.id)+'\',\''+(on?"":e[0])+'\')">'+(on?"✓ ":"")+e[1]+"</button>";}).join("")+"</div>";}
+/* eine Zeile für Vertrag oder Zahlung */
+function pRow(z,fx,t){var v=z.v,x=z.x,oid=v?v.id:z.id,op=st.open===oid,id=jsq(oid),bt=v&&v.betrag?C.eur(v.betrag)+" "+esc(V.rhText(v.rh)):x?C.eur(x.betrag)+" "+esc(x.rhName):"";
+  var h='<div class="row" id="'+(v?"v-"+esc(v.id):"x-"+esc(z.id))+'" style="align-items:flex-start"><div class="l"><b style="cursor:pointer" onclick="V2.open(\''+id+'\')">'+esc(z.name)+'</b><div class="s">'+(bt?bt+" · ":"")+(v?terminText(v,t):'Laufzeit nicht erfasst')+"</div>"+chips(z)+(v?nrZeile(v):"")+(z.stumm&&!v?"":knoepfe(z))+'</div><div class="r">'+C.eur(z.jahr,0)+'<div class="s">im Jahr</div><button class="mini" style="margin-top:6px" onclick="V2.open(\''+id+'\')">'+(op?"Schließen":"✏️")+"</button></div></div>";
+  return h+(op?(v?vForm(v,fx,t):xForm(z)):"");}
+function xForm(z){var x=z.x,k=jsq(x.key);
+  return '<div class="box">'+(x.pays&&x.pays.length?'<div class="note" style="margin-bottom:8px">Letzte Zahlungen: '+x.pays.slice().reverse().slice(0,6).map(function(p){return V.de(p.d)+" "+C.eur(p.b);}).join(" · ")+"</div>":"")+
+    '<div class="lbl">Name</div><input class="inp" value="'+esc(x.name)+'" onchange="V2.fxName(\''+k+'\',\''+x.src+'\',this.value)">'+
+    '<div class="acts" style="margin-top:12px">'+(x.src==="auto"?'<button class="mini ok" onclick="V2.ausFix(\''+k+'\')">Laufzeit und Frist eintragen</button>':"")+
+    (x.src==="man"?'<button class="mini" style="color:#f87171" onclick="V2.fxWeg(\''+k+'\')">Löschen</button>':'<button class="mini" onclick="V2.fx(\''+k+'\',\'no\')">gehört nicht zu den laufenden Kosten</button>')+"</div></div>";}
 function terminText(v,t){var r=V.termin(v,t);
   if(r.art==="unbekannt")return '<span style="color:#fbbf24">⚠ Laufzeit eintragen</span>';
   if(r.art==="nicht")return "nicht kündbar";
@@ -151,12 +186,6 @@ function terminText(v,t){var r=V.termin(v,t);
   if(r.art==="gekuendigt")return "gekündigt"+(r.ende?" zum "+V.de(r.ende):"");
   if(r.art==="beendet")return "beendet"+(r.ende?" am "+V.de(r.ende):"");
   return "kündigen bis <b style=\"color:#fde68a\">"+V.de(r.bis)+"</b> (zum "+V.de(r.ende)+")";}
-function preisInfo(v,fx){var x=v.fixKey&&fx[v.fixKey];if(!x||!x.change)return "";var t=V.heute();if(x.change.d<V.plusM(t,-12))return "";
-  var up=x.change.to>x.change.from;return '<div class="s '+(up?"up":"dn")+'">'+(up?"↑ teurer":"↓ günstiger")+" seit "+V.de(x.change.d)+": "+C.eur(x.change.from)+" → "+C.eur(x.change.to)+"</div>";}
-function vRow(v,fx,t){var op=st.open===v.id,id=jsq(v.id);
-  var h='<div class="row" id="v-'+esc(v.id)+'"><div class="l"><b style="cursor:pointer" onclick="V2.open(\''+id+'\')">'+esc(v.name||"Vertrag")+'</b><div class="s">'+(v.betrag?C.eur(v.betrag)+" "+esc(V.rhText(v.rh))+" · ":"")+terminText(v,t)+"</div>"+preisInfo(v,fx)+
-    nrZeile(v)+'</div><div class="r"><button class="mini" onclick="V2.open(\''+id+'\')">'+(op?"Schließen":"✏️")+"</button></div></div>";
-  return h+(op?vForm(v,fx,t):"");}
 function vForm(v,fx,t){var id=jsq(v.id),r=V.termin(v,t);
   var inp=function(k,val,ph){return '<input class="inp" value="'+esc(val==null?"":val)+'" placeholder="'+(ph||"")+'" onchange="V2.set(\''+id+'\',\''+k+'\',this.value)">';},
       sel=function(k,list,cur){return '<select class="sel" onchange="V2.set(\''+id+'\',\''+k+'\',this.value)">'+list.map(function(o){return '<option value="'+esc(o[0])+'"'+(String(o[0])===String(cur)?" selected":"")+">"+esc(o[1])+"</option>";}).join("")+"</select>";};
@@ -173,7 +202,7 @@ function vForm(v,fx,t){var id=jsq(v.id),r=V.termin(v,t);
   if(v.vorlage!=="nk"&&!v.jederzeit)h+='<div class="g2 mt"><div><label class="note" style="display:flex;gap:8px;align-items:center;font-size:13px;color:#e2e8f0"><input type="checkbox" '+(v.erinnern!==false?"checked ":"")+'onchange="V2.set(\''+id+'\',\'erinnern\',this.checked)"> rechtzeitig erinnern</label></div><div><div class="lbl">… Tage vor der Frist</div>'+inp("vorlauf",v.vorlauf!=null?v.vorlauf:30)+"</div></div>";
   h+='<div class="g2 mt"><div><div class="lbl">Status</div>'+sel("status",[["aktiv","läuft"],["gekuendigt","gekündigt"],["beendet","beendet"]],v.status||"aktiv")+"</div>"+(v.status==="gekuendigt"||v.status==="beendet"?'<div><div class="lbl">'+(v.status==="gekuendigt"?"endet am":"beendet am")+"</div>"+inp("endeAm",v.endeAm?V.de(v.endeAm):"","TT.MM.JJJJ")+"</div>":"<div></div>")+"</div>";
   h+=steuerBlock(v,fx);
-  var x=v.fixKey&&fx[v.fixKey];if(x)h+='<div class="note mt">Verknüpft mit Fixkosten „'+esc(x.name)+"“ · zuletzt "+C.eur(x.amount)+(x.last?" am "+V.de(x.last):"")+"</div>";
+  var x=v.fixKey&&fx[v.fixKey];if(x)h+='<div class="note mt">Verknüpft mit den Abbuchungen „'+esc(x.name)+"“ · zuletzt "+C.eur(x.amount)+(x.last?" am "+V.de(x.last):"")+"</div>";
   h+=docBlock(v);
   h+='<div class="mt"><div class="lbl">Notiz (z. B. Ansprechpartner, Telefon)</div><textarea class="inp" rows="2" onchange="V2.set(\''+id+'\',\'notiz\',this.value)">'+esc(v.notiz||"")+"</textarea></div>"+
     '<div class="acts" style="margin-top:12px"><button class="mini" onclick="V2.open(null)">Fertig</button><button class="mini" style="color:#f87171" onclick="V2.del(\''+id+'\')">Löschen</button></div></div>';
@@ -196,7 +225,7 @@ function steuerBlock(v,fx){var id=jsq(v.id),sa=V.steuerArt(v.steuer),pers=person
     (vor?'<button class="mini warn" style="margin-top:6px" onclick="V2.set(\''+id+'\',\'steuer\',\''+vor+'\')">Vorschlag: '+esc(V.steuerArt(vor).n)+"</button>":"")+"</div>"+
     (sa&&pers.length?'<div><div class="lbl">für</div><select class="sel" onchange="V2.set(\''+id+'\',\'stPers\',this.value)">'+[["","gemeinsam"]].concat(pers.map(function(p){return [p.k,p.n];})).map(function(o){return '<option value="'+esc(o[0])+'"'+(o[0]===(v.stPers||"")?" selected":"")+">"+esc(o[1])+"</option>";}).join("")+"</select></div>":"<div></div>")+"</div>";
   if(sa){var z=V.zahlungen(v,fin(),window.FIN,fl,V.aktiv(data.vertraege)),y=new Date().getFullYear();
-    h+='<div class="note" style="margin-top:4px">'+(z?"Laut Konto gezahlt "+(y-1)+": "+C.eur(V.jahresSumme(z,y-1).netto)+" · "+y+" bis heute: "+C.eur(V.jahresSumme(z,y).netto):"Nicht mit Fixkosten verknüpft – im Bereich Steuer ohne Betrag")+
+    h+='<div class="note" style="margin-top:4px">'+(z?"Laut Konto gezahlt "+(y-1)+": "+C.eur(V.jahresSumme(z,y-1).netto)+" · "+y+" bis heute: "+C.eur(V.jahresSumme(z,y).netto):"Nicht mit Abbuchungen verknüpft – im Bereich Steuer ohne Betrag")+
       ' · erscheint im <a href="../steuer/index.html" style="color:#fbbf24">Bereich Steuer</a>.</div>';}
   return h;}
 
@@ -217,13 +246,24 @@ window.V2={
   tab:function(t){st.tab=t;st.open=null;st.fOpen=null;render();window.scrollTo(0,0);},
   spaeter:function(o){st.spaeter=o;},
   open:function(id){st.open=st.open===id?null:id;render();if(st.open){var el=document.getElementById("v-"+id);if(el)el.scrollIntoView({block:"start"});}},
-  oeffne:function(id){st.tab="vertraege";st.open=id;render();var el=document.getElementById("v-"+id);if(el)el.scrollIntoView({block:"start"});},
-  alleVs:function(){st.alleVs=true;render();},
+  oeffne:function(id){st.f="laufend";st.tab="vertraege";st.open=id;render();var el=document.getElementById("v-"+id);if(el)el.scrollIntoView({block:"start"});},
+  filter:function(f){st.f=f;st.open=null;render();},
+  ber:function(b){st.ber=b;render();},
+  neuAuf:function(o){st.neuAuf=o;},
+  fx:function(key,s){if(finSave(function(f){f.fix=f.fix||{};f.fix[key]=Object.assign({},f.fix[key]||{},{s:s,t:Date.now()});})){st.open=null;render();}},
+  fxZu:function(key,id){var x=v(id);if(!x)return;if(finSave(function(f){f.fix=f.fix||{};f.fix[key]=Object.assign({},f.fix[key]||{},{s:"ok",t:Date.now()});var a=f.abo&&f.abo["v:"+id];if(a&&a.s)f.abo[key]=Object.assign({},a,{t:Date.now()});})){x.fixKey=key;x.t=Date.now();persist();flash("✓ Mit „"+x.name+"“ verknüpft");}},
+  fxAlle:function(){var l=lage().neu.filter(function(x){return st.ber==="alle"||x.ber===st.ber;});if(finSave(function(f){f.fix=f.fix||{};l.forEach(function(x){f.fix[x.key]=Object.assign({},f.fix[x.key]||{},{s:"ok",t:Date.now()});});}))flash("✓ "+l.length+" übernommen");},
+  fxName:function(key,src,n){n=String(n||"").trim();if(!n)return;if(finSave(function(f){var m=src==="man"?(f.fixMan=f.fixMan||{}):(f.fix=f.fix||{});m[key]=Object.assign({},m[key]||{},{name:n,t:Date.now()});}))render();},
+  fxWeg:function(key){if(!confirm("Diesen Eintrag löschen?"))return;if(finSave(function(f){f.fixMan[key]=Object.assign({},f.fixMan[key],{del:true,t:Date.now()});})){st.open=null;render();}},
+  entscheid:function(id,s){var z=lage().liste.filter(function(q){return q.id===id;})[0];if(!z)return;var x=z.v,war=z.status;
+    if(!finSave(function(f){f.abo=f.abo||{};var e=Object.assign({},f.abo[z.merkKey]||{});if(s)e.s=s;else delete e.s;if(s==="gekuendigt")e.jahr=z.jahr;else delete e.jahr;e.t=Date.now();f.abo[z.merkKey]=e;}))return;
+    if(x&&s==="gekuendigt"&&x.status!=="gekuendigt"&&x.status!=="beendet"){x.endeAm=V.termin(x,V.heute()).ende||"";x.status="gekuendigt";x.t=Date.now();persist();}
+    else if(x&&war==="gekuendigt"&&s!=="gekuendigt"){x.status="aktiv";delete x.endeAm;x.t=Date.now();persist();}
+    flash(s==="gekuendigt"?"✓ Gekündigt"+(x&&x.endeAm?", endet am "+V.de(x.endeAm):"")+". Spart "+C.eurRaw(z.jahr,0)+" im Jahr.":s==="kuendigen"?"✓ Zum Kündigen vorgemerkt":s==="behalten"?"✓ Behalten":"✓ Zurückgesetzt");},
   neuV:function(){var id=V.neueId("v");data.vertraege[id]={id:id,name:"Neuer Vertrag",gruppe:"Sonstiges",rh:1,status:"aktiv",erinnern:true,t:Date.now()};persist();st.open=id;render();},
   ausFix:function(key){var x=fixListe().filter(function(f){return f.key===key;})[0];if(!x)return;var g=V.gruppeAus(x.grp+" "+x.cat+" "+x.name),vl=V.vorlageFuer(g),tpl=V.VORLAGEN.filter(function(y){return y.id===vl;})[0]||{};
     var id=V.neueId("v");data.vertraege[id]={id:id,name:x.name,gruppe:g,betrag:Math.round(x.amount*100)/100,rh:x.rh||1,fixKey:key,status:"aktiv",vorlage:vl,verl:tpl.verl!=null?tpl.verl:0,frist:tpl.frist!=null?tpl.frist:1,einh:tpl.einh||"M",erinnern:tpl.erinnern!==false,t:Date.now()};
     persist();st.open=id;render();var el=document.getElementById("v-"+id);if(el)el.scrollIntoView({block:"start"});},
-  ignFix:function(key){data.ignFix[key]={t:Date.now()};persist();render();},
   set:function(id,k,val){var x=v(id);if(!x)return;
     if(k==="betrag"){var n=C.parseNum(val);x.betrag=val===""||isNaN(n)?null:Math.round(n*100)/100;}
     else if(k==="bis"||k==="endeAm"){var d=V.parse(val);if(val&&!d){flash("⚠ Datum bitte als TT.MM.JJJJ eingeben",true);return;}x[k]=d;}
@@ -238,7 +278,7 @@ window.V2={
     else x[k]=String(val).trim();
     x.t=Date.now();persist();render();},
   del:function(id){if(!confirm("Vertrag löschen?"))return;data.vertraege[id]={id:id,del:true,t:Date.now()};st.open=null;persist();render();},
-  gekuendigt:function(id){var x=v(id);if(!x)return;var r=V.termin(x,V.heute());x.status="gekuendigt";x.endeAm=r.ende||"";x.t=Date.now();persist();flash("✓ Als gekündigt markiert – endet am "+V.de(x.endeAm));},
+  gekuendigt:function(id){var x=v(id);if(!x)return;var z=lage().liste.filter(function(q){return q.id==="v:"+id;})[0];if(z&&fin())finSave(function(f){f.abo=f.abo||{};f.abo[z.merkKey]={s:"gekuendigt",jahr:z.jahr,t:Date.now()};});var r=V.termin(x,V.heute());x.status="gekuendigt";x.endeAm=r.ende||"";x.t=Date.now();persist();flash("✓ Als gekündigt markiert – endet am "+V.de(x.endeAm));},
   behalten:function(id){var x=v(id);if(!x)return;var r=V.termin(x,V.heute());x.behalten=r.bis;x.t=Date.now();persist();flash("✓ Bleibt – Erinnerung wieder vor dem nächsten Termin");},
   autoOk:function(id){data.auto[id]={erledigt:true,t:Date.now()};persist();flash("✓ Erledigt");},
   neuFrist:function(ab){st.neuF=ab?null:{titel:"",datum:"",wdh:0,vorlauf:14,notiz:""};render();},

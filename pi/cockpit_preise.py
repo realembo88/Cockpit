@@ -16,7 +16,7 @@ import math
 import os
 from datetime import date, timedelta
 
-VERSION = "3.3"
+VERSION = "3.8"
 STD = {"min": None, "minWe": None, "max": None, "wt": [[28, 10], [14, 15], [7, 20]], "we": [[14, 10], [7, 15]], "ft": 15, "gw": 15, "sf": 10, "termine": [], "grundNeu": 0}
 FERN, GEFRAGT = 28, 0.75
 # Schulferien Bayern wie in ferienwohnung/preise.js (SF)

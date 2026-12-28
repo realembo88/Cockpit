@@ -176,7 +176,7 @@ function aboListe(d,opt){opt=opt||{};var A=FIN.fixkosten(d,{today:opt.heute}),R=
     var VT=typeof VERTR!=="undefined"?VERTR:null;if(v&&VT)try{term=VT.termin(v,heute);}catch(e){}
     if(v&&(v.status==="gekuendigt"||v.status==="beendet"))s="gekuendigt";
     var teurer=null;if(x.change&&x.change.d>=bis24&&x.change.to>x.change.from)teurer={von:x.change.from,zu:x.change.to,d:x.change.d,pct:Math.round(100*(x.change.to-x.change.from)/x.change.from)};
-    return {key:x.key,name:x.name,kat:x.cat,grp:x.grp,rhName:x.rhName,rh:x.rh,betrag:x.amount,jahr:r2(x.monthly*12),aktiv:!!x.active,src:x.src,bestaetigt:x.status==="ok",
+    return {key:x.key,name:x.name,kat:x.cat,grp:x.grp,rhName:x.rhName,rh:x.rh,betrag:x.amount,jahr:r2(x.monthly*12),aktiv:!!x.active,ueber:!!x.overdue,ber:x.ber,pays:x.pays,src:x.src,bestaetigt:x.status==="ok",
       next:x.next,teurer:teurer,variabel:!!x.variable,status:s,jahrBeimKuendigen:(S[x.key]||{}).jahr||null,
       vertrag:v?{id:v.id,termin:term,frist:VT?VT.fristText(v):""}:null,norm:normName(x.name)};});
   /* mehrfach: gleicher Name (erstes markantes Wort) bei mehreren aktiven Posten */

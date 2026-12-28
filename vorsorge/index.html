@@ -139,7 +139,7 @@ function prodForm(){var f=st.pf,eh=V.einheiten(f.item),v=function(k){return esc(
   return h;}
 
 function render(){
-  document.getElementById("top").innerHTML=C.topbar({title:"Notvorrat & Notgepäck",icon:"🎒",sub:"Krisenvorsorge · BBK-Ratgeber 2025",accent:"#f97316",accent2:"#ea580c",eye:false});C.paintStatus();
+  document.getElementById("top").innerHTML=C.topbar({title:"Notvorrat & Notgepäck",zurueck:{href:"../haus/index.html#haushalt",name:"Haus"},icon:"🎒",sub:"Krisenvorsorge · BBK-Ratgeber 2025",accent:"#f97316",accent2:"#ea580c",eye:false});C.paintStatus();
   var f=V.fortschritt(data),h="";
   if(st.flash)h+='<div class="flash">'+esc(st.flash)+"</div>";
   h+='<div class="panel"><div class="bar">'+

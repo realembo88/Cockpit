@@ -184,7 +184,7 @@ function refresh(){
 
 /* ---------- Ansicht ---------- */
 function render(){
-  document.getElementById("top").innerHTML=C.topbar({title:"Edelmetalle",icon:"🪙",sub:"Gold · Silber · Dow/Gold",accent:"#c9a84c",accent2:"#e6c86e"});
+  document.getElementById("top").innerHTML=C.topbar({title:"Edelmetalle",zurueck:{href:"../finanzen/index.html#vermoegen",name:"Vermögen"},icon:"🪙",sub:"Gold · Silber · Dow/Gold",accent:"#c9a84c",accent2:"#e6c86e"});
   C.paintStatus();
   var tabs=[["uebersicht","📊 Übersicht"],["positionen","📋 Positionen"],["zukauf","＋ Zukauf"],["daten","💾 Daten"]];
   document.getElementById("tabs").innerHTML=tabs.map(function(t){return '<button class="tab'+(st.tab===t[0]?" on":"")+'" onclick="E.tab(\''+t[0]+'\')">'+t[1]+"</button>";}).join("");

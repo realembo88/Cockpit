@@ -834,10 +834,12 @@ function si(id,v){
   else if(id.startsWith('mpas_')){d.m[+id.slice(5)].pas=v;}
   else if(id.startsWith('mpis_')){d.m[+id.slice(5)].pis=v;}
   else if(id==='fix_z'){S.fixed.gas_z=v;}
+  if(S.tab==='staende')stUpd();
   scheduleSave();
 }
 function ub(){setTimeout(markEst,0);updDashboard();
-  if(S.tab==='gas')updG();
+  if(S.tab==='staende')stUpd();
+  else if(S.tab==='gas')updG();
   else if(S.tab==='wasser')updW();
   else if(S.tab==='strom'){
     if(S.st==='haupt')updS();
@@ -1436,17 +1438,39 @@ function zfOk(id){const x=zfFind(id);if(!x)return;const f=zfFeld(x).f,z=zfZiel(x
 function zfWeg(id){const x=zfFind(id);if(!x)return;zfMark(x,'weg');clearTimeout(autoTimer);saveState(false);rApp();}
 function zfFoto(id){const x=zfFind(id);if(!x||!ZFD.h||!x.foto)return;DOKS.blobUrl(ZFD.h,x.foto).then(u=>{const w=window.open(u,'_blank');if(!w)location.href=u;setTimeout(()=>URL.revokeObjectURL(u),60000);}).catch(e=>alert('Foto nicht gefunden: '+(e.message||e)));}
 
+/* ===== Alle Zählerstände eines Monats auf einer Seite ===== */
+const ZAEHLER=[['staende','Alle Stände'],['gas','Gas'],['wasser','Wasser'],['strom','Strom']];
+const ST_FELD=[['g','mg_','gas'],['w','mw_','wat'],['sb','mb_','stb'],['se','me_','stb'],['sdg','md_','stb'],['sug','mu_','stb']];
+/* abzulesender Monat: ab dem 20. der laufende, sonst der Vormonat */
+function stMonat(){if(!S.sm){const h=new Date(),z=new Date(h.getFullYear(),h.getMonth()-(h.getDate()<20?1:0),1);S.sm={y:z.getFullYear(),i:z.getMonth()};}return S.sm;}
+function stZahl(v){if(v===''||v==null)return null;const n=parseFloat(String(v).replace(',','.'));return isNaN(n)?null:n;}
+/* letzter Stand vor dem Monat: höchstens zwölf Monate zurück, am Jahresanfang zählt der Startwert */
+function stVorher(f,y,i){for(let n=0;n<12;n++){i--;if(i<0){const s=S.data[y]?stZahl(S.data[y][ZF[f].s]):null;if(s!==null)return {v:s,l:'1. Jan. '+y};y--;i=11;}
+  const v=S.data[y]&&S.data[y].m[i]?stZahl(S.data[y].m[i][f]):null;if(v!==null)return {v:v,l:MO[i]+' '+y};}return null;}
+function stDiff(f){const m=stMonat(),v=stVorher(f,m.y,m.i),n=stZahl(yd(m.y).m[m.i][f]);if(n===null||!v)return '';const d=n-v.v,e=ZF[f].e;
+  return d<0?`<span style="color:#e53935">⚠ kleiner als der letzte Stand</span>`:`Verbrauch: <b>${d.toLocaleString('de-DE',{maximumFractionDigits:e==='m³'?1:0})} ${e}</b>`;}
+function stUpd(){ST_FELD.forEach(([f])=>{const e=document.getElementById('std_'+f);if(e)e.innerHTML=stDiff(f);});}
+function rStaende(){const m=stMonat(),d=yd(m.y);
+  return `<div class="ecard"><div class="yrbar"><div class="eyrw"><button class="eyrb" onclick="stMon(-1)" aria-label="Vormonat">&#8249;</button><span class="eyrv" style="font-size:17px">${MO[m.i]} ${m.y}</span><button class="eyrb" onclick="stMon(1)" aria-label="Folgemonat">&#8250;</button></div><span class="esmsg" id="esmsg"></span></div>
+<div class="efn" style="margin:0 0 10px">Stand am Monatsende. Was du hier einträgst, steht auch in Gas, Wasser, Strom und in der Nebenkostenabrechnung im Haus.</div>
+${ST_FELD.map(([f,p,c])=>{const v=stVorher(f,m.y,m.i);return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid #8884"><div style="flex:1 1 150px;min-width:0"><b>${dot(C[c])} ${f==='se'?'Strom Einspeisung':f==='sb'?'Strom Bezug':ZF[f].n}</b><div style="font-size:11px;opacity:.7;margin-top:2px">${v?'zuletzt '+v.v.toLocaleString('de-DE',{maximumFractionDigits:3})+' ('+v.l+')':'noch kein früherer Stand'}</div></div>
+<div class="eif">${ni(p+m.i,d.m[m.i][f],'0.001',110)}<span class="epunit">${ZF[f].e}</span></div><div id="std_${f}" style="flex:1 1 100%;font-size:12px">${stDiff(f)}</div></div>`;}).join('')}
+${savebar()}</div>`;}
+function stMon(n){const m=stMonat(),z=new Date(m.y,m.i+n,1);S.sm={y:z.getFullYear(),i:z.getMonth()};S.year=S.sm.y;yd(S.year);rApp();}
 function rApp(){
-  const tabs=[{id:'uebersicht',lbl:'📊 Übersicht'},{id:'live',lbl:'⚡ Live'},{id:'gas',lbl:'Gas',c:'gas'},{id:'wasser',lbl:'Wasser',c:'wat'},{id:'strom',lbl:'Strom',c:'stb'},{id:'preise',lbl:'⚙️ Tarife'},{id:'daten',lbl:'💾 Daten'}];
-  let cnt='';
+  if(S.tab==='staende'&&S.year!==stMonat().y)S.year=S.sm.y;
+  const tabs=[{id:'uebersicht',lbl:'📊 Übersicht'},{id:'live',lbl:'⚡ Live'},{id:'staende',lbl:'🔢 Zähler'},{id:'preise',lbl:'⚙️ Tarife'},{id:'daten',lbl:'💾 Daten'}];
+  let cnt='';const zl=ZAEHLER.some(z=>z[0]===S.tab);
   if(S.tab==='uebersicht')cnt=rFotos()+yearBar()+estHint()+`<div id="dashContainer">${rDashboard()+rWohnungen()}</div>`;
+  else if(S.tab==='staende')cnt=rFotos()+rStand()+rStaende();
   else if(S.tab==='gas')cnt=rFotos()+rStand(['gas'])+yearBar()+estHint()+rGas();
   else if(S.tab==='wasser')cnt=rFotos()+rStand(['wasser'])+yearBar()+estHint()+rWas();
   else if(S.tab==='strom')cnt=rFotos()+rStand(['sb','se'])+yearBar()+estHint()+rStrom();
   else if(S.tab==='live')cnt=rLive();
   else if(S.tab==='preise')cnt=`<span class="esmsg" id="esmsg"></span>`+rPreise();
   else cnt=`<span class="esmsg" id="esmsg"></span>`+rData();
-  document.getElementById('tabs').innerHTML=tabs.map(t=>`<button class="tab${S.tab===t.id?' on':''}" onclick="stab('${t.id}')">${t.c?dot(C[t.c])+' ':''}${t.lbl}</button>`).join('');
+  if(zl)cnt=`<div class="estabs" style="margin-bottom:12px">${ZAEHLER.map(z=>`<button class="estab ${S.tab===z[0]?'act':''}" onclick="stab('${z[0]}')">${z[1]}</button>`).join('')}</div>`+cnt;
+  document.getElementById('tabs').innerHTML=tabs.map(t=>`<button class="tab${(zl?'staende':S.tab)===t.id?' on':''}" onclick="stab('${t.id}')">${t.c?dot(C[t.c])+' ':''}${t.lbl}</button>`).join('');
   document.getElementById('eapp').innerHTML=cnt;
   markEst();
   if(S.tab==='uebersicht')setTimeout(doCharts,40);
@@ -1487,10 +1511,10 @@ if(typeof Chart!=='undefined'){Chart.defaults.color='#5c7aaa';Chart.defaults.bor
 S.tab='uebersicht';
 loadState();rApp();zfLaden();wLaden(false);
 if(location.hash==='#live'){S.tab='live';rApp();}
-/* #gas, #wasser, #strom: direkt zum Feld des Monats, der gerade abzulesen ist (ab dem 20. der laufende, sonst der Vormonat) */
-{const ab={'#gas':['gas','mg_'],'#wasser':['wasser','mw_'],'#strom':['strom','mb_']}[location.hash];
- if(ab){const h=new Date(),z=new Date(h.getFullYear(),h.getMonth()-(h.getDate()<20?1:0),1);S.tab=ab[0];if(S.data&&S.data[z.getFullYear()])S.year=z.getFullYear();rApp();
-  setTimeout(()=>{const e=document.getElementById(ab[1]+z.getMonth());if(!e)return;e.scrollIntoView({behavior:'smooth',block:'center'});e.focus({preventScroll:true});},350);}
+/* #gas, #wasser, #strom: Monatsseite mit allen Ständen, Eingabe steht im richtigen Feld; #zaehler: ohne Feld */
+{const ab={'#gas':'mg_','#wasser':'mw_','#strom':'mb_','#zaehler':''}[location.hash];
+ if(ab!=null){S.tab='staende';const z=stMonat();rApp();
+  if(ab)setTimeout(()=>{const e=document.getElementById(ab+z.i);if(!e)return;e.scrollIntoView({behavior:'smooth',block:'center'});e.focus({preventScroll:true});},350);}
  else if(/^#(preise|daten)$/.test(location.hash)){S.tab=location.hash.slice(1);rApp();}}
 if(location.hash==='#fotos')setTimeout(()=>{const el=document.getElementById('fotos');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});},300);
 try{const _p=Cockpit.getLocal('energie',null);if(_p&&_p._summary&&/•••/.test(JSON.stringify(_p._summary)))saveState(false);

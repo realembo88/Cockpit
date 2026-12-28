@@ -355,7 +355,7 @@ function pull(area){
     var r=reconcile(area,local,remote);
     if(r.needPush)return push(area).then(function(){return {data:getLocal(area,null),changed:r.changedLocal};});
     setStatus("ok");return {data:r.data,changed:r.changedLocal};
-  }).catch(function(e){setStatus("err",e.message||"Keine Verbindung");return {data:local?local.data:null,changed:false};});
+  }).catch(function(e){setStatus("err",e.message||"Keine Verbindung");return {data:local?local.data:null,changed:false,fehler:true};});
 }
 
 /* Speichern: lokal sofort, Remote nach kurzer Pause gebündelt */
@@ -412,6 +412,7 @@ function topbar(o){
   var base=(o.base!=null)?o.base:"../";
   return '<header class="topbar">'+
     (o.home===false?'':'<a class="home" href="'+base+'index.html" aria-label="Zur Startseite">⌂</a>')+
+    (o.zurueck?'<a class="home" href="'+esc(o.zurueck.href)+'" aria-label="Zurück zu '+esc(o.zurueck.name)+'" title="Zurück zu '+esc(o.zurueck.name)+'">‹</a>':"")+
     '<div class="ttl"><b>'+(o.icon?o.icon+" ":"")+esc(o.title)+'</b>'+(o.sub?'<span>'+esc(o.sub)+'</span>':'')+'</div>'+
     '<div class="right">'+(lockAktiv()?'<button class="eye" onclick="Cockpit.lockNow()" title="Jetzt sperren" aria-label="Cockpit jetzt sperren">🔒</button>':"")+(o.eye===false?"":eyeButton())+(o.sync===false?"":'<a id="cp-sync" class="sync" href="'+(o.syncHref||base+"einstellungen.html")+'"><i></i></a>')+'</div></header>';
 }
@@ -504,7 +505,7 @@ function autoPull(areas,onChange){
 
 /* ---------- Kacheln der Startseite: Reihenfolge je Gerät ----------
    cockpit:kacheln {mode:"fest"|"nutzung", order:[id…], n:{id:Aufrufe}, decay:ts}. Nutzung halbiert sich alle 30 Tage. */
-var KACHEL_KEY="cockpit:kacheln",KACHEL_STANDARD=["dokumente","finanzen","ferienwohnung","vertraege","haus","energie","auto","steuer","edelmetall","training","zaehler"];
+var KACHEL_KEY="cockpit:kacheln",KACHEL_STANDARD=["dokumente","finanzen","ferienwohnung","vertraege","haus","energie","auto","steuer","training","zaehler"];
 /* Kacheln, die ausgeblendet sind, solange auf dem Gerät nichts anderes eingestellt wurde */
 var KACHEL_AUS_STANDARD=[];
 function kachelCfg(){var c=lsGet(KACHEL_KEY);c=c&&typeof c==="object"?c:{};if(c.mode!=="nutzung")c.mode="fest";if(!Array.isArray(c.order))c.order=[];if(!c.n||typeof c.n!=="object")c.n={};if(!Array.isArray(c.aus))c.aus=KACHEL_AUS_STANDARD.slice();return c;}

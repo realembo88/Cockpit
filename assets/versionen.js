@@ -4,6 +4,13 @@
    pi: So neu müssen die Dienste auf dem Raspberry Pi mindestens sein.
    energie: dasselbe für den Dienst „cockpit-energie“. tun: was von Hand zu erledigen ist. */
 window.VERSIONEN=[
+  {v:"3.8",d:"2026-12-28",t:"Aufgeräumt: weniger Kacheln, weniger Reiter",pi:"3.8",tun:"Raspberry Pi: Einrichtungsbefehl einmal ausführen (für den ruhigeren Post-Abruf)",neu:[
+    "Verträge: Fixkosten, Abo-Check und Verträge sind eine Liste, mit Kosten, Kündigungstermin und dem Vermerk behalten, kündigen oder gekündigt",
+    "Finanzen: sieben statt zehn Reiter. Monate und Tage sowie Import und Regeln liegen jeweils zusammen",
+    "Edelmetalle liegen unter Finanzen › Vermögen, Abfall und Notvorrat unter Haus › Haushalt. Die Hinweise auf der Startseite bleiben",
+    "Energie: Reiter „Zähler“ mit allen Ständen eines Monats auf einer Seite, mit letztem Stand und Verbrauch",
+    "Haus: Die Zählerstände für die Nebenkosten kommen von selbst aus Energie",
+    "Post: Ein kurzer Aussetzer beim Mailanbieter löst keine Warnung mehr aus, erst nach einer Stunde"]},
   {v:"3.7",d:"2026-12-28",t:"Mehr Felder füllen sich von selbst",neu:[
     "Steuer: Strom der Ferienwohnung aus dem Zwischenzähler, gezahlte Umsatzsteuer aus dem Konto, Vorschläge für Reparaturen, Einrichtung und Handwerker aus den abgelegten Rechnungen",
     "Energie: PV-, Speicher- und Verbrauchswerte ganzer Monate kommen ab Januar vom Raspberry Pi, ohne Solar-Export",

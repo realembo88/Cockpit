@@ -181,6 +181,26 @@ function vorlageFuer(g){return g==="Steuern & Abgaben"?"nk":g==="Versicherung"?"
 function vorschlaege(x,fix){x=norm(x);var link={};aktiv(x.vertraege).forEach(function(v){if(v.fixKey)link[v.fixKey]=1;});
   return (fix||[]).filter(function(f){return f.status==="ok"&&f.active&&!link[f.key]&&!(x.ignFix[f.key]&&!x.ignFix[f.key].del);});}
 
+/* ---------- Alles, was regelmäßig Geld kostet ----------
+   Ein Eintrag je Vertrag bzw. je bestätigter regelmäßiger Zahlung ohne Vertrag. abo = Ergebnis von FANA.aboListe (oder null),
+   merk = finanzen.abo {schlüssel:{s:"behalten"|"kuendigen"|"gekuendigt", jahr?}}; Verträge ohne Zahlung nutzen den Schlüssel "v:<id>".
+   Ergebnis {liste:[{id, v?, x?, name, gruppe, monat, jahr, status, laeuft, ber, merkKey}], neu:[x …], kennzahlen} */
+function posten(d,abo,merk,t){d=norm(d);merk=merk||{};t=t||heute();var by={},weg={},l=[],neu=[],r=function(n){return Math.round(n*100)/100;};
+  ((abo&&abo.list)||[]).forEach(function(x){by[x.key]=x;});
+  aktiv(d.vertraege).forEach(function(v){var x=v.fixKey?by[v.fixKey]:null,mk=x?x.key:"v:"+v.id,ende=v.status==="gekuendigt"||v.status==="beendet",m=monatlich(v)||(x?x.jahr/12:0);if(x)weg[x.key]=1;
+    l.push({id:"v:"+v.id,v:v,x:x,name:v.name||"Vertrag",gruppe:v.gruppe||"Sonstiges",monat:m,jahr:r(m*12),status:ende?"gekuendigt":(merk[mk]||{}).s||"",laeuft:!ende&&(merk[mk]||{}).s!=="gekuendigt",stumm:!!(x&&!x.aktiv),ber:x?x.ber:"privat",merkKey:mk,merkJahr:(merk[mk]||{}).jahr||null});});
+  Object.keys(by).forEach(function(k){if(weg[k])return;var x=by[k];if(!x.bestaetigt&&x.src==="auto"&&!x.status){if(x.aktiv)neu.push(x);return;}
+    l.push({id:"x:"+k,v:null,x:x,name:x.name,gruppe:gruppeAus((x.grp||"")+" "+(x.kat||"")+" "+x.name),monat:x.jahr/12,jahr:x.jahr,status:x.status||"",laeuft:x.aktiv&&x.status!=="gekuendigt",stumm:!x.aktiv,ber:x.ber,merkKey:k,merkJahr:(merk[k]||{}).jahr||null});});
+  l.sort(function(a,b){return b.jahr-a.jahr||a.name.localeCompare(b.name,"de");});
+  var su=function(f,g){return r(l.filter(f).reduce(function(s,z){return s+g(z);},0));};
+  return {liste:l,neu:neu.sort(function(a,b){return b.jahr-a.jahr;}),monat:su(function(z){return z.laeuft;},function(z){return z.monat;}),
+    offen:l.filter(function(z){return z.laeuft&&!z.status;}).length,kuendigen:su(function(z){return z.status==="kuendigen";},function(z){return z.jahr;}),
+    gespart:su(function(z){return z.status==="gekuendigt";},function(z){return z.merkJahr||z.jahr;})};}
+
+/* neu erkannte Zahlung x: gibt es schon einen laufenden Vertrag ohne Abbuchung mit (fast) gleichem Jahresbetrag und gemeinsamem Wort im Namen? */
+function passend(liste,x){var w=function(n){return String(n||"").toLowerCase().split(/[^a-zäöüß0-9]+/).filter(function(q){return q.length>3;});},n=w(x.name);
+  var z=liste.filter(function(q){return q.v&&!q.x&&q.laeuft&&q.jahr>0&&Math.abs(q.jahr-x.jahr)<=q.jahr*0.03&&w(q.name).some(function(a){return n.indexOf(a)>-1;});})[0];return z?z.v:null;}
+
 /* ---------- Dokumente zu einem Vertrag ----------
    1. eigener Suchbegriff (Feld „Dokumente finden über“), sonst das erste markante Wort des Namens (meist die Marke).
       Ist dieses Wort kurz und steht etwas davor („Stadt Bad …“), zählt das Wort davor mit – sonst passt jedes „Bad …“.
@@ -261,7 +281,7 @@ function nummernAus(zs){zs=(zs||[]).filter(Boolean).map(String);var cnt={},info=
   return gut.map(function(k){return info[k];}).sort(function(a,b){return (b.art?1:0)-(a.art?1:0);}).slice(0,4);}
 
 return {GRUPPEN:GRUPPEN,VORLAGEN:VORLAGEN,RHYTHMUS:RHYTHMUS,FRIST_VORLAGEN:FRIST_VORLAGEN,heute:heute,plusM:plusM,plusT:plusT,tage:tage,de:de,deKurz:deKurz,parse:parse,wann:wann,
-  blank:blank,norm:norm,merge:merge,aktiv:aktiv,neueId:neueId,termin:termin,fristText:fristText,rhText:rhText,monatlich:monatlich,naechste:naechste,messArt:messArt,fristZiel:fristZiel,messSync:messSync,autoFristen:autoFristen,heizHinweise:heizHinweise,heizSaison:heizSaison,
+  blank:blank,norm:norm,merge:merge,aktiv:aktiv,neueId:neueId,termin:termin,fristText:fristText,rhText:rhText,monatlich:monatlich,naechste:naechste,messArt:messArt,posten:posten,passend:passend,fristZiel:fristZiel,messSync:messSync,autoFristen:autoFristen,heizHinweise:heizHinweise,heizSaison:heizSaison,
   termine:termine,ohneDatum:ohneDatum,summary:summary,gruppeAus:gruppeAus,vorlageFuer:vorlageFuer,vorschlaege:vorschlaege,nummernAus:nummernAus,
   preisSync:preisSync,preisRelevant:preisRelevant,PREIS_TAGE:PREIS_TAGE,
   suchBegriff:suchBegriff,docMatch:docMatch,nrTreffer:nrTreffer,dnorm:dnorm,

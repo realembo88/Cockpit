@@ -275,6 +275,28 @@ function belegVorschlaege(data,y,k,idx,max){y=+y;var p=posList(data,y).filter(fu
     var bt=beleg_betrag(e);if(bt!=null&&ziel&&Math.abs(bt-ziel)<0.01){sc+=40;hinweis=(hinweis&&hinweis!=="Jahr prüfen"?hinweis+" · ":"")+"entspricht dem eingetragenen Betrag";}
     out.push({e:e,sc:sc,hinweis:hinweis,betrag:bt,rest:belegRest(data,y,k,e)});});
   return out.sort(function(a,b){return b.sc-a.sc||String(b.e.datum||"").localeCompare(String(a.e.datum||""));}).slice(0,max||3);}
+/* Zählerstände aus Energie von selbst übernehmen: laufendes Jahr und – solange dort nichts von Hand steht und nichts verschickt ist – das Vorjahr.
+   Eigene Ablesungen und gelöschte Tage (zAus) bleiben, wie sie sind. Ergebnis: Zahl der geänderten Werte */
+function syncEnergie(data,en,jahr){
+  var n=0;if(!data||!en||!en.data||!(data.einheiten||[]).length)return 0;
+  [jahr-1,jahr].forEach(function(y){if(!en.data[y])return;var j=data.jahre[y];
+    if(y<jahr&&(!j||Object.keys(j.versandt||{}).length))return;
+    if(!j)j={kosten:{},zaehler:{}};var z=Object.assign({},j.zaehler||{}),vor=n,aus=j.zAus||{};
+    var gleich=function(a,b){return JSON.stringify(a)===JSON.stringify(b);},ohne=[];
+    data.einheiten.forEach(function(u){var f=u.k==="UG"?"ug":u.k==="DG"?"dg":null;if(!f){ohne.push(u.k);return;}
+      var alt=z[u.k]||[],hand=alt.filter(function(x){return x.q!=="Energie";}),tag={};if(y<jahr&&hand.length)return;
+      hand.forEach(function(x){tag[x.d]=1;});
+      var e=fromEnergie(en,y,f).filter(function(x){return !tag[x.d]&&!aus[u.k+"|"+x.d];});if(!e.length)return;
+      var neu=hand.concat(e).sort(function(a,b){return a.d<b.d?-1:1;}),s=alt.slice().sort(function(a,b){return a.d<b.d?-1:1;});
+      if(!gleich(neu,s)){z[u.k]=neu;n++;}});
+    if(ohne.length===1){var u=ohne[0],cur=z[u]||[],d0=(y-1)+"-12-31",fremd=cur.filter(function(x){return x.d!==d0&&x.q!==REST_Q;});
+      if(!fremd.length){var b=cur.filter(function(x){return x.d===d0;})[0],pj=data.jahre[y-1],pb=((pj&&pj.zaehler&&pj.zaehler[u])||[]).filter(function(x){return x.d===d0;})[0];
+        var r=restAusEnergie(en,y,b?b.v:pb?pb.v:0,b?(b.q||"Stand 31.12."):pb?"Stand aus "+(y-1):"Startwert (rechnerisch)").list;
+        if(r.length&&!gleich(r,cur)){z[u]=r;n++;}}}
+    var w=wasserAusEnergie(en,y),hz=Object.assign({},j.wasserHZ||{}),au=Object.assign({},hz.auto||{});
+    ["a","e"].forEach(function(k){var leer=hz[k]===undefined||hz[k]===null||hz[k]==="";if(w[k]===null||+hz[k]===w[k]&&!leer||!leer&&au[k]!==hz[k])return;hz[k]=w[k];au[k]=w[k];hz.auto=au;j.wasserHZ=hz;n++;});
+    if(n>vor){j.zaehler=z;j.upd=Date.now();data.jahre[y]=j;}});
+  return n;}
 /* Checkliste: Kostenarten mit Betrag bzw. Vorjahresbetrag, aber ohne Beleg */
 function belegFehlt(data,y){var prev=posList(data,y-1),out=[];posList(data,y).forEach(function(p){var o=kostObj(data,y,p.k,false),q=prev.filter(function(x){return x.k===p.k;})[0];
   if(!(p.betrag>0||(q&&q.betrag>0)))return;if(!belegSumme(o).anz)out.push(p);});return out;}
@@ -282,6 +304,6 @@ function belegFehlt(data,y){var prev=posList(data,y-1),out=[];posList(data,y).fo
 return {BELEG_KW:BELEG_KW,DAUER:DAUER,belegJahr:belegJahr,kostObj:kostObj,belegLinks:belegLinks,belegVerzeichnis:belegVerzeichnis,belegKopien:belegKopien,belegKopie:belegKopie,belegSumme:belegSumme,belegSync:belegSync,belegIndex:belegIndex,belegRest:belegRest,
   belegVerknuepfen:belegVerknuepfen,belegLoesen:belegLoesen,belegVorschlaege:belegVorschlaege,belegFehlt:belegFehlt,belegTitel:beleg_titel,belegBetrag:beleg_betrag,
   POS:POS,SCHL:SCHL,ART:ART,calc:calc,tarifPreis:tarifPreis,segments:segments,units:units,smoobuPT:smoobuPT,readingAt:readingAt,verbrauch:verbrauch,
-  kontoSumme:kontoSumme,kontoZeitraum:kontoZeitraum,fromEnergie:fromEnergie,restAusEnergie:restAusEnergie,wasserAusEnergie:wasserAusEnergie,REST_Q:REST_Q,posList:posList,days:days,addD:addD,de:de,iso:iso,yearDays:yearDays,r2:r2};
+  kontoSumme:kontoSumme,kontoZeitraum:kontoZeitraum,fromEnergie:fromEnergie,restAusEnergie:restAusEnergie,wasserAusEnergie:wasserAusEnergie,syncEnergie:syncEnergie,REST_Q:REST_Q,posList:posList,days:days,addD:addD,de:de,iso:iso,yearDays:yearDays,r2:r2};
 })();
 if(typeof window!=="undefined")window.HAUS=HAUS;

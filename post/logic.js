@@ -72,7 +72,9 @@ function absender(d,f){var g={},o=[];liste(d,Object.assign({},f,{nl:true})).forE
 /* nur Links, die man gefahrlos von Hand öffnen kann */
 function linkOk(u){return /^(https:\/\/|mailto:)[^\s"'<>]+$/i.test(String(u||""));}
 
-function zahlen(d){var ung=0,fe=0;Object.keys(d.konten).forEach(function(k){ung+=+d.konten[k].ungelesen||0;if(d.konten[k].fehler)fe++;});
+/* Kurze Aussetzer des Mailservers sind normal und lösen sich meist selbst: gemeldet wird erst nach einer Stunde – Anmeldefehler sofort. */
+function ausfall(x,jetzt){return !!(x&&x.fehler)&&(/Anmeldung|Passwort/i.test(x.fehler)||(jetzt||Date.now())-(+x.stand||0)>3600e3);}
+function zahlen(d){var ung=0,fe=0;Object.keys(d.konten).forEach(function(k){ung+=+d.konten[k].ungelesen||0;if(ausfall(d.konten[k]))fe++;});
   return {ung:ung,nl:d.mails.filter(function(m){return m.nl;}).length,fehlerKonten:fe,wartend:Object.keys(wartend(d)).length};}
 function summary(d){d=norm(d);if(!d.stand&&!Object.keys(d.konten).length)return {k:"—",s:"PC-Skript noch nicht eingerichtet"};
   var z=zahlen(d),s=z.fehlerKonten?"⚠ "+z.fehlerKonten+" Postfach"+(z.fehlerKonten>1?"fächer":"")+" nicht erreichbar":(z.nl?z.nl+" Newsletter/Werbung":"keine Werbung");
@@ -82,7 +84,7 @@ function summary(d){d=norm(d);if(!d.stand&&!Object.keys(d.konten).length)return 
 function hinweise(d,jetzt){d=norm(d);var out=[];if(!d.stand)return out;
   var h=Math.round((jetzt-d.stand)/3600e3);
   if(h>=24)out.push({ic:"✉️",txt:"Post: seit "+(h<48?h+" Std.":Math.round(h/24)+" Tagen")+" kein Abgleich",sub:d.quelle==="pi"?"Raspberry Pi prüfen: journalctl -u cockpit-dienst@post":"PC aus oder Aufgabe „Cockpit Post“ prüfen (post.log)",prio:9});
-  Object.keys(d.konten).forEach(function(k){var x=d.konten[k];if(x.fehler)out.push({ic:"✉️",txt:"Post: "+(x.name||k)+" nicht erreichbar",sub:String(x.fehler).slice(0,90),prio:8.6,rot:true});});
+  Object.keys(d.konten).forEach(function(k){var x=d.konten[k];if(ausfall(x,jetzt))out.push({ic:"✉️",txt:"Post: "+(x.name||k)+" nicht erreichbar",sub:String(x.fehler).slice(0,90),prio:8.6,rot:true});});
   return out;}
 function vor(ms,jetzt){var m=Math.round((jetzt-ms)/60e3);if(m<1)return "gerade eben";if(m<60)return "vor "+m+" Min.";var h=Math.round(m/60);if(h<48)return "vor "+h+" Std.";return "vor "+Math.round(h/24)+" Tagen";}
 function datumKurz(iso,jetzt){if(!iso)return "";var d=new Date(iso.replace(" ","T"));if(isNaN(d))return "";var j=new Date(jetzt||Date.now());

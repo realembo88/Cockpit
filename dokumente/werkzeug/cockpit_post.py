@@ -378,20 +378,27 @@ class Postfach:
         self.ordner_cache = None
         self.gewaehlt = None
 
+    def verbinden(self, k):
+        if k.get("ssl", True):
+            self.c = imaplib.IMAP4_SSL(k["host"], int(k["port"]), ssl_context=ssl.create_default_context(), timeout=20)
+        else:
+            if k["host"] not in ("localhost", "127.0.0.1"):
+                raise Fehler(f"{k['name']}: unverschlüsselte Verbindungen nur zum Testen auf diesem Rechner.")
+            self.c = imaplib.IMAP4(k["host"], int(k["port"]), timeout=20)
+
     def __enter__(self):
         k = self.k
         pw = passwort_lesen(k["id"])
         if not pw:
             raise Fehler(f"{k['name']}: kein Passwort hinterlegt – „python cockpit_post.py --einrichten“ ausführen.")
-        try:
-            if k.get("ssl", True):
-                self.c = imaplib.IMAP4_SSL(k["host"], int(k["port"]), ssl_context=ssl.create_default_context(), timeout=30)
-            else:
-                if k["host"] not in ("localhost", "127.0.0.1"):
-                    raise Fehler(f"{k['name']}: unverschlüsselte Verbindungen nur zum Testen auf diesem Rechner.")
-                self.c = imaplib.IMAP4(k["host"], int(k["port"]), timeout=30)
-        except (OSError, imaplib.IMAP4.error) as e:
-            raise Fehler(f"{k['name']}: Server {k['host']} nicht erreichbar ({e.__class__.__name__}).")
+        for versuch in (1, 2):               # ein kurzer Aussetzer soll nicht gleich als Ausfall zählen
+            try:
+                self.verbinden(k)
+                break
+            except (OSError, imaplib.IMAP4.error) as e:
+                if versuch == 2:
+                    raise Fehler(f"{k['name']}: Server {k['host']} nicht erreichbar ({e.__class__.__name__}).")
+                time.sleep(3)
         try:
             self.c.login(k.get("benutzer") or k["adresse"], pw)
         except imaplib.IMAP4.error:
@@ -678,7 +685,9 @@ def norm(d):
 def zusammenfassung(d):
     ung = sum(int(k.get("ungelesen") or 0) for k in d["konten"].values())
     nl = sum(1 for m in d["mails"] if m.get("nl"))
-    kaputt = [k.get("name", i) for i, k in d["konten"].items() if k.get("fehler")]
+    jetzt = time.time() * 1000          # kurze Aussetzer des Mailservers nicht melden, Anmeldefehler sofort
+    kaputt = [k.get("name", i) for i, k in d["konten"].items() if k.get("fehler")
+              and ("Anmeldung" in k["fehler"] or "Passwort" in k["fehler"] or jetzt - int(k.get("stand") or 0) > 3600e3)]
     s = f"{nl} Newsletter/Werbung" if nl else "keine Werbung"
     if kaputt:
         s = "⚠ " + ", ".join(kaputt) + " nicht erreichbar"
