@@ -96,10 +96,11 @@ function vor(ms){if(!ms)return "noch nie";var m=Math.round((Date.now()-ms)/60e3)
 function ampel(ms,gelbH,rotH){if(!ms)return "⚪";var h=(Date.now()-ms)/36e5;return h>rotH?"🔴":h>gelbH?"🟡":"🟢";}
 function neuPanel(){var V=window.VERSIONEN||[],a=V[0];if(!a)return "";
   function vgl(x,y){x=String(x||"0").split(".");y=String(y||"0").split(".");return (+x[0]-+y[0])||((+x[1]||0)-(+y[1]||0));}
-  var pi=(C.getLocal("fewopreise",null)||{}).version,brauch=V.map(function(x){return x.pi;}).filter(Boolean)[0],offen=brauch&&vgl(pi,brauch)<0;
+  var pi=(C.getLocal("fewopreise",null)||{}).version,en=(C.getLocal("energielive",null)||{}).version,brauch=V.map(function(x){return x.pi;}).filter(Boolean)[0],enB=V.map(function(x){return x.energie;}).filter(Boolean)[0],offen=(brauch&&vgl(pi,brauch)<0)||(enB&&vgl(en,enB)<0);
+  function fertig(x){return (x.pi||x.energie)&&(!x.pi||vgl(pi,x.pi)>=0)&&(!x.energie||vgl(en,x.energie)>=0);}
   function dat(d){return new Date(d+"T12:00:00").toLocaleDateString("de-DE",{day:"numeric",month:"long",year:"numeric"});}
   function ein(x){return '<div style="padding:10px 0;border-top:1px solid var(--border)"><div style="color:#fff"><b>'+C.esc(x.v)+"</b> · "+C.esc(x.t)+'</div><div class="small muted">'+dat(x.d)+'</div><ul class="small" style="margin:6px 0 0;padding-left:18px;line-height:1.6">'+x.neu.map(function(n){return "<li>"+C.esc(n)+"</li>";}).join("")+"</ul>"+
-    (x.tun?'<div class="small" style="margin-top:6px;color:'+(x.pi&&vgl(pi,x.pi)>=0?"#69f0ae":"#ffb74d")+'">'+(x.pi&&vgl(pi,x.pi)>=0?"✓ erledigt: ":"Zu tun: ")+C.esc(x.tun)+"</div>":"")+"</div>";}
+    (x.tun?'<div class="small" style="margin-top:6px;color:'+(fertig(x)?"#69f0ae":"#ffb74d")+'">'+(fertig(x)?"✓ erledigt: ":"Zu tun: ")+C.esc(x.tun)+"</div>":"")+"</div>";}
   return '<div class="panel" id="neu"><h3>🏷 Was ist neu</h3><div class="small muted" style="margin-bottom:8px">Cockpit '+C.esc(a.v)+(pi?" · Raspberry Pi "+C.esc(pi):"")+(offen?' · <span style="color:#ffb74d">Pi aktualisieren</span>':"")+"</div>"+ein(a)+
     (V.length>1?'<details style="margin-top:8px"><summary class="small" style="cursor:pointer">Frühere Versionen</summary>'+V.slice(1).map(ein).join("")+"</details>":"")+"</div>";}
 function jobsPanel(){if(!kurseGeholt){kurseGeholt=true;fetch("https://raw.githubusercontent.com/realembo88/Cockpit/kurse/kurse.json?t="+Math.floor(Date.now()/60e3),{cache:"no-store"})
@@ -114,6 +115,7 @@ function jobsPanel(){if(!kurseGeholt){kurseGeholt=true;fetch("https://raw.github
     ((C.getLocal("ferienwohnung",null)||{}).quelle==="pi"?zeile(ampel(C.getLocal("ferienwohnung",null).lastSync,14,48),"🏡 Smoobu","Raspberry Pi, zweimal täglich",C.getLocal("ferienwohnung",null).lastSync,""):"")+
     zeile(sg&&(sg.orte||[]).some(function(o){return !o.ok;})?"🟡":ampel(sg&&sg.stand,8*24,21*24),"💾 Datensicherung","PC, sonntags",sg&&sg.stand,sg&&sg.datei?C.esc(sg.datei)+" ("+(sg.bytes/1048576).toFixed(1).replace(".",",")+" MB, "+sg.anzahl+" Sicherungen"+(sg.code?", mit Programm":"")+((sg.orte||[]).length>1?", 2 Orte":"")+")"+((sg.orte||[]).some(function(o){return !o.ok;})?" · ⚠ ein Ort war nicht erreichbar":""):"noch nicht eingerichtet")+
     (C.getLocal("energielive",null)?zeile(ampel((C.getLocal("energielive",null)||{}).stand,1,24),"⚡ Energie (evcc)","Raspberry Pi, alle 15 Min.",(C.getLocal("energielive",null)||{}).stand,""):"")+
+    ["gas","wasser"].map(function(a){var g=((C.getLocal("energielive",null)||{}).zaehler||{})[a];return g&&g.ok?zeile(ampel(g.ok,1,24),a==="gas"?"🔥 Gaszähler":"💧 Wasserzähler","Board im Keller über den Raspberry Pi",g.ok,""):"";}).join("")+
     zeile(ampel(kurseTs,30,72),"📈 Kurse","GitHub, werktags alle 20 Min.",kurseTs,"ETFs, Bitcoin, Aktien für Finanzen → Vermögen")+
     '<details style="margin-top:10px"'+(sg&&sg.orte?"":" open")+'><summary class="small" style="cursor:pointer">💾 Datensicherung einrichten (einmalig am PC)</summary><div class="small" style="line-height:1.7;margin-top:8px">'+
       "Sichert jeden Sonntag alle Daten und das Programm als ZIP in <b>OneDrive → Cockpit-Sicherung</b>, auf Wunsch zusätzlich auf eine Festplatte. Behalten werden die 8 neuesten Datensicherungen und je Monat eine für ein Jahr, vom Programm die 4 neuesten.<br>"+

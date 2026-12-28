@@ -16,6 +16,32 @@ if [ ! -s /etc/cockpit-energie.env ]; then
   sudo chmod 600 /etc/cockpit-energie.env
   unset TOKEN
 fi
+# Gas und Wasser (optional):  curl -fsSL …/install.sh | bash -s -- --zaehler
+if [ "$1" = "--zaehler" ]; then
+  setze() { # Zeile in der Umgebungsdatei ersetzen oder anfügen (Schlüssel, Wert)
+    sudo install -m 600 /dev/null /etc/cockpit-energie.neu      # erst leer und geschützt anlegen, dann füllen
+    { sudo grep -v "^$1=" /etc/cockpit-energie.env || true; printf '%s="%s"\n' "$1" "$2"; } | sudo tee /etc/cockpit-energie.neu > /dev/null
+    sudo mv /etc/cockpit-energie.neu /etc/cockpit-energie.env
+  }
+  for art in GAS WASSER; do
+    echo; echo "--- $art ---"
+    if sudo grep -q "^COCKPIT_$art=" /etc/cockpit-energie.env; then echo "Ist schon eingerichtet."; fi
+    read -rp "IP-Adresse des Boards (Enter = nichts ändern): " IP < /dev/tty
+    if [ -z "$IP" ]; then continue; fi
+    if ! [[ "$IP" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then echo "Das ist keine gültige Adresse - übersprungen."; continue; fi
+    echo "Messwerte des Boards:"
+    if ! python3 /opt/cockpit-energie/cockpit_energie.py --board "$IP"; then echo "Übersprungen."; continue; fi
+    NAME="Gas Impulse"
+    if [ "$art" = WASSER ]; then
+      echo "Welcher Messwert ist der Gesamtverbrauch oder Zählerstand? Namen genau so eingeben, ohne den Wert dahinter."
+      read -rp "Name: " NAME < /dev/tty
+      NAME="$(printf '%s' "$NAME" | tr -d ';"\\$`')"
+      if [ -z "$NAME" ]; then echo "Übersprungen."; continue; fi
+    fi
+    if [ "$art" = GAS ]; then setze COCKPIT_GAS "$IP;$NAME;0.01"; else setze COCKPIT_WASSER "$IP;$NAME"; fi
+    echo "Gespeichert."
+  done
+fi
 echo "--- Testmessung ---"
 sudo bash -c 'set -a; . /etc/cockpit-energie.env; set +a; /usr/bin/python3 /opt/cockpit-energie/cockpit_energie.py --test'
 sudo systemctl daemon-reload

@@ -1,8 +1,14 @@
 /* Versionsverlauf des Cockpits: neueste zuerst. Anzeige unter Einstellungen → „Was ist neu“.
    Große Umbauten: neue Hauptnummer (4.0), neue Funktionen: 3.2, 3.3 … Kleine Korrekturen laufen ohne eigene Nummer mit.
    Zu jeder Version gehört auf GitHub die Markierung v<Nummer>. Der Verlauf ist öffentlich: nichts Privates hineinschreiben.
-   pi: So neu müssen die Dienste auf dem Raspberry Pi mindestens sein. tun: was von Hand zu erledigen ist. */
+   pi: So neu müssen die Dienste auf dem Raspberry Pi mindestens sein.
+   energie: dasselbe für den Dienst „cockpit-energie“. tun: was von Hand zu erledigen ist. */
 window.VERSIONEN=[
+  {v:"3.5",d:"2026-12-28",t:"Energie: Gas und Wasser live vorbereitet",energie:"3.5",tun:"Raspberry Pi: Einrichtungsbefehl für Energie einmal ausführen",neu:[
+    "Energie → Live: Kacheln und Diagramme für Strom, Gas und Wasser untereinander, umschaltbar auf Kosten in Euro – erscheint, sobald die Sensoren liefern",
+    "Hinweis auf der Startseite, wenn nachts stundenlang Wasser läuft oder ein Zähler keine Werte mehr liefert",
+    "Eingefrorene Stromwerte zählen als Lücke und nicht mehr als Verbrauch",
+    "Zählerstände für Gas und Wasser werden zum Monatsende vorgeschlagen"]},
   {v:"3.4",d:"2026-12-27",t:"Aufgabenliste aufgeräumt",neu:[
     "Startseite: Zählerablesungen zum Jahresende stehen nur noch im Jahreswechsel, sonst zusammengefasst in einer Zeile",
     "Eingetragene Zählerstände und Heizungsdruck haken ihre Frist selbst ab",

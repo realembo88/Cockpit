@@ -107,6 +107,7 @@ input[type=file]{display:none;}
 <script src="../assets/cockpit.js"></script>
 <script src="../assets/wallbox.js"></script>
 <script src="auswertung.js"></script>
+<script src="gaswasser.js"></script>
 <script src="../dokumente/logic.js"></script>
 <script src="../haus/logic.js"></script>
 <script>
@@ -713,7 +714,8 @@ function rLive(){const d=lvDaten();
   Das Skript fragt nach einem GitHub-Token mit Schreibrecht nur auf das Daten-Repo und startet den Dienst „cockpit-energie“. Danach kommen alle 15 Minuten neue Werte.</div></div>`;
   const L=d.live||{},alt=d.stand?Math.round((Date.now()-d.stand)/60000):null,{tage,tag}=lvTag(d),s=lvSum(d,tag),tb=(d.tarif&&d.tarif.bezug)||0,te=(d.tarif&&d.tarif.einsp)||0;
   const titel=t=>new Date(t+'T12:00:00').toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'});
-  let h=`<div class="ecard"><div class="ecard-t">⚡ Jetzt <span style="font-weight:400;font-size:12px;color:${alt!=null&&alt>40?'#fbbf24':'#5c7aaa'};margin-left:auto">${alt==null?'':'Stand vor '+(alt<60?alt+' Min.':Math.round(alt/60)+' Std.')}</span></div>
+  const gw=window.GW?GW.da(d):[],warn=window.GW?GW.ausfall(d,Date.now()):[],eur=gw.length&&S.lvEur,an='border-color:#00C853;color:#00C853';
+  let h=rStand()+warn.map(w=>`<div class="ecard" style="font-size:13px;color:#fbbf24">⚠ ${w.art==='strom'?'Strom: PV, Speicher und Netz melden':GW.ART[w.art]+': Das Board im Keller meldet'} seit ${new Date(w.seit).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} Uhr nichts Neues. ${w.art==='strom'?'Diese Zeit zählt als Lücke, nicht als Verbrauch.':'Der Verbrauch wird nachgetragen, sobald es wieder erreichbar ist.'}</div>`).join('')+(gw.length?gwKacheln(d,L):'')+`<div class="ecard"><div class="ecard-t">⚡ ${gw.length?'Strom jetzt':'Jetzt'} <span style="font-weight:400;font-size:12px;color:${alt!=null&&alt>40?'#fbbf24':'#5c7aaa'};margin-left:auto">${alt==null?'':'Stand vor '+(alt<60?alt+' Min.':Math.round(alt/60)+' Std.')}</span></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;font-size:12px;color:#b9c8e6">
    <div>${dot(C.pv)} PV<br><b style="font-size:18px;color:#fff">${kW(L.pv)}</b></div>
    <div>🏠 Haus<br><b style="font-size:18px;color:#fff">${kW(L.haus)}</b></div>
@@ -729,13 +731,59 @@ function rLive(){const d=lvDaten();
     <div>${dot(C.pv)} PV erzeugt <b style="color:#fff">${kWh(s.pv)}</b><br>Einspeisung ${kWh(s.einsp)} · Bezug ${kWh(s.bezug)}<br>Autarkie Haus <b style="color:#fff">${pz(s.hPv+s.hAk,s.haus)}</b></div>
     <div>💶 Netzbezug ${fE(s.bezug/1000*tb)}<br>Einspeisung ${fE(s.einsp/1000*te)}<br>Selbst versorgt ${fE((s.hPv+s.hAk+s.wPv+s.wAk)/1000*tb)}</div></div>`;
     if(s.sek<86000&&tag!==Cockpit.today())h+=`<div style="font-size:11px;color:#fbbf24;margin-top:6px">⚠ Für ${Math.round((86400-s.sek)/3600)} Std. dieses Tages fehlen Messwerte (Pi oder evcc aus) – sie zählen nicht als 0.</div>`;}
-  h+=`<div style="height:230px;margin-top:12px"><canvas id="chLive"></canvas></div>
-  <div style="font-size:11px;color:#5c7aaa;margin-top:6px">Balken: Verbrauch je Viertelstunde (Haus aus PV, Speicher, Netz · Wallbox). Linie: PV-Erzeugung. Das Haus wird zuerst versorgt, die Wallbox bekommt den Rest.</div></div>`;}
+  if(gw.length)h+=`<div style="display:flex;gap:6px;margin-top:14px"><button class="btn sec" aria-pressed="${!eur}" style="${eur?'':an}" onclick="S.lvEur=false;rApp()">Verbrauch</button><button class="btn sec" aria-pressed="${!!eur}" style="${eur?an:''}" onclick="S.lvEur=true;rApp()">Kosten in €</button></div>`;
+  if(eur)h+=gwKostenHtml(d,tag)+'</div>';
+  else{h+=gw.length?`<div style="font-size:12px;color:#b9c8e6;margin-top:14px">${dot(C.stb)} Strom in kW</div>`:'';
+  h+=`<div style="height:230px;margin-top:${gw.length?4:12}px"><canvas id="chLive"></canvas></div>
+  <div style="font-size:11px;color:#5c7aaa;margin-top:6px">Balken: Verbrauch je Viertelstunde (Haus aus PV, Speicher, Netz · Wallbox). Linie: PV-Erzeugung. Das Haus wird zuerst versorgt, die Wallbox bekommt den Rest.</div>`+gw.map(a=>gwTagHtml(d,a,tag)).join('')+'</div>';}}
   else h+=`<div class="ecard" style="font-size:13px;color:#b9c8e6">Der Pi sendet schon – die erste volle Viertelstunde erscheint beim nächsten Stand.</div>`;
   const ts=Object.keys(d.tage).sort().reverse().slice(0,31);
-  h+=`<div class="ecard"><div class="ecard-t">Letzte Tage</div><div class="etw"><table><thead><tr><th>Tag</th><th>Haus</th><th>Autarkie</th><th>Wallbox</th><th>PV</th><th>Bezug</th><th>Einsp.</th></tr></thead><tbody>${ts.map(t=>{const x=lvSum(d,t);
-    return`<tr><td>${titel(t)}</td><td>${kWh(x.haus)}</td><td>${pz(x.hPv+x.hAk,x.haus)}</td><td>${x.wb>0?kWh(x.wb):'–'}</td><td>${kWh(x.pv)}</td><td>${kWh(x.bezug)}</td><td>${kWh(x.einsp)}</td></tr>`;}).join('')}</tbody></table></div></div>`;
+  h+=`<div class="ecard"><div class="ecard-t">Letzte Tage</div><div class="etw"><table><thead><tr><th>Tag</th><th>Haus</th><th>Autarkie</th><th>Wallbox</th><th>PV</th><th>Bezug</th><th>Einsp.</th>${gw.map(a=>`<th>${GW.ART[a]}</th>`).join('')}</tr></thead><tbody>${ts.map(t=>{const x=lvSum(d,t);
+    return`<tr><td>${titel(t)}</td><td>${kWh(x.haus)}</td><td>${pz(x.hPv+x.hAk,x.haus)}</td><td>${x.wb>0?kWh(x.wb):'–'}</td><td>${kWh(x.pv)}</td><td>${kWh(x.bezug)}</td><td>${kWh(x.einsp)}</td>${gw.map(a=>{const g=GW.tag(d,a,t);return`<td>${g?gwMenge(a,g.menge,t):'–'}</td>`;}).join('')}</tr>`;}).join('')}</tbody></table></div></div>`;
   return h;}
+/* ---------- Gas und Wasser (Rechenlogik: gaswasser.js) – erscheint erst, wenn der Pi Werte dazu liefert ---------- */
+function gwKwhM3(t){const x=tariffAt('gas',+t.slice(0,4),+t.slice(5,7)-1);return((x&&toN(x.bw))||11)*(toN(S.fixed.gas_z)||0.95);}
+function gwPreise(d,t){const y=+t.slice(0,4),m=+t.slice(5,7)-1,g=tariffAt('gas',y,m),w=tariffAt('wasser',y,m);
+  return{strom:(d.tarif&&d.tarif.bezug)||null,gas:g&&toN(g.ap)?toN(g.ap)/100*gwKwhM3(t):null,wasser:w&&toN(w.wap)?toN(w.wap)+(toN(w.awap)||0):null};}
+const gwMenge=(a,v,t)=>a==='gas'?kWh(v*gwKwhM3(t)*1000):Math.round(v).toLocaleString('de-DE')+'\u202fl';
+const gwE=v=>v==null?'–':fE(v);
+function gwKacheln(d,L){const t=Cockpit.today(),p=gwPreise(d,t),s=lvSum(d,t),
+  k=(farbe,name,jetzt,einheit,heute,euro)=>`<div class="ecard" style="margin:0;padding:12px;min-width:0"><div style="font-size:12px;color:#b9c8e6">${dot(farbe)} ${name}</div>
+   <div style="font-size:20px;color:#fff;font-weight:700;margin-top:4px;white-space:nowrap">${jetzt}</div><div style="font-size:11px;color:#7f96bd">${einheit}</div>
+   <div style="font-size:12px;color:#b9c8e6;margin-top:8px;line-height:1.5">Heute<br><b style="color:#fff">${heute}</b><br>${euro}</div></div>`;
+  let h=k(C.stb,'Strom',L.starr?'–':kW((L.haus||0)+(L.wb||0)),'gerade',s?kWh(s.haus+s.wb):'–',s&&p.strom?gwE(s.bezug/1000*p.strom):'–');
+  GW.da(d).forEach(a=>{const x=GW.z(d,a),g=GW.tag(d,a,t),weg=!x.ok||d.stand-x.ok>36e5;
+    h+=a==='gas'?k(C.gas,'Gas',weg?'–':kW((x.m10||0)*6*gwKwhM3(t)*1000),'Schnitt 10 Min.',g?gwMenge(a,g.menge,t):'–',gwE(g?GW.kosten(a,g.menge,p):null))
+      :k(C.wat,'Wasser',weg?'–':gwMenge(a,x.m10||0,t),'letzte 10 Min.',g?gwMenge(a,g.menge,t):'–',gwE(g?GW.kosten(a,g.menge,p):null));});
+  const l=GW.leck(d,t);
+  return`<div style="display:grid;grid-template-columns:repeat(${GW.da(d).length+1},minmax(0,1fr));gap:8px;margin-bottom:12px">${h}</div>`+
+    (l?`<div class="ecard" style="font-size:13px;color:#fbbf24">💧 Heute Nacht lief von ${l.von} bis ${l.bis} Uhr ununterbrochen Wasser (${gwMenge('wasser',l.liter,t)}). Bitte Spülkästen, Hähne und Heizungsnachfüllung prüfen.</div>`:'');}
+function gwTagHtml(d,a,t){const g=GW.tag(d,a,t),p=gwPreise(d,t);
+  return`<div style="font-size:12px;color:#b9c8e6;margin-top:16px">${dot(a==='gas'?C.gas:C.wat)} ${GW.ART[a]} in ${a==='gas'?'kW':'Litern je Viertelstunde'}<span style="float:right"><b style="color:#fff">${g?gwMenge(a,g.menge,t):'–'}</b>${g?' · '+gwE(GW.kosten(a,g.menge,p)):''}</span></div>
+  <div style="height:150px;margin-top:4px"><canvas id="ch_${a}"></canvas></div>`;}
+function gwKostenHtml(d,t){const k=GW.stundenKosten(d,t,gwPreise(d,t)),su=l=>l.reduce((a,x)=>a+(x||0),0),e=['strom'].concat(GW.da(d)),alle=e.reduce((a,x)=>a+su(k[x]),0);
+  return`<div style="font-size:13px;color:#b9c8e6;margin-top:12px">Zusammen <b style="color:#fff">${fE(alle)}</b> · ${e.map(x=>(GW.ART[x]||'Strom')+' '+fE(su(k[x]))).join(' · ')}</div>
+  <div style="height:260px;margin-top:8px"><canvas id="chKosten"></canvas></div>
+  <div style="font-size:11px;color:#5c7aaa;margin-top:6px">Kosten je Stunde für das ganze Haus, ohne Grundpreise. Strom: nur was aus dem Netz kam, mit Wallbox. Wasser mit Abwasser.</div>`;}
+function gwCharts(d,t){const gw=window.GW?GW.da(d):[];if(!gw.length)return;
+  if(S.lvEur){const k=GW.stundenKosten(d,t,gwPreise(d,t)),far={strom:C.stb,gas:C.gas,wasser:C.wat};
+    mkC('chKosten',{type:'bar',data:{labels:[...Array(24)].map((_,i)=>String(i).padStart(2,'0')),datasets:['strom'].concat(gw).map(a=>({label:GW.ART[a]||'Strom',data:k[a],backgroundColor:far[a],stack:'k'}))},
+      options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:true,labels:{color:C.tx,font:{size:10},boxWidth:10}},
+        tooltip:{mode:'index',intersect:false,callbacks:{title:it=>it[0].label+' bis '+String(+it[0].label+1).padStart(2,'0')+' Uhr',label:c=>c.dataset.label+': '+(c.parsed.y==null?'–':fE(c.parsed.y))}}},
+        scales:{x:{stacked:true,ticks:{color:C.tx,font:{size:10},autoSkip:true,maxRotation:0},grid:{color:C.gr}},y:{stacked:true,beginAtZero:true,ticks:{color:C.tx,font:{size:10},callback:v=>fE(v)},grid:{color:C.gr}}}}});return;}
+  const lab=[...Array(96)].map((_,i)=>i%16===0?String(i/4).padStart(2,'0')+':00':''),fk=gwKwhM3(t);
+  gw.forEach(a=>{const gas=a==='gas',data=GW.reihe(d,a,t).map(v=>v==null?null:gas?Math.round(v*fk*4*100)/100:Math.round(v*10)/10),eh=gas?' kW':' l';
+    mkC('ch_'+a,{type:'bar',data:{labels:lab,datasets:[{label:GW.ART[a],data,backgroundColor:gas?C.gas:C.wat}]},
+      options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false,callbacks:{title:it=>{const i=it[0].dataIndex;return String(Math.floor(i/4)).padStart(2,'0')+':'+String(i%4*15).padStart(2,'0');},label:c=>c.dataset.label+': '+(c.parsed.y==null?'–':c.parsed.y.toLocaleString('de-DE')+eh)}}},
+        scales:{x:{ticks:{color:C.tx,font:{size:10},autoSkip:false,maxRotation:0},grid:{color:C.gr}},y:{beginAtZero:true,afterFit:s=>{s.width=LV_ACHSE;},ticks:{color:C.tx,font:{size:10},maxTicksLimit:5,callback:v=>v.toLocaleString('de-DE')+eh},grid:{color:C.gr}}}}});});}
+const LV_ACHSE=52;   /* gleiche Achsenbreite, damit die Uhrzeiten der drei Diagramme untereinander stehen */
+/* Zählerstand zum Monatsende: Vorschlag aus den Messwerten, wird erst nach Tipp eingetragen */
+function rStand(nur){const d=lvDaten();if(!d||!window.GW)return'';return GW.da(d).filter(a=>!nur||a===nur).map(a=>{const v=GW.standVorschlag(d,a,GW.leser({data:S.data},a),Cockpit.today());if(!v)return'';
+  return`<div class="ecard" id="stand_${a}"><div class="ecard-t">${dot(a==='gas'?C.gas:C.wat)} ${GW.ART[a]}: Zählerstand Ende ${MO[v.m]} ${v.y}</div>
+  <div style="font-size:13px;color:#b9c8e6;line-height:1.6">Berechnet: <b style="color:#fff">${v.stand.toLocaleString('de-DE',{maximumFractionDigits:a==='gas'?2:0})} m³</b> (letzter Stand ${v.basis.toLocaleString('de-DE')} m³ + ${v.verbrauch.toLocaleString('de-DE',{maximumFractionDigits:1})} m³ gemessen)</div>
+  <button class="btn" style="margin-top:8px" onclick="gwStand('${a}')">Übernehmen</button> <span style="font-size:11px;color:#5c7aaa">Ab und zu mit dem echten Zähler vergleichen.</span></div>`;}).join('');}
+function gwStand(a){const d=lvDaten(),v=d&&GW.standVorschlag(d,a,GW.leser({data:S.data},a),Cockpit.today());if(!v)return;
+  yd(v.y).m[v.m][a==='gas'?'g':'w']=String(a==='gas'?Math.round(v.stand*100)/100:Math.round(v.stand));clearTimeout(autoTimer);saveState(false);rApp();}
 /* Monatskosten, Hochrechnung, Grundlast, Auffälligkeiten (Rechenlogik: auswertung.js) */
 function rAuswertung(d){const A=window.ENAW;if(!A)return'';const heute=Cockpit.today(),y=+heute.slice(0,4),m=+heute.slice(5,7)-1,t=tariffAt('strom',y,m),
     tf=t?{ap:(toN(t.ap)||0)/100,ep:(toN(t.ep)||0)/100,gp:toN(t.gp)||0}:null,w=S.wb&&S.wb.sessions?Wallbox.sum(Wallbox.inMonth(S.wb.sessions,y,m)):null,
@@ -751,8 +799,8 @@ function rAuswertung(d){const A=window.ENAW;if(!A)return'';const heute=Cockpit.t
   else if(u&&u.lernt)h+=`<div style="font-size:11px;color:#5c7aaa;margin-top:6px">Hinweis bei ungewöhnlichem Verbrauch: ab ${u.noetig} vollen Messtagen (bisher ${u.tage}).</div>`;
   return h+'</div>';}
 function lvT(n){const d=lvDaten();if(!d)return;const {tage,tag}=lvTag(d),i=tage.indexOf(tag)+n;if(i>=0&&i<tage.length){S.lvTag=tage[i];rApp();}}
-function liveChart(){const d=lvDaten();if(!d)return;const I=lvIdx(d),{tag}=lvTag(d),r=(d.q||{})[tag]||[];
-  const lab=[...Array(96)].map((_,i)=>i%8===0?String(i/4).padStart(2,'0')+':00':'');
+function liveChart(){const d=lvDaten();if(!d)return;const I=lvIdx(d),{tag}=lvTag(d),r=(d.q||{})[tag]||[],gwDa=window.GW&&GW.da(d).length;if(tag)gwCharts(d,tag);if(gwDa&&S.lvEur)return;
+  const lab=[...Array(96)].map((_,i)=>i%16===0?String(i/4).padStart(2,'0')+':00':'');
   const reihe=k=>r.map(e=>e?Math.round(e[I[k]]*4)/1000:null);   /* Wh je Viertelstunde → mittlere kW */
   mkC('chLive',{type:'bar',data:{labels:lab,datasets:[
     {type:'line',label:'PV-Erzeugung',data:reihe('pv'),borderColor:C.pvg,borderWidth:1.5,pointRadius:0,tension:.3,spanGaps:false,order:0,stack:'pv'},
@@ -762,7 +810,7 @@ function liveChart(){const d=lvDaten();if(!d)return;const I=lvIdx(d),{tag}=lvTag
     {label:'Wallbox',data:r.map(e=>e?Math.round(e[I.wb]*4)/1000:null),backgroundColor:'#60a5fa',stack:'v',order:1}]},
     options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:true,labels:{color:C.tx,font:{size:10},boxWidth:10}},
       tooltip:{mode:'index',intersect:false,callbacks:{title:it=>{const i=it[0].dataIndex;return String(Math.floor(i/4)).padStart(2,'0')+':'+String(i%4*15).padStart(2,'0');},label:c=>c.dataset.label+': '+(c.parsed.y==null?'–':c.parsed.y.toLocaleString('de-DE')+' kW')}}},
-      scales:{x:{stacked:true,ticks:{color:C.tx,font:{size:10},autoSkip:false,maxRotation:0},grid:{color:C.gr}},y:{stacked:true,beginAtZero:true,ticks:{color:C.tx,font:{size:10},callback:v=>v+' kW'},grid:{color:C.gr}}}}});}
+      scales:{x:{stacked:true,ticks:{color:C.tx,font:{size:10},autoSkip:false,maxRotation:0},grid:{color:C.gr}},y:{stacked:true,beginAtZero:true,afterFit:s=>{if(gwDa)s.width=LV_ACHSE;},ticks:{color:C.tx,font:{size:10},callback:v=>v+' kW'},grid:{color:C.gr}}}}});}
 
 function mkC(id,cfg){if(typeof Chart==='undefined')return;if(charts[id]){charts[id].destroy();delete charts[id]}const el=document.getElementById(id);if(el)charts[id]=new Chart(el,cfg);}
 const dot=c=>`<span class="edot" style="background:${c}"></span>`;
@@ -1392,8 +1440,8 @@ function rApp(){
   const tabs=[{id:'uebersicht',lbl:'📊 Übersicht'},{id:'live',lbl:'⚡ Live'},{id:'gas',lbl:'Gas',c:'gas'},{id:'wasser',lbl:'Wasser',c:'wat'},{id:'strom',lbl:'Strom',c:'stb'},{id:'preise',lbl:'⚙️ Tarife'},{id:'daten',lbl:'💾 Daten'}];
   let cnt='';
   if(S.tab==='uebersicht')cnt=rFotos()+yearBar()+estHint()+`<div id="dashContainer">${rDashboard()+rWohnungen()}</div>`;
-  else if(S.tab==='gas')cnt=rFotos()+yearBar()+estHint()+rGas();
-  else if(S.tab==='wasser')cnt=rFotos()+yearBar()+estHint()+rWas();
+  else if(S.tab==='gas')cnt=rFotos()+rStand('gas')+yearBar()+estHint()+rGas();
+  else if(S.tab==='wasser')cnt=rFotos()+rStand('wasser')+yearBar()+estHint()+rWas();
   else if(S.tab==='strom')cnt=rFotos()+yearBar()+estHint()+rStrom();
   else if(S.tab==='live')cnt=rLive();
   else if(S.tab==='preise')cnt=`<span class="esmsg" id="esmsg"></span>`+rPreise();

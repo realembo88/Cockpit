@@ -79,6 +79,7 @@
 <script src="post/logic.js"></script>
 <script src="dokumente/beihilfe.js"></script>
 <script src="energie/auswertung.js"></script>
+<script src="energie/gaswasser.js"></script>
 <script src="jahreswechsel/logic.js"></script>
 <script>
 (function(){
@@ -146,6 +147,11 @@ function heuteListe(){
   try{var fp=C.getLocal("fewopreise",null);if(fp&&fp.status&&fp.status.fehler)add("🏡","Preise nicht nach Smoobu übertragen",fp.status.fehler,9,"ferienwohnung/index.html#preise",true);}catch(x){}
   /* Wächter Energie (Pi-Dienst „cockpit-energie“, alle 15 Min.) – erst, wenn er einmal geliefert hat */
   try{var el=C.getLocal("energielive",null),elT=el&&+el.stand;if(elT&&Date.now()-elT>2*36e5)add("⚡","Energie: seit "+Math.round((Date.now()-elT)/36e5)+" Std. keine Werte vom Pi","Pi oder evcc aus? journalctl -u cockpit-energie",8.5,"einstellungen.html#jobs",Date.now()-elT>24*36e5);}catch(x){}
+  /* Gas, Wasser und eingefrorene Stromwerte: Ausfall, möglicher Leckverlust, Zählerstand zum Monatsende */
+  if(window.GW){try{var gl=C.getLocal("energielive",null),en=C.getLocal("energie",null),lk=GW.leck(gl,t);
+    if(lk)add("💧","Wasser lief heute Nacht "+C.num(lk.stunden,1)+" Stunden ohne Pause","Von "+lk.von+" bis "+lk.bis+" Uhr, "+C.int(Math.round(lk.liter))+" Liter – Spülkästen und Hähne prüfen",1,"energie/index.html#live",true);
+    GW.ausfall(gl,Date.now()).forEach(function(x){var s=Math.round(x.std);add(x.art==="strom"?"⚡":x.art==="gas"?"🔥":"💧",(x.art==="strom"?"Strom":GW.ART[x.art])+": seit "+(s<2?"einer Stunde":s+" Stunden")+" keine neuen Werte",x.art==="strom"?"PV-Speicher im Heimnetz erreichbar? Powerline prüfen":"Board im Keller: Strom und WLAN prüfen",x.std>6?3:6,"energie/index.html#live",x.std>6);});
+    GW.da(gl).forEach(function(a){var v=en&&GW.standVorschlag(gl,a,GW.leser(en,a),t);if(v)add("🔢",GW.ART[a]+": Zählerstand zum Monatsende bestätigen","Aus den Messwerten berechnet, ein Tipp genügt",6,"energie/index.html#"+a);});}catch(x){}}
   /* gestern ungewöhnlich viel Strom im Haus (ohne Wallbox) */
   if(window.ENAW){try{var au=ENAW.auffaellig(C.getLocal("energielive",null),t);if(au&&au.hoch)add("⚡","Hoher Stromverbrauch am "+V.deKurz(au.tag),C.num(au.kwh,1)+" kWh statt sonst etwa "+C.num(au.ueblich,1)+" kWh (ohne Wallbox)",7,"energie/index.html#live");}catch(x){}}
   var jwOffen=null;

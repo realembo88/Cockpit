@@ -8,20 +8,25 @@ Läuft dauerhaft auf dem Raspberry Pi neben evcc (systemd-Dienst „cockpit-ener
   • speichert alles lokal (/var/lib/cockpit-energie/zustand.json) – auch ohne Internet geht nichts verloren
   • überträgt alle 15 Minuten energielive.json ins private Daten-Repo: Viertelstunden der letzten 7 Tage,
     Tagessummen für immer, aktueller Stand. Keine Zugangsdaten, keine Fahrzeug- oder Standortangaben.
+  • erkennt eingefrorene evcc-Werte (z. B. Wechselrichter nicht erreichbar) und zählt sie als Lücke statt als Verbrauch
+  • liest auf Wunsch Gas- und Wasserzähler über ESPHome-Boards im Heimnetz (http://<Adresse>/events, nur lesen)
 
 Aufruf:
   python3 cockpit_energie.py            Dauerbetrieb (so startet ihn der Dienst)
   python3 cockpit_energie.py --test     einmal messen und anzeigen, nichts speichern oder übertragen
   python3 cockpit_energie.py --senden   gespeicherte Werte jetzt übertragen
+  python3 cockpit_energie.py --board ADRESSE   Messwerte eines ESPHome-Boards anzeigen
 
 Einstellungen (Umgebung, beim Dienst aus /etc/cockpit-energie.env):
   COCKPIT_TOKEN        GitHub-Token mit „Contents: Read and write“ nur auf dem Daten-Repo
   COCKPIT_DATEN_REPO   Standard realembo88/cockpit-daten
   EVCC_URL             Standard http://localhost:7070
   COCKPIT_ENERGIE_DIR  Standard /var/lib/cockpit-energie
+  COCKPIT_GAS          "Adresse;Name des Messwerts;m³ je Einheit", z. B. "192.0.2.10;Gas Impulse;0.01"
+  COCKPIT_WASSER       "Adresse;Name des Messwerts;Liter je Einheit"
 Nur Python-Standardbibliothek.
 """
-import argparse, base64, json, os, signal, sys, time, urllib.error, urllib.request
+import argparse, base64, http.client, json, os, re, signal, sys, time, urllib.error, urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -38,6 +43,11 @@ LADUNGEN_ALLE = 3600      # Ladevorgänge (evcc /api/sessions) höchstens stünd
 FELDER = ["pv", "haus", "wb", "bezug", "einsp", "akkuLaden", "akkuEntl",
           "hausPv", "hausAkku", "hausNetz", "wbPv", "wbAkku", "wbNetz", "sek"]
 LAUF = True
+VERSION = "3.5"
+STARR = 600               # evcc liefert so lange exakt dieselben Werte → Quelle hängt, ab da als Lücke zählen
+FENSTER = 600             # „jetzt“ bei Gas und Wasser = Menge der letzten 10 Minuten
+# größte glaubhafte Menge je Stunde (Gas m³, Wasser Liter): darüber wurde der Zähler umgestellt, nicht verbraucht
+ZAEHLER = {"gas": {"e": "m3", "max": 12.0, "stellen": 3}, "wasser": {"e": "l", "max": 8000.0, "stellen": 1}}
 
 
 def log(text):
@@ -99,6 +109,129 @@ def aufteilen(m):
     return [m["pv"], haus, wb, bezug, einsp, laden, entl, h[0], h[1], h[2], w[0], w[1], w[2]]
 
 
+# ---------------------------------------------------------------- Gas und Wasser (ESPHome-Boards)
+def kennung(text):
+    """„sensor-gas_impulse“, „sensor/Gas Impulse“ und „Gas Impulse“ gelten als derselbe Messwert."""
+    t = re.sub(r"^(sensor|text_sensor|number)[-/]", "", str(text or "").strip(), flags=re.I).lower()
+    return re.sub(r"[^a-z0-9]+", "_", t.translate(str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "s"}))).strip("_")
+
+
+def board_lesen(adresse, gesucht=None, dauer=8.0):
+    """Alle Messwerte eines ESPHome-Boards: Beim Verbinden mit /events schickt es sofort jeden aktuellen Stand.
+    gesucht = Kennungen, nach denen nicht weiter gewartet werden muss. Ergebnis {kennung: {name, wert, text}}."""
+    adresse = re.sub(r"^https?://", "", adresse.strip()).strip("/")
+    v = http.client.HTTPConnection(adresse, timeout=5)
+    werte, ende = {}, time.monotonic() + dauer
+    try:
+        v.request("GET", "/events", headers={"Accept": "text/event-stream"})
+        a = v.getresponse()
+        if a.status != 200:
+            raise OSError(f"Antwort {a.status}")
+        while time.monotonic() < ende:
+            try:
+                zeile = a.readline(65536)
+            except TimeoutError:
+                break
+            if not zeile:
+                break
+            if not zeile.startswith(b"data:"):
+                continue
+            try:
+                j = json.loads(zeile[5:].decode("utf-8", "replace"))
+            except ValueError:
+                continue
+            if not isinstance(j, dict) or not isinstance(j.get("value"), (int, float)) or isinstance(j.get("value"), bool):
+                continue
+            eintrag = {"name": j.get("name") or re.sub(r"^sensor[-/]", "", str(j.get("id", ""))), "wert": float(j["value"]), "text": str(j.get("state", ""))}
+            for k in {kennung(j.get("id")), kennung(j.get("name"))} - {""}:
+                werte[k] = eintrag
+            if gesucht and all(g in werte for g in gesucht):
+                break
+    except http.client.HTTPException as e:
+        raise OSError(e.__class__.__name__) from e
+    finally:
+        v.close()
+    return werte
+
+
+def zaehler_konfig():
+    out = {}
+    for art in ZAEHLER:
+        t = [x.strip() for x in os.environ.get("COCKPIT_" + art.upper(), "").split(";")]
+        if len(t) < 2 or not t[0] or not t[1]:
+            continue
+        try:
+            f = float(t[2].replace(",", ".")) if len(t) > 2 and t[2] else 0.0
+        except ValueError:
+            f = 0.0
+        out[art] = {"adresse": t[0], "name": t[1], "faktor": f}
+    return out
+
+
+def faktor_aus(art, text):
+    """Einheit aus der Anzeige des Boards („599.94 m³“, „12 L“) – nur, wenn kein Faktor eingestellt ist."""
+    m = re.search(r"(m³|m3|dm³|liter|l)\s*$", str(text).strip(), re.I)
+    kubik = bool(m) and m.group(1).lower() in ("m³", "m3")
+    if art == "gas":
+        return 1.0 if kubik else 0.01
+    return 1000.0 if kubik else 1.0
+
+
+def zaehler_einbuchen(z, art, stand, laufzeit, jetzt):
+    """Zählerstand (m³ bzw. Liter) buchen: Zuwachs seit der letzten Ablesung. Nach einem Neustart des Boards beginnt es bei 0
+    (erkennbar an der Laufzeit), dann ist der neue Stand selbst der Zuwachs. Zuwachs aus Ausfallzeiten geht nicht verloren,
+    er wird gleichmäßig auf die Lücke verteilt."""
+    g = z.setdefault("zaehler", {}).setdefault(art, {"q": {}})
+    alt, t0 = g.get("stand"), g.get("t")
+    g["stand"], g["t"], g["ok"] = stand, jetzt, int(jetzt * 1000)
+    if alt is None or t0 is None or jetzt <= t0:
+        return 0.0
+    dt = jetzt - t0
+    neustart = laufzeit is not None and laufzeit < dt - 5
+    menge = stand if neustart or (laufzeit is not None and stand < alt) else stand - alt
+    if menge < 0 or menge > ZAEHLER[art]["max"] * max(dt, 120.0) / 3600.0:
+        log(f"{art}: Sprung von {alt:g} auf {stand:g} nicht als Verbrauch gezählt (Zähler umgestellt?).")
+        menge = 0.0
+    def buchen(d, m, sek):
+        reihe = g["q"].setdefault(d.strftime("%Y-%m-%d"), [None] * 96)
+        i = (d.hour * 60 + d.minute) // 15
+        e = reihe[i] or [0.0, 0.0]
+        reihe[i] = [e[0] + m, e[1] + sek]
+    if dt <= LUECKE:
+        buchen(datetime.fromtimestamp(jetzt), menge, dt)
+    else:
+        t = t0
+        while t < jetzt:
+            d = datetime.fromtimestamp(t)
+            bis = min(jetzt, (d.replace(minute=(d.minute // 15) * 15, second=0, microsecond=0) + timedelta(minutes=15)).timestamp())
+            buchen(d, menge * (bis - t) / dt, 0.0)
+            t = bis
+    g["fen"] = [x for x in g.get("fen", []) if x[0] > jetzt - FENSTER] + ([[jetzt, menge]] if menge and dt <= LUECKE else [])
+    return menge
+
+
+ZFEHLER = {}
+
+
+def zaehler_lesen(z, konfig):
+    for art, k in konfig.items():
+        name = kennung(k["name"])
+        try:
+            w = board_lesen(k["adresse"], [name, "laufzeit"] if art == "gas" else [name])
+            if name not in w:
+                raise ValueError(f"Messwert „{k['name']}“ nicht gefunden")
+            e = w[name]
+            lz = w.get("laufzeit", {}).get("wert") if art == "gas" else None
+            zaehler_einbuchen(z, art, e["wert"] * (k["faktor"] or faktor_aus(art, e["text"])), lz, time.time())
+            if ZFEHLER.pop(art, 0):
+                log(f"{art}: Board wieder erreichbar.")
+        except (OSError, ValueError) as e:
+            ZFEHLER[art] = ZFEHLER.get(art, 0) + 1
+            z.setdefault("zaehler", {}).setdefault(art, {"q": {}})
+            if ZFEHLER[art] in (1, 100) or ZFEHLER[art] % 1000 == 0:
+                log(f"{art}: Board nicht lesbar ({e}).")
+
+
 # ---------------------------------------------------------------- Zustand
 def zustand_laden():
     p = ORDNER / "zustand.json"
@@ -121,12 +254,18 @@ def zustand_speichern(z):
 def einbuchen(z, m, jetzt):
     """Messung m zum Zeitpunkt jetzt (Sekunden) integrieren: Leistung der letzten Messung × Dauer, aufgeteilt auf Viertelstunden."""
     alt = z.get("letzte")
-    z["letzte"] = {"t": jetzt, "w": aufteilen(m)}
+    werte = [m["pv"], m["netz"], m["akku"], m["haus"]]
+    if (z.get("starr") or {}).get("w") != werte:
+        z["starr"] = {"w": werte, "t": jetzt}
+    starr = jetzt - z["starr"]["t"] >= STARR
+    z["letzte"] = None if starr else {"t": jetzt, "w": aufteilen(m)}
     z["live"] = {"t": int(jetzt * 1000), "pv": round(m["pv"]), "netz": round(m["netz"]), "akku": round(m["akku"]),
                  "haus": round(m["haus"]), "wb": round(m["wb"]), "soc": m["soc"]}
+    if starr:
+        z["live"]["starr"] = int(z["starr"]["t"] * 1000)
     if m["tarif"].get("bezug") is not None:
         z["tarif"] = m["tarif"]
-    if not alt or not (0 < jetzt - alt["t"] <= LUECKE):
+    if starr or not alt or not (0 < jetzt - alt["t"] <= LUECKE):
         return
     t, w = alt["t"], alt["w"]
     while t < jetzt:                         # Abschnitt an Viertelstundengrenzen teilen
@@ -148,6 +287,9 @@ def aufraeumen(z, heute):
     grenze = (heute - timedelta(days=TAGE_LOKAL)).strftime("%Y-%m-%d")
     for tag in [t for t in z["q"] if t < grenze]:
         del z["q"][tag]
+    for g in (z.get("zaehler") or {}).values():
+        for tag in [t for t in g["q"] if t < grenze]:
+            del g["q"][tag]
 
 
 # ---------------------------------------------------------------- Übertragen
@@ -174,6 +316,25 @@ def tagessumme(reihe):
     return s
 
 
+def zaehler_daten(z, alt, grenze, jetzt):
+    """Gas und Wasser für das Cockpit: Viertelstunden [Menge, gemessene Sekunden] und Tagessummen. Leer, solange nichts gemessen wurde."""
+    vorher, out = ((alt or {}).get("data") or {}).get("zaehler") or {}, {}
+    for art, info in ZAEHLER.items():
+        g, v = (z.get("zaehler") or {}).get(art), vorher.get(art)
+        if not g or not g.get("ok"):
+            if v:
+                out[art] = v                      # z. B. nach einer Neuinstallation: alte Tage behalten
+            continue
+        rund = lambda e: None if e is None else [round(e[0], info["stellen"]), int(round(e[1]))]
+        tage = dict((v or {}).get("tage") or {})
+        for t, r in g["q"].items():
+            tage[t] = rund([sum(e[i] for e in r if e) for i in (0, 1)])
+        frisch = [x for x in g.get("fen", []) if x[0] > jetzt - FENSTER]
+        out[art] = {"e": info["e"], "ok": g["ok"], "m10": round(sum(x[1] for x in frisch), info["stellen"]),
+                    "q": {t: [rund(e) for e in r] for t, r in g["q"].items() if t >= grenze}, "tage": tage}
+    return out
+
+
 def datei_bauen(z, alt, jetzt):
     heute = datetime.fromtimestamp(jetzt)
     grenze = (heute - timedelta(days=TAGE_DETAIL)).strftime("%Y-%m-%d")
@@ -187,6 +348,10 @@ def datei_bauen(z, alt, jetzt):
             "regel": "Haus zuerst aus PV, dann Speicher, dann Netz; Wallbox erhält den Rest",
             "ladungen": z.get("ladungen") if z.get("ladungen") is not None else ((alt or {}).get("data") or {}).get("ladungen") or [],
             "ladungenStand": int(z.get("ladungenT", 0) * 1000) or ((alt or {}).get("data") or {}).get("ladungenStand")}
+    data["version"] = VERSION
+    zd = zaehler_daten(z, alt, grenze, jetzt)
+    if zd:
+        data["zaehler"] = zd
     return {"schema": "cockpit/1", "bereich": "energielive", "updatedAt": ms, "data": data}
 
 
@@ -229,7 +394,19 @@ def main():
     ap = argparse.ArgumentParser(description="evcc-Werte ins Cockpit (energielive.json)")
     ap.add_argument("--test", action="store_true")
     ap.add_argument("--senden", action="store_true")
+    ap.add_argument("--board", metavar="ADRESSE")
     a = ap.parse_args()
+    if a.board:
+        try:
+            w = board_lesen(a.board, dauer=6)
+        except OSError as e:
+            print(f"  Board unter {a.board} nicht erreichbar ({e}).")
+            return 1
+        for name, text in sorted({(e["name"], e["text"]) for e in w.values()}):
+            print(f"  {name}: {text}")
+        if not w:
+            print("  Keine Messwerte gefunden.")
+        return 0 if w else 1
     if a.test:
         m = evcc_lesen()
         f = aufteilen(m)
@@ -240,6 +417,12 @@ def main():
             print(f"  Ladevorgänge in evcc: {len(ladungen_lesen())} abgeschlossen")
         except (urllib.error.URLError, OSError, ValueError) as e:
             print("  Ladevorgänge nicht lesbar: " + e.__class__.__name__)
+        for art, k in zaehler_konfig().items():
+            try:
+                e = board_lesen(k["adresse"], [kennung(k["name"])]).get(kennung(k["name"]))
+                print(f"  {art.capitalize()}: " + (f"{k['name']} = {e['text']}" if e else f"Messwert „{k['name']}“ nicht gefunden"))
+            except OSError as e:
+                print(f"  {art.capitalize()}: Board nicht erreichbar ({e})")
         print("  Token: " + ("vorhanden" if os.environ.get("COCKPIT_TOKEN") else "FEHLT (COCKPIT_TOKEN)") + f" · Daten-Repo {REPO}")
         return 0
     token = os.environ.get("COCKPIT_TOKEN", "").strip()
@@ -255,7 +438,7 @@ def main():
     signal.signal(signal.SIGTERM, beenden)
     signal.signal(signal.SIGINT, beenden)
     log(f"Start – evcc {EVCC}, Daten-Repo {REPO}, lokal {ORDNER}")
-    fehler_evcc = 0
+    fehler_evcc, konfig = 0, zaehler_konfig()
     while LAUF:
         jetzt = time.time()
         try:
@@ -265,6 +448,7 @@ def main():
             fehler_evcc += 1
             if fehler_evcc in (1, 10, 100) or fehler_evcc % 1000 == 0:
                 log(f"evcc nicht erreichbar ({e.__class__.__name__}) – Messung fehlt, wird als Lücke gezählt.")
+        zaehler_lesen(z, konfig)
         d = datetime.fromtimestamp(jetzt)
         viertel = d.minute % 15 == 0 and d.second < TAKT
         if (viertel and jetzt - z.get("gesendet", 0) > 60) or jetzt - z.get("gesendet", 0) > 20 * 60:

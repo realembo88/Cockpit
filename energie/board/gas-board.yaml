@@ -1,0 +1,69 @@
+# Gas-Board: ESP32-S3 zählt die Impulse des Gaszählers (Reedkontakt, z. B. Elster IN-Z61 am BK-G4, 1 Impuls = 0,01 m³).
+# Der Raspberry Pi liest den Zählerstand alle 30 Sekunden über das Heimnetz (http://<Adresse>/events).
+# Anschluss: Impulsleitung an IO1 und GND (potenzialfrei, Reihenfolge egal). Keine andere Spannung anlegen.
+# WLAN steht bewusst nicht in dieser Datei: Es wird nach dem Aufspielen im Browser oder über das Einrichtungs-WLAN eingegeben.
+esphome:
+  name: gas-board
+  friendly_name: Gas-Board
+
+esp32:
+  variant: esp32s3
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+
+wifi:
+  reboot_timeout: 0s        # bei WLAN-Ausfall nicht neu starten, sonst ginge der Zähler im Speicher verloren
+  ap:
+    ssid: "Gas-Board Einrichtung"
+    ap_timeout: 90s
+
+captive_portal:
+
+improv_serial:
+
+web_server:
+  port: 80
+  version: 2
+  local: true               # Weboberfläche ohne Internet
+  ota: false
+
+globals:
+  - id: impulse
+    type: uint32_t
+    restore_value: no       # nach einem Neustart ab 0 – der Pi erkennt das an der Laufzeit und zählt richtig weiter
+    initial_value: "0"
+
+binary_sensor:
+  - platform: gpio
+    id: kontakt
+    name: "Gas Kontakt"
+    pin:
+      number: GPIO1
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      - delayed_on: 50ms    # Prellen und Störungen ausblenden
+      - delayed_off: 50ms
+    on_press:
+      - lambda: "id(impulse) += 1;"
+      - component.update: gas_impulse
+
+sensor:
+  - platform: template
+    id: gas_impulse
+    name: "Gas Impulse"
+    accuracy_decimals: 0
+    update_interval: 10s
+    lambda: "return id(impulse);"
+  - platform: uptime
+    name: "Laufzeit"
+    update_interval: 10s
+  - platform: wifi_signal
+    name: "WLAN"
+    update_interval: 60s
