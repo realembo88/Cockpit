@@ -4,6 +4,9 @@
    pi: So neu müssen die Dienste auf dem Raspberry Pi mindestens sein.
    energie: dasselbe für den Dienst „cockpit-energie“. tun: was von Hand zu erledigen ist. */
 window.VERSIONEN=[
+  {v:"3.6",d:"2026-12-28",t:"Ferienwohnung: Vergleich mit Dauervermietung",neu:[
+    "Neuer Reiter „Vergleich“: Was bleibt von der Ferienwohnung nach allen Kosten, Monat für Monat aufsummiert gegen die Miete einer Mietwohnung",
+    "Dazu: ab welcher Auslastung sich die Ferienwohnung lohnt und was 60 % Auslastung bringen würden"]},
   {v:"3.5",d:"2026-12-28",t:"Energie: Gas und Wasser live vorbereitet",energie:"3.5",tun:"Raspberry Pi: Einrichtungsbefehl für Energie einmal ausführen",neu:[
     "Energie → Live: Kacheln und Diagramme für Strom, Gas und Wasser untereinander, umschaltbar auf Kosten in Euro – erscheint, sobald die Sensoren liefern",
     "Hinweis auf der Startseite, wenn nachts stundenlang Wasser läuft oder ein Zähler keine Werte mehr liefert",

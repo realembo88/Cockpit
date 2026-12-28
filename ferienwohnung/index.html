@@ -60,6 +60,9 @@ input[type=file]{display:none;}
 </div>
 <script src="../assets/cockpit.js"></script>
 <script src="preise.js"></script>
+<script src="../haus/logic.js"></script>
+<script src="../finanzen/logic.js"></script>
+<script src="vergleich.js"></script>
 <script>
 (function(){
 "use strict";
@@ -75,6 +78,7 @@ function merge(l,r,lU,rU){l=norm(JSON.parse(JSON.stringify(l)));r=norm(JSON.pars
   var ids={};Object.keys(r.bookings).concat(Object.keys(l.bookings)).forEach(function(i){ids[i]=1;});
   Object.keys(ids).forEach(function(i){var a=l.bookings[i],b=r.bookings[i];out.bookings[i]=!a?b:!b?a:((a.upd||0)>=(b.upd||0)?a:b);});
   var rl=l.regeln,rr=r.regeln;if(rl||rr)out.regeln=!rr||(rl&&(rl.t||0)>=(rr.t||0))?rl:rr;
+  var vl=l.vergleich,vr=r.vergleich;if(vl||vr)out.vergleich=!vr||(vl&&(vl.t||0)>=(vr.t||0))?vl:vr;
   if(l.quelle||r.quelle)out.quelle=l.quelle||r.quelle;out.lastSync=Math.max(l.lastSync||0,r.lastSync||0)||null;out._summary=summaryFor(out);return out;}
 C.registerMerge(AREA,merge);
 
@@ -179,12 +183,12 @@ function importFile(text,fname){
 /* ---------- Ansicht ---------- */
 function render(){
   document.getElementById("top").innerHTML=C.topbar({title:"Ferienwohnung",icon:"🏡",sub:"Buchungen · Auslastung · Umsatz",accent:"#2dd4bf",accent2:"#14b8a6"});C.paintStatus();
-  var tabs=[["uebersicht","📊 Übersicht"],["kalender","🗓 Kalender"],["buchungen","📋 Buchungen"],["preise","💡 Preise"],["einstellungen","⚙️ Smoobu"]];
+  var tabs=[["uebersicht","📊 Übersicht"],["kalender","🗓 Kalender"],["buchungen","📋 Buchungen"],["preise","💡 Preise"],["vergleich","⚖ Vergleich"],["einstellungen","⚙️ Smoobu"]];
   document.getElementById("tabs").innerHTML=tabs.map(function(t){return '<button class="tab'+(st.tab===t[0]?" on":"")+'" onclick="FW.tab(\''+t[0]+'\')">'+t[1]+"</button>";}).join("");
   var h="";if(st.flash)h+='<div class="flash'+(st.flash.warn?" warn":"")+'">'+C.esc(st.flash.t)+"</div>";
   if(st.err&&st.tab!=="einstellungen")h+=errBanner();
   if(!Object.keys(data.bookings).length&&st.tab!=="einstellungen")h+='<div class="empty"><div class="big">🏡</div>Noch keine Buchungen.<br><span class="small">Verbinde Smoobu unter <b>⚙️ Smoobu</b>.</span><br><button class="btn" style="margin-top:14px" onclick="FW.tab(\'einstellungen\')">Zur Einrichtung</button></div>';
-  else h+=({uebersicht:vDash,kalender:vCal,buchungen:vList,preise:vPreise,einstellungen:vSet}[st.tab])();
+  else h+=({uebersicht:vDash,kalender:vCal,buchungen:vList,preise:vPreise,vergleich:vVergleich,einstellungen:vSet}[st.tab])();
   document.getElementById("main").innerHTML=h;
 }
 function errBanner(){
@@ -313,8 +317,57 @@ function vSet(){
     '<label class="btn" style="display:inline-block;cursor:pointer">📁 CSV wählen<input type="file" accept=".csv,text/csv" onchange="FW.imp(this)"></label></div>'+
     '<div class="panel"><h3>🔒 Datenschutz</h3><div class="note">Von den Gästen werden nur Vorname und Nachnamen-Initiale sowie die Personenzahl gespeichert – keine E-Mail, Telefonnummer oder Adresse. Die Buchungen liegen in deinem privaten Daten-Repo.</div></div>';
 }
+/* ---------- ⚖ Vergleich mit der Dauervermietung (Rechenlogik: vergleich.js) ---------- */
+var VQ=["finanzen","haus","energie","dokumente"],vglDa=false;
+function vglLaden(){if(st.tab!=="vergleich"||vglDa)return;vglDa=true;C.autoPull(VQ,function(){if(st.tab==="vergleich"&&!/^v_/.test((document.activeElement||{}).id||""))render();});}
+function vglFeld(k,l,v,n){return '<div class="field"><label>'+l+'</label><input id="v_'+k+'" inputmode="decimal" value="'+(v==null?"":C.esc(String(v).replace(".",",")))+'">'+(n?'<div class="note">'+n+"</div>":"")+"</div>";}
+function vglForm(v){return '<div class="panel" id="vglForm"><h3>Annahmen</h3><div class="row2">'+vglFeld("miete","Miete ohne Nebenkosten (€ im Monat)",v.miete)+vglFeld("nk","Nebenkosten-Vorauszahlung (€)",v.nk)+'</div><div class="row2">'+vglFeld("reinigung","Reinigung, Wäsche, Material (€ je Aufenthalt)",v.reinigung)+vglFeld("ust","Umsatzsteuer Ferienwohnung (%)",v.ust)+'</div><div class="row2"><div class="field"><label>Vergleich ab</label><input id="v_ab" type="month" value="'+(v.ab||"")+'"></div><div></div></div>'+
+  '<div class="note" style="margin-bottom:12px">Für die Mietwohnung zählt nur die Miete ohne Nebenkosten: Die Vorauszahlung wird mit dem Mieter abgerechnet und bleibt nicht bei dir.</div><button class="btn" onclick="FW.vgl()">Speichern</button></div>';}
+/* zwei aufsummierte Linien */
+function vglChart(R){var W=340,H=210,pL=44,pR=10,pT=12,pB=26,al=[0];R.m.forEach(function(x){al.push(x.kum,x.kumMiete);});
+  var ax=C.niceAxis(Math.min.apply(null,al),Math.max.apply(null,al)*1.03,5),n=R.m.length;
+  function X(i){return pL+(W-pL-pR)*(n?i/n:0);}function Y(v){return pT+(H-pT-pB)*(1-(v-ax.mn)/(ax.mx-ax.mn));}
+  function linie(f,c,d){var p="M"+X(0)+" "+Y(0);R.m.forEach(function(x,i){p+=" L"+X(i+1).toFixed(1)+" "+Y(x[f]).toFixed(1);});return '<path d="'+p+'" fill="none" stroke="'+c+'" stroke-width="2.2"'+(d?' stroke-dasharray="5 4"':"")+"/>"+R.m.map(function(x,i){return '<circle cx="'+X(i+1).toFixed(1)+'" cy="'+Y(x[f]).toFixed(1)+'" r="'+(d?2:3)+'" fill="'+c+'"><title>'+MON[x.i]+": "+C.eur(x[f],0)+"</title></circle>";}).join("");}
+  var s='<svg viewBox="0 0 '+W+" "+H+'" width="100%" role="img" aria-label="Aufsummierter Überschuss von Ferienwohnung und Mietwohnung">';
+  ax.ticks.forEach(function(t){s+='<line x1="'+pL+'" x2="'+(W-pR)+'" y1="'+Y(t)+'" y2="'+Y(t)+'" stroke="#1e2a4a" stroke-dasharray="3 3"/><text x="'+(pL-5)+'" y="'+(Y(t)+3)+'" fill="#7f96bd" font-size="9" text-anchor="end">'+(C.priv()?"":C.axisFmt(t,ax.step))+"</text>";});
+  R.m.forEach(function(x,i){if(n<=6||i%2===1||i===n-1&&n%2)s+='<text x="'+X(i+1).toFixed(1)+'" y="'+(H-8)+'" fill="#7f96bd" font-size="9" text-anchor="'+(i===n-1?"end":"middle")+'">'+MON[x.i]+"</text>";});
+  return s+linie("kumMiete","#fbbf24",1)+linie("kum","#2dd4bf")+'</svg><div class="small" style="display:flex;gap:16px;flex-wrap:wrap"><span><span style="color:#2dd4bf">━</span> Ferienwohnung nach Kosten</span><span><span style="color:#fbbf24">┅</span> Mietwohnung</span></div>';}
+function vVergleich(){var v=VERGL.norm(data.vergleich),kopf='<div class="filt"><div class="yr"><button aria-label="Jahr zurück" onclick="FW.yr(-1)">‹</button><b>'+st.year+'</b><button aria-label="Jahr vor" onclick="FW.yr(1)">›</button></div></div>';
+  if(v.miete==null)return '<div class="panel"><div class="note">Trag zuerst ein, was die Wohnung bei Dauervermietung bringen würde.</div></div>'+vglForm(v);
+  var q={bookings:Object.keys(data.bookings).map(function(k){return data.bookings[k];}),index:(C.getLocal("dokumente",null)||{}).index,energie:C.getLocal("energie",null),haus:C.getLocal("haus",null),finanzen:C.getLocal("finanzen",null),HAUS:window.HAUS,FIN:window.FIN},heute=C.today();
+  var R=VERGL.jahr(v,q,st.year,heute),s=R.s,vorn=R.abstand>=0,e0=function(x){return C.eur(x,0);};
+  if(!R.m.length)return kopf+'<div class="panel"><div class="note">Für '+st.year+" gibt es "+(st.year>+heute.slice(0,4)?"noch ":"")+"keinen Vergleich"+(v.ab&&st.year<+v.ab.slice(0,4)?" (Beginn "+MON[+v.ab.slice(5)-1]+" "+v.ab.slice(0,4)+")":"")+".</div></div>"+vglForm(v);
+  var bis=R.m[R.m.length-1],lauf=st.year+"-"+("0"+(bis.i+1)).slice(-2)===heute.slice(0,7),h=kopf;
+  h+='<div class="hero2"><div class="lab">'+(vorn?"Ferienwohnung":"Mietwohnung")+" liegt "+st.year+(R.m.length<12?" bis "+MON[bis.i]:"")+' vorn mit</div><div class="big" style="color:'+(vorn?"#5eead4":"#fbbf24")+'">'+e0(Math.abs(R.abstand))+'</div><div class="small"><span class="muted">im Schnitt '+e0(Math.abs(R.abstand)/R.m.length)+' im Monat</span></div></div>'+
+    '<div class="grid2" style="margin-bottom:14px">'+kpi("🏡","Ferienwohnung nach Kosten",e0(s.rest))+kpi("🔑","Mietwohnung ("+R.m.length+" × "+C.eur(v.miete,0)+")",e0(R.miete))+"</div>";
+  if(R.fehlt.length)h+='<div class="banner">⚠ Auf diesem Gerät fehlen noch: '+R.fehlt.join(", ")+". Ohne diese Kosten sieht die Ferienwohnung zu gut aus.</div>";
+  h+='<div class="panel"><h3>Monat für Monat aufsummiert</h3>'+vglChart(R)+"</div>";
+  function td(t,x){return '<td style="text-align:right;padding:7px 3px;white-space:nowrap'+(x||"")+'">'+t+"</td>";}
+  var ganz=function(x){return C.eur(x,0);},far=function(x){return x>=0?";color:#5eead4":";color:#fbbf24";};
+  h+='<div class="panel"><h3>Tabelle</h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums"><thead><tr style="color:var(--muted);font-size:11px"><th style="text-align:left;padding:4px 3px">Monat</th>'+["Einnahmen","Kosten","Bleibt","Abstand"].map(function(x){return '<th style="text-align:right;padding:4px 3px;font-weight:500">'+x+"</th>";}).join("")+"</tr></thead><tbody>"+
+    R.m.map(function(x){return '<tr style="border-top:1px solid #152038"><td style="padding:7px 3px">'+MON[x.i]+"</td>"+td(ganz(x.ein))+td(ganz(x.kosten))+td("<b>"+ganz(x.rest)+"</b>",x.rest>=v.miete?";color:#5eead4":"")+td((x.abstand>=0?"+":"")+ganz(x.abstand),far(x.abstand))+"</tr>";}).join("")+
+    '<tr style="border-top:2px solid var(--border);color:#fff"><td style="padding:7px 3px"><b>Summe</b></td>'+td("<b>"+ganz(s.ein)+"</b>")+td("<b>"+ganz(s.kosten)+"</b>")+td("<b>"+ganz(s.rest)+"</b>")+td("<b>"+(vorn?"+":"")+ganz(R.abstand)+"</b>",far(R.abstand))+'</tr></tbody></table></div><div class="note" style="margin-top:8px">„Bleibt“ ist grün, wenn der Monat mehr bringt als die Miete. „Abstand“ ist die Summe seit Beginn gegenüber der Mietwohnung.'+(lauf?" Der laufende Monat enthält alle schon gebuchten Nächte.":"")+"</div></div>";
+  function kz(l,b,n){return '<div class="pv"><div><div class="t">'+l+'</div><div class="m">'+n+'</div></div><div class="a">'+e0(b)+"</div></div>";}
+  h+='<div class="panel"><h3>Kosten der Ferienwohnung</h3>'+
+    kz("Nebenkosten",s.nk,"Anteil laut Haus, auf 12 Monate verteilt"+(R.hausJahr&&R.hausJahr!==st.year?" · Werte von "+R.hausJahr:""))+
+    kz("Provision Booking.com",s.prov,C.num(R.satz*100,1)+" % vom Umsatz über Booking.com"+(R.satzN?", aus "+R.satzN+" Rechnungen":", angenommen"))+
+    kz("Reinigung, Wäsche, Material",s.reinigung,s.auf+" Aufenthalte × "+C.eurRaw(v.reinigung,0))+
+    kz("Strom",s.strom,"laut Zwischenzähler"+(R.stromJahr&&R.stromJahr!==st.year?" · Werte von "+R.stromJahr:R.geschaetzt.length?" · geschätzt: "+R.geschaetzt.sort(function(a,b){return a-b;}).map(function(i){return MON[i];}).join(", "):""))+
+    kz("Umsatzsteuer",s.ust,C.num(R.ust,0)+" % in den Einnahmen enthalten, Vorsteuer nicht abgezogen")+
+    kz("Buchungssoftware",s.software,"Jahresbetrag auf 12 Monate verteilt")+kz("Werbung und Sonstiges",s.sonst,"laut Konto, im Monat der Zahlung")+
+    '<div class="note" style="margin-top:10px">Nicht enthalten: Kurbeitrag (zahlt der Gast extra), Zinsen und Abschreibung (fallen in beiden Fällen an), Einkommensteuer, Reparaturen und deine Arbeitszeit.</div></div>';
+  var A=VERGL.ausblick(R,219,1),B=VERGL.ausblick(R,219,.85);
+  if(A&&A.schwelle){var az=function(x){return x>=0?'<b style="color:#5eead4">'+e0(x)+" mehr</b>":'<b style="color:#fbbf24">'+e0(-x)+" weniger</b>";};
+    h+='<div class="panel"><h3>Ab wann lohnt sie sich?</h3><div class="pv"><div class="t">Gleichstand mit der Miete</div><div class="a"><b>'+A.schwelle+' Nächte</b><div class="m">'+C.num(A.schwelle/365*100,0)+" % Auslastung</div></div></div>"+
+      '<div class="pv"><div><div class="t">'+st.year+' belegt</div></div><div class="a">'+s.n+' Nächte<div class="m">'+C.num(s.n/365*100,0)+' % Auslastung</div></div></div>'+
+      '<div class="pv"><div><div class="t">Bei 60 % Auslastung</div><div class="m">219 Nächte, gleicher Preis je Nacht</div></div><div class="a">'+az(A.abstand)+'<div class="m">als die Miete im Jahr</div></div></div>'+
+      '<div class="pv"><div><div class="t">Bei 60 % und 15 % niedrigeren Preisen</div><div class="m">Gleichstand dann bei '+B.schwelle+' Nächten</div></div><div class="a">'+az(B.abstand)+'<div class="m">als die Miete im Jahr</div></div></div>'+
+      '<div class="note" style="margin-top:8px">Gerechnet mit Aufenthaltsdauer, Provision und Strom je Nacht wie '+st.year+", ohne einmalige Werbung. Eine Schätzung, keine Zusage.</div></div>";}
+  return h+vglForm(v);}
 window.FW={
-  tab:function(t){st.tab=t;render();window.scrollTo(0,0);},
+  vgl:function(){var o={t:Date.now()},bad=false;["miete","nk","reinigung","ust"].forEach(function(k){var e=document.getElementById("v_"+k).value.trim(),n=e?C.parseNum(e):null;if(e&&(n==null||isNaN(n)||n<0))bad=true;o[k]=n;});
+    if(bad||o.miete==null||o.ust>50)return alert("Bitte Zahlen eintragen, mindestens die Miete.");o.ab=document.getElementById("v_ab").value||null;data.vergleich=o;document.activeElement.blur();persist();flash("✓ Gespeichert");},
+  tab:function(t){st.tab=t;vglLaden();render();window.scrollTo(0,0);},
   yr:function(d){st.year+=d;render();},
   apt:function(a){st.apt=a;render();},
   cm:function(d){var y=+st.calM.slice(0,4),m=+st.calM.slice(5,7)-1+d,dt=new Date(y,m,1);st.calM=dt.getFullYear()+"-"+("0"+(dt.getMonth()+1)).slice(-2);render();},
@@ -346,9 +399,9 @@ window.FW={
   delKey:function(){st.key="";try{localStorage.removeItem(KEY_LS);}catch(e){}flash("Schlüssel entfernt");},
   imp:function(inp){var f=inp.files&&inp.files[0];inp.value="";if(!f)return;C.readFile(f).then(function(t){try{var n=importFile(t,f.name);st.err=null;st.tab="uebersicht";flash("✓ "+n+" Buchungen übernommen");}catch(e){flash("⚠ "+e.message+" – schick mir die Kopfzeile der Datei, dann passe ich den Import an",true);}});}
 };
-if(/^#(kalender|buchungen|preise|einstellungen)$/.test(location.hash))st.tab=location.hash.slice(1);
+if(/^#(kalender|buchungen|preise|vergleich|einstellungen)$/.test(location.hash))st.tab=location.hash.slice(1);
 window.addEventListener("cockpit:priv",render);
-render();
+render();vglLaden();
 C.autoPull([AREA,"fewopreise"],function(a,d){if(a==="fewopreise")preise=d;else data=norm(d);render();});
 })();
 </script>
