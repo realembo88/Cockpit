@@ -4,6 +4,12 @@
    pi: So neu müssen die Dienste auf dem Raspberry Pi mindestens sein.
    energie: dasselbe für den Dienst „cockpit-energie“. tun: was von Hand zu erledigen ist. */
 window.VERSIONEN=[
+  {v:"3.7",d:"2026-12-28",t:"Mehr Felder füllen sich von selbst",neu:[
+    "Steuer: Strom der Ferienwohnung aus dem Zwischenzähler, gezahlte Umsatzsteuer aus dem Konto, Vorschläge für Reparaturen, Einrichtung und Handwerker aus den abgelegten Rechnungen",
+    "Energie: PV-, Speicher- und Verbrauchswerte ganzer Monate kommen ab Januar vom Raspberry Pi, ohne Solar-Export",
+    "Energie: Zählerstände für Strombezug und Einspeisung werden zum Monatsende vorgeschlagen",
+    "Haus: Der Strompreis für die Nebenkosten folgt dem hinterlegten Tarif",
+    "Ferienwohnung: Vergleich mit Kleinunternehmerregelung"]},
   {v:"3.6",d:"2026-12-28",t:"Ferienwohnung: Vergleich mit Dauervermietung",neu:[
     "Neuer Reiter „Vergleich“: Was bleibt von der Ferienwohnung nach allen Kosten, Monat für Monat aufsummiert gegen die Miete einer Mietwohnung",
     "Dazu: ab welcher Auslastung sich die Ferienwohnung lohnt und was 60 % Auslastung bringen würden"]},

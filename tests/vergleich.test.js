@@ -19,4 +19,5 @@ test("Jahr: alle Kosten, Kurbeitrag außen vor, Abstand summiert",function(){
   nah(r.abstand,r.s.rest-1800);nah(r.m[2].abstand,r.abstand);
   var z=V.jahr({miete:600,ab:"2026-01"},q,2027,"2027-01-05");assert.equal(z.hausJahr,2026);nah(z.m[0].nk,100);assert.equal(V.jahr({miete:600,ab:"2026-01"},q,2025,"2026-03-15").m.length,0);
   assert.equal(V.ausblick(r,219),null,"erst mit ganzem Jahr");});
+test("Kleinunternehmer: keine Steuer auf Einnahmen, aber auf die Provision",function(){var q={bookings:B,index:[],haus:haus,finanzen:fin,HAUS:HS,FIN:F,energie:null},r=V.jahr({miete:600,ust:0,ustProv:19,ab:"2026-01"},q,2026,"2026-03-15");nah(r.s.ust,0);nah(r.s.ustProv,r.s.prov*.19);nah(r.s.kosten,r.s.prov*1.19+r.s.nk+r.s.software+r.s.sonst);});
 test("Schwelle: bei genau so vielen Nächten Gleichstand",function(){var r={m:Array(12),v:{miete:600},s:{n:100,ein:10000,prov:1000,ust:600,reinigung:900,strom:500,nk:1200,software:300}},a=V.ausblick(r,100);nah(a.je,70);assert.equal(a.schwelle,Math.ceil(8700/70));nah(a.abstand,7000-8700);});

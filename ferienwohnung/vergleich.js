@@ -1,10 +1,10 @@
 /* Ferienwohnung gegen Dauervermietung: Überschuss je Monat, aufsummiert, dazu Schwelle und Ausblick. Reine Rechenlogik (VERGL).
-   Einstellungen in ferienwohnung.json → vergleich {miete (kalt), nk (Vorauszahlung, nur zur Anzeige), reinigung (je Aufenthalt), ust (%), ab (JJJJ-MM), t}.
+   Einstellungen in ferienwohnung.json → vergleich {miete (kalt), nk (Vorauszahlung, nur zur Anzeige), reinigung (je Aufenthalt), ust (%), ustProv (% auf die Provision: als Kleinunternehmer nach § 13b UStG), ab (JJJJ-MM), t}.
    Zinsen, Abschreibung und Einkommensteuer fallen in beiden Fällen an und bleiben außen vor. */
 (function(){
 "use strict";
 var DAY=864e5;
-function norm(v){v=v||{};var o={miete:zahl(v.miete),nk:zahl(v.nk),reinigung:zahl(v.reinigung)||0,ust:v.ust==null||v.ust===""?7:zahl(v.ust),ab:/^\d{4}-\d{2}$/.test(v.ab||"")?v.ab:null,t:v.t||0};return o;}
+function norm(v){v=v||{};var o={miete:zahl(v.miete),nk:zahl(v.nk),reinigung:zahl(v.reinigung)||0,ust:v.ust==null||v.ust===""?7:zahl(v.ust),ustProv:zahl(v.ustProv)||0,ab:/^\d{4}-\d{2}$/.test(v.ab||"")?v.ab:null,t:v.t||0};return o;}
 function zahl(x){if(x==null||x==="")return null;var n=typeof x==="number"?x:parseFloat(String(x).replace(",","."));return isFinite(n)?n:null;}
 function glatt(s){return String(s||"").toLowerCase().replace(/[^a-z0-9äöüß]+/g,"");}
 function leer(){return [0,0,0,0,0,0,0,0,0,0,0,0];}
@@ -59,13 +59,13 @@ function jahr(v,q,y,heute){v=norm(v);var bs=q.bookings||[],u=umsatz(bs,y),ab=v.a
   var satz=pr?pr.satz:.15,m=[],kum=0,kumM=0;
   for(var i=0;i<12;i++){if(ym(i)<ab||ym(i)>heute.slice(0,7))continue;
     var x={i:i,ein:u.ein[i],n:u.n[i],auf:u.auf[i],prov:u.portal[i]*satz,ust:u.ein[i]*v.ust/(100+v.ust),reinigung:u.auf[i]*v.reinigung,nk:hs?hs.summe/12:0,strom:st?st.eur[i]:0,software:k?k.software[i]:0,sonst:k?k.sonst[i]:0};
-    x.kosten=x.prov+x.ust+x.reinigung+x.nk+x.strom+x.software+x.sonst;x.rest=x.ein-x.kosten;kum+=x.rest;kumM+=v.miete||0;x.kum=kum;x.kumMiete=kumM;x.abstand=kum-kumM;m.push(x);}
-  var s={};["ein","n","auf","prov","ust","reinigung","nk","strom","software","sonst","kosten","rest"].forEach(function(f){s[f]=su(m.map(function(x){return x[f];}));});
+    x.ustProv=x.prov*v.ustProv/100;x.kosten=x.prov+x.ustProv+x.ust+x.reinigung+x.nk+x.strom+x.software+x.sonst;x.rest=x.ein-x.kosten;kum+=x.rest;kumM+=v.miete||0;x.kum=kum;x.kumMiete=kumM;x.abstand=kum-kumM;m.push(x);}
+  var s={};["ein","n","auf","prov","ustProv","ust","reinigung","nk","strom","software","sonst","kosten","rest"].forEach(function(f){s[f]=su(m.map(function(x){return x[f];}));});
   return {y:y,m:m,s:s,miete:kumM,abstand:kum-kumM,satz:satz,satzN:pr?pr.n:0,hausJahr:hs&&hs.jahr,stromJahr:st&&stJ,stromKwh:st&&st.kwh,geschaetzt:st?(stJ===y?st.geschaetzt.filter(function(i){return m.some(function(x){return x.i===i;});}):[]):[],kur:k?k.kur:0,fehlt:fehlt,ust:v.ust,v:v};}
 /* Schwelle und Ausblick aus einem ganzen Jahr: Preis je Nacht, Provision, Reinigung und Strom je Nacht wie bisher, Einmaliges (sonst) bleibt außen vor.
    preis: Faktor auf den Preis je Nacht */
 function ausblick(r,naechte,preis){preis=preis||1;var s=r.s;if(r.m.length<12||!s.n||r.v.miete==null)return null;
-  var je=(s.ein-s.prov-s.ust)/s.n*preis-(s.reinigung+s.strom)/s.n,fix=s.nk+s.software,M=r.v.miete*12;
+  var je=(s.ein-s.prov-(s.ustProv||0)-s.ust)/s.n*preis-(s.reinigung+s.strom)/s.n,fix=s.nk+s.software,M=r.v.miete*12;
   return {je:je,schwelle:je>0?Math.ceil((M+fix)/je):null,rest:naechte*je-fix,abstand:naechte*je-fix-M};}
 window.VERGL={norm:norm,umsatz:umsatz,provision:provision,strom:strom,haus:haus,konto:konto,jahr:jahr,ausblick:ausblick,rechnungsMonat:rechnungsMonat};
 })();

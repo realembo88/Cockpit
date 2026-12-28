@@ -778,12 +778,12 @@ function gwCharts(d,t){const gw=window.GW?GW.da(d):[];if(!gw.length)return;
         scales:{x:{ticks:{color:C.tx,font:{size:10},autoSkip:false,maxRotation:0},grid:{color:C.gr}},y:{beginAtZero:true,afterFit:s=>{s.width=LV_ACHSE;},ticks:{color:C.tx,font:{size:10},maxTicksLimit:5,callback:v=>v.toLocaleString('de-DE')+eh},grid:{color:C.gr}}}}});});}
 const LV_ACHSE=52;   /* gleiche Achsenbreite, damit die Uhrzeiten der drei Diagramme untereinander stehen */
 /* Zählerstand zum Monatsende: Vorschlag aus den Messwerten, wird erst nach Tipp eingetragen */
-function rStand(nur){const d=lvDaten();if(!d||!window.GW)return'';return GW.da(d).filter(a=>!nur||a===nur).map(a=>{const v=GW.standVorschlag(d,a,GW.leser({data:S.data},a),Cockpit.today());if(!v)return'';
-  return`<div class="ecard" id="stand_${a}"><div class="ecard-t">${dot(a==='gas'?C.gas:C.wat)} ${GW.ART[a]}: Zählerstand Ende ${MO[v.m]} ${v.y}</div>
-  <div style="font-size:13px;color:#b9c8e6;line-height:1.6">Berechnet: <b style="color:#fff">${v.stand.toLocaleString('de-DE',{maximumFractionDigits:a==='gas'?2:0})} m³</b> (letzter Stand ${v.basis.toLocaleString('de-DE')} m³ + ${v.verbrauch.toLocaleString('de-DE',{maximumFractionDigits:1})} m³ gemessen)</div>
+function rStand(nur){const d=lvDaten();if(!d||!window.GW)return'';return GW.staende(d).filter(a=>!nur||nur.indexOf(a)>-1).map(a=>{const v=GW.standVorschlag(d,a,GW.leser({data:S.data},a),Cockpit.today());if(!v)return'';
+  return`<div class="ecard" id="stand_${a}"><div class="ecard-t">${dot({gas:C.gas,wasser:C.wat,sb:C.stb,se:C.ein}[a])} ${GW.STAND[a]}: Zählerstand Ende ${MO[v.m]} ${v.y}</div>
+  <div style="font-size:13px;color:#b9c8e6;line-height:1.6">Berechnet: <b style="color:#fff">${v.stand.toLocaleString('de-DE',{maximumFractionDigits:a==='gas'?2:0})} ${GW.einheit(a)}</b> (letzter Stand ${v.basis.toLocaleString('de-DE')} + ${v.verbrauch.toLocaleString('de-DE',{maximumFractionDigits:1})} ${GW.einheit(a)} gemessen)</div>
   <button class="btn" style="margin-top:8px" onclick="gwStand('${a}')">Übernehmen</button> <span style="font-size:11px;color:#5c7aaa">Ab und zu mit dem echten Zähler vergleichen.</span></div>`;}).join('');}
 function gwStand(a){const d=lvDaten(),v=d&&GW.standVorschlag(d,a,GW.leser({data:S.data},a),Cockpit.today());if(!v)return;
-  yd(v.y).m[v.m][a==='gas'?'g':'w']=String(a==='gas'?Math.round(v.stand*100)/100:Math.round(v.stand));clearTimeout(autoTimer);saveState(false);rApp();}
+  yd(v.y).m[v.m][{gas:'g',wasser:'w',sb:'sb',se:'se'}[a]]=String(a==='gas'?Math.round(v.stand*100)/100:Math.round(v.stand));clearTimeout(autoTimer);saveState(false);rApp();}
 /* Monatskosten, Hochrechnung, Grundlast, Auffälligkeiten (Rechenlogik: auswertung.js) */
 function rAuswertung(d){const A=window.ENAW;if(!A)return'';const heute=Cockpit.today(),y=+heute.slice(0,4),m=+heute.slice(5,7)-1,t=tariffAt('strom',y,m),
     tf=t?{ap:(toN(t.ap)||0)/100,ep:(toN(t.ep)||0)/100,gp:toN(t.gp)||0}:null,w=S.wb&&S.wb.sessions?Wallbox.sum(Wallbox.inMonth(S.wb.sessions,y,m)):null,
@@ -1440,9 +1440,9 @@ function rApp(){
   const tabs=[{id:'uebersicht',lbl:'📊 Übersicht'},{id:'live',lbl:'⚡ Live'},{id:'gas',lbl:'Gas',c:'gas'},{id:'wasser',lbl:'Wasser',c:'wat'},{id:'strom',lbl:'Strom',c:'stb'},{id:'preise',lbl:'⚙️ Tarife'},{id:'daten',lbl:'💾 Daten'}];
   let cnt='';
   if(S.tab==='uebersicht')cnt=rFotos()+yearBar()+estHint()+`<div id="dashContainer">${rDashboard()+rWohnungen()}</div>`;
-  else if(S.tab==='gas')cnt=rFotos()+rStand('gas')+yearBar()+estHint()+rGas();
-  else if(S.tab==='wasser')cnt=rFotos()+rStand('wasser')+yearBar()+estHint()+rWas();
-  else if(S.tab==='strom')cnt=rFotos()+yearBar()+estHint()+rStrom();
+  else if(S.tab==='gas')cnt=rFotos()+rStand(['gas'])+yearBar()+estHint()+rGas();
+  else if(S.tab==='wasser')cnt=rFotos()+rStand(['wasser'])+yearBar()+estHint()+rWas();
+  else if(S.tab==='strom')cnt=rFotos()+rStand(['sb','se'])+yearBar()+estHint()+rStrom();
   else if(S.tab==='live')cnt=rLive();
   else if(S.tab==='preise')cnt=`<span class="esmsg" id="esmsg"></span>`+rPreise();
   else cnt=`<span class="esmsg" id="esmsg"></span>`+rData();
@@ -1503,8 +1503,14 @@ function wbAuto(){try{const d=lvDaten();if(!d||!Array.isArray(d.ladungen)||!d.la
   const list=Wallbox.parse(JSON.stringify(d.ladungen));if(!list||!list.length)return;
   const neu=Wallbox.mergeSessions(S.wb.sessions,list);
   if(JSON.stringify(neu)!==JSON.stringify(S.wb.sessions)){S.wb.sessions=neu;saveState(false);}}catch(e){console.warn('Wallbox automatisch',e);}}
-wbAuto();rApp();
-Cockpit.autoPull(['energie','dokumente','haus','energielive'],function(a,d){if(a==='energie'&&d)applyData(d);if(a==='energie'||a==='energielive')wbAuto();rApp();});
+/* PV, Speicher und Hausverbrauch abgeschlossener Monate vom Pi übernehmen (mm.pi). Importierte oder von Hand eingetragene Werte bleiben. */
+function piAuto(){try{const d=lvDaten();if(!d||!window.ENAW||!ENAW.piMonat||!Cockpit.getLocal('energie',null))return;const h=Cockpit.today();let neu=false;
+  [...new Set(Object.keys(d.tage).map(t=>t.slice(0,7)))].filter(k=>k<h.slice(0,7)).forEach(k=>{const y=+k.slice(0,4),m=+k.slice(5)-1,mm=S.data[y]&&S.data[y].m[m]||{},F=['pe','pas','pis','hv','xe','xb'];
+    if(mm.srcApplied||(!mm.pi&&F.some(f=>mm[f]!==undefined&&mm[f]!=='')))return;const o=ENAW.piMonat(d,y,m);if(!o)return;
+    const z=yd(y).m[m];F.forEach(f=>{const v=String(Math.round(o[f]*10)/10);if(z[f]!==v){z[f]=v;neu=true;}});z.pi=true;});
+  if(neu)saveState(false);}catch(e){console.warn('PV-Werte vom Pi',e);}}
+wbAuto();piAuto();rApp();
+Cockpit.autoPull(['energie','dokumente','haus','energielive'],function(a,d){if(a==='energie'&&d)applyData(d);if(a==='energie'||a==='energielive'){wbAuto();piAuto();}rApp();});
 
 </script>
 </body>

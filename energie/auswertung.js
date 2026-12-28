@@ -27,5 +27,12 @@ function grundlast(d){if(!ok(d)||!d.q)return null;var i=idx(d).haus,l=[];
 function auffaellig(d,heute){if(!ok(d))return null;var v=volle(d,heute);if(v.length<MIN_VERGLEICH+1)return {lernt:true,tage:v.length,noetig:MIN_VERGLEICH+1};
   var t=v[v.length-1],m=median(v.slice(-29,-1).map(function(x){return wert(d,x,"haus")/1000;})),k=wert(d,t,"haus")/1000;
   return {tag:t,kwh:k,ueblich:m,hoch:k>m*1.5&&k-m>=4,proz:m>0?Math.round((k/m-1)*100):null};}
-window.ENAW={monat:monat,grundlast:grundlast,auffaellig:auffaellig,volle:volle};
+/* Monatswerte wie aus dem Solar-Export (kWh): pe Erzeugung, pas Entnahme und pis Beladung des Speichers, hv Verbrauch mit Wallbox, xe Einspeisung, xb Bezug.
+   Nur, wenn jeder Tag des Monats mindestens zur Hälfte gemessen ist; fehlende Stunden eines Tages werden hochgerechnet. */
+function tagKwh(d,t,f){var s=wert(d,t,"sek");if(!d.tage[t]||s<43200)return null;return wert(d,t,f)/1000*(s<86000?86400/s:1);}
+function piMonat(d,y,m){if(!ok(d))return null;var ym=y+"-"+("0"+(m+1)).slice(-2),n=tageImMonat(ym),o={pe:0,pas:0,pis:0,hv:0,xe:0,xb:0,ergaenzt:0};
+  for(var i=1;i<=n;i++){var t=ym+"-"+("0"+i).slice(-2);if(tagKwh(d,t,"pv")==null)return null;if(wert(d,t,"sek")<86000)o.ergaenzt++;
+    o.pe+=tagKwh(d,t,"pv");o.pas+=tagKwh(d,t,"akkuEntl");o.pis+=tagKwh(d,t,"akkuLaden");o.hv+=tagKwh(d,t,"haus")+tagKwh(d,t,"wb");o.xe+=tagKwh(d,t,"einsp");o.xb+=tagKwh(d,t,"bezug");}
+  return o;}
+window.ENAW={tagKwh:tagKwh,piMonat:piMonat,monat:monat,grundlast:grundlast,auffaellig:auffaellig,volle:volle};
 })();

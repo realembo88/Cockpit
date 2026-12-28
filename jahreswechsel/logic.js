@@ -47,7 +47,7 @@ function punkte(y,q){
   Object.keys(K).forEach(function(k){var b=letzte[k]||"",sd=K[k].saldo&&K[k].saldo.d||"";if(sd>b)b=sd;var i=imp[K[k].name];
     add("konten","k-"+k,K[k].name||k,b?"letzte Buchung "+de(b):"noch keine Buchung",b>=silv||!!(i&&lokal(i)>=neu),"../finanzen/index.html#import");});
   var m=q.energie&&q.energie.data&&q.energie.data[y]&&q.energie.data[y].m&&q.energie.data[y].m[11],t1=0;Object.keys(m&&m.src||{}).forEach(function(k){t1=Math.max(t1,m.src[k].t1||0);});
-  add("daten","senec","PV- und Speicherdaten bis 31.12.",t1?"eingelesen bis "+de(lokal(t1)):"für Dezember noch nichts eingelesen",!!t1&&t1>=new Date(y,11,31,20).getTime(),"../energie/index.html#daten");
+  add("daten","senec","PV- und Speicherdaten bis 31.12.",t1?"eingelesen bis "+de(lokal(t1)):"für Dezember noch nichts eingelesen",!!(m&&m.pi)||!!(q.live&&q.live.tage&&q.live.tage[y+"-12-01"]&&q.live.tage[silv]&&lokal(q.live.stand||0)>=neu)||!!t1&&t1>=new Date(y,11,31,20).getTime(),"../energie/index.html#daten");
   var ls=q.live&&q.live.ladungenStand;add("daten","ladungen","Ladevorgänge der Wallbox",ls?"zuletzt geholt "+de(lokal(ls))+" (läuft von selbst)":"",!!ls&&lokal(ls)>=neu,"../energie/index.html");
   var fs=q.fewo&&q.fewo.lastSync;add("daten","fewo","Buchungen der Ferienwohnung abgeglichen",fs?"zuletzt "+de(lokal(fs)):"",!!fs&&lokal(fs)>=neu,"../ferienwohnung/index.html");
   var ab=((q.abfall||{}).termine||[]).some(function(x){return x.d>=neu;});add("daten","abfall","Abfuhrplan "+(y+1),ab?"ist hinterlegt":"fehlt noch",ab,"../abfall/index.html");

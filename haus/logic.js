@@ -82,10 +82,14 @@ function posList(data,y){
   (J.extra||[]).forEach(function(x){if(!x.del)base.push({k:x.k,n:x.n||"Sonstige Kosten",p:x.p||"",s:x.s||"flaeche",betrag:+x.betrag||0,such:x.such||"",info:x.info||"",extra:true});});
   return base;
 }
+/* mittlerer Arbeitspreis (€/kWh) eines Jahres aus den Stromtarifen im Bereich Energie */
+function tarifPreis(en,y){var l=((en&&en.tariffs&&en.tariffs.strom)||[]).slice().sort(function(a,b){return a.from.localeCompare(b.from);}),s=0,n=0;
+  for(var i=1;i<=12;i++){var k=y+"-"+("0"+i).slice(-2),t=null;l.forEach(function(x){if(x.from<=k)t=x;});var v=t?parseFloat(String(t.ap).replace(",",".")):NaN;if(isFinite(v)){s+=v;n++;}}
+  return n?Math.round(s/n*100)/10000:null;}
 function calc(data,y,opt){
   opt=opt||{};y=+y;var J=(data.jahre||{})[y]||{},D=yearDays(y),U=units(data,y),F=U.reduce(function(a,u){return a+u.flaeche;},0);
   var uf={};U.forEach(function(u){uf[u.k]=u.flaeche;});
-  var segs=segments(data,y),pos=posList(data,y),preis=+J.strompreis||0,warn=[];
+  var segs=segments(data,y),pos=posList(data,y),preis=+J.strompreis||+opt.strompreis||0,warn=[];
   if(!F)warn.push("Keine Wohnflächen hinterlegt.");
   (segs.konflikt||[]).forEach(function(k){warn.push(k.unit+": „"+k.name+"“ überschneidet sich mit „"+k.mit+"“"+(k.ganz?" und wird nicht berechnet":" – gerechnet ab dem Folgetag")+". Bitte unter „Belegung“ die Zeiträume prüfen.");});
   segs.forEach(function(s){
@@ -277,7 +281,7 @@ function belegFehlt(data,y){var prev=posList(data,y-1),out=[];posList(data,y).fo
 
 return {BELEG_KW:BELEG_KW,DAUER:DAUER,belegJahr:belegJahr,kostObj:kostObj,belegLinks:belegLinks,belegVerzeichnis:belegVerzeichnis,belegKopien:belegKopien,belegKopie:belegKopie,belegSumme:belegSumme,belegSync:belegSync,belegIndex:belegIndex,belegRest:belegRest,
   belegVerknuepfen:belegVerknuepfen,belegLoesen:belegLoesen,belegVorschlaege:belegVorschlaege,belegFehlt:belegFehlt,belegTitel:beleg_titel,belegBetrag:beleg_betrag,
-  POS:POS,SCHL:SCHL,ART:ART,calc:calc,segments:segments,units:units,smoobuPT:smoobuPT,readingAt:readingAt,verbrauch:verbrauch,
+  POS:POS,SCHL:SCHL,ART:ART,calc:calc,tarifPreis:tarifPreis,segments:segments,units:units,smoobuPT:smoobuPT,readingAt:readingAt,verbrauch:verbrauch,
   kontoSumme:kontoSumme,kontoZeitraum:kontoZeitraum,fromEnergie:fromEnergie,restAusEnergie:restAusEnergie,wasserAusEnergie:wasserAusEnergie,REST_Q:REST_Q,posList:posList,days:days,addD:addD,de:de,iso:iso,yearDays:yearDays,r2:r2};
 })();
 if(typeof window!=="undefined")window.HAUS=HAUS;

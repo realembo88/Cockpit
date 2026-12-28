@@ -146,7 +146,9 @@ function persist(){data._summary=summaryFor(data);C.save(AREA,data);}
 function flash(t,warn){st.flash={t:t,warn:!!warn};render();clearTimeout(flash.tm);flash.tm=setTimeout(function(){st.flash=null;render();},warn?4500:2400);}
 function fin(){var f=C.getLocal("finanzen",null);return f&&Array.isArray(f.tx)?f.tx:[];}
 function bookings(){var f=C.getLocal("ferienwohnung",null);return f&&f.bookings?Object.keys(f.bookings).map(function(k){return f.bookings[k];}):[];}
-function R(y){return HS.calc(data,y||st.y,{bookings:bookings(),apt:data.einst.apt});}
+/* Strompreis: eigener Eintrag des Jahres, sonst der Arbeitspreis aus Energie → Tarife */
+function tarifP(y){return HS.tarifPreis(C.getLocal("energie",null),y);}
+function R(y){y=y||st.y;return HS.calc(data,y,{bookings:bookings(),apt:data.einst.apt,strompreis:tarifP(y)});}
 function eur(v,d){return C.eur(v,d==null?2:d);}
 function raw(v,d){return C.eurRaw(v,d==null?2:d);}
 function num(v,d){return C.num(v,d==null?2:d);}
@@ -155,7 +157,7 @@ function esc(s){return C.esc(s);}
 function summaryFor(d){
   var ys=Object.keys(d.jahre||{}).map(Number).filter(function(y){var k=(d.jahre[y]||{}).kosten||{};return Object.keys(k).some(function(x){return +k[x].betrag>0;});}).sort();
   if(!ys.length)return {k:"—",s:d.einheiten&&d.einheiten.length?"Noch keine Kosten erfasst":"Noch nicht eingerichtet"};
-  var y=ys[ys.length-1],r;try{r=HS.calc(norm(d),y,{bookings:bookings(),apt:(d.einst||{}).apt});}catch(e){return {k:"—",s:""};}
+  var y=ys[ys.length-1],r;try{r=HS.calc(norm(d),y,{bookings:bookings(),apt:(d.einst||{}).apt,strompreis:tarifP(y)});}catch(e){return {k:"—",s:""};}
   var m=r.mieter.map(function(s){return s.name.replace(/^Familie\s+/,"")+(s.saldo>=0?" Nachz. ":" Guthaben ")+C.eurRaw(Math.abs(s.saldo),0);});
   return {k:"NK "+y,s:m.length?m.join(" · "):"Keine Mieter im Jahr"};
 }
@@ -630,7 +632,8 @@ function vKosten(){
     if(p.k==="heizung")h+='<div class="chk" style="color:#ffcc80">Ohne Wärmemengenzähler wird nach Fläche verteilt. Die Heizkostenverordnung verlangt 50–70 % nach Verbrauch – Mieter dürfen dann um 15 % kürzen (§ 12 HeizkV).</div>';
     h+='<textarea class="inp" rows="2" style="margin-top:8px;font-size:12px" placeholder="Erläuterung für die Abrechnung, z. B. Gründe für eine Änderung (optional)" onchange="H2.kost(\''+p.k+'\',\'info\',this.value)">'+esc(o.info||p.info||"")+"</textarea></div>";});
   h+='<button class="btn ghost full" style="margin-bottom:14px" onclick="H2.addX()">＋ Weitere umlagefähige Kostenart</button>';
-  h+='<div class="panel"><h3>Strom (nach Zähler)</h3><div class="g3"><div><div class="lbl">Preis je kWh (€)</div><input class="inp" inputmode="decimal" value="'+(j.strompreis!=null?String(j.strompreis).replace(".",","):"")+'" placeholder="z. B. 0,32" onchange="H2.preis(this.value)"></div><div class="note" style="align-self:end">Zählerstände unter „Zähler“. Abgerechnet wird nur der Verbrauch der Mieter.</div></div></div>';
+  h+='<div class="panel"><h3>Strom (nach Zähler)</h3><div class="g3"><div><div class="lbl">Preis je kWh (€)</div><input class="inp" inputmode="decimal" value="'+(j.strompreis!=null?String(j.strompreis).replace(".",","):"")+'" placeholder="'+(tarifP(st.y)?String(tarifP(st.y)).replace(".",",")+" laut Tarif":"z. B. 0,32")+'" onchange="H2.preis(this.value)"></div><div class="note" style="align-self:end">'+
+    (tarifP(st.y)&&st.y>=2026?(j.strompreis==null?"Es gilt der Arbeitspreis aus Energie → Tarife. ":Math.abs(j.strompreis-tarifP(st.y))>1e-6?"Laut Energie → Tarife wären es "+String(tarifP(st.y)).replace(".",",")+' € <a href="#" style="color:#fdba74" onclick="H2.preis(\'\');return false">übernehmen</a>. ':"Entspricht dem Tarif. "):"")+'Zählerstände unter „Zähler“. Abgerechnet wird nur der Verbrauch der Mieter.</div></div></div>';
   h+='<div class="panel"><h3>Summe '+st.y+'</h3><div class="big">'+eur(r.gesamt)+"</div>"+(prev?'<div class="note">Vorjahr '+eur(prev.gesamt)+"</div>":"")+"</div>";
   return h;
 }

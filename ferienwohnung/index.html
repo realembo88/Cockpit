@@ -321,7 +321,7 @@ function vSet(){
 var VQ=["finanzen","haus","energie","dokumente"],vglDa=false;
 function vglLaden(){if(st.tab!=="vergleich"||vglDa)return;vglDa=true;C.autoPull(VQ,function(){if(st.tab==="vergleich"&&!/^v_/.test((document.activeElement||{}).id||""))render();});}
 function vglFeld(k,l,v,n){return '<div class="field"><label>'+l+'</label><input id="v_'+k+'" inputmode="decimal" value="'+(v==null?"":C.esc(String(v).replace(".",",")))+'">'+(n?'<div class="note">'+n+"</div>":"")+"</div>";}
-function vglForm(v){return '<div class="panel" id="vglForm"><h3>Annahmen</h3><div class="row2">'+vglFeld("miete","Miete ohne Nebenkosten (€ im Monat)",v.miete)+vglFeld("nk","Nebenkosten-Vorauszahlung (€)",v.nk)+'</div><div class="row2">'+vglFeld("reinigung","Reinigung, Wäsche, Material (€ je Aufenthalt)",v.reinigung)+vglFeld("ust","Umsatzsteuer Ferienwohnung (%)",v.ust)+'</div><div class="row2"><div class="field"><label>Vergleich ab</label><input id="v_ab" type="month" value="'+(v.ab||"")+'"></div><div></div></div>'+
+function vglForm(v){return '<div class="panel" id="vglForm"><h3>Annahmen</h3><div class="row2">'+vglFeld("miete","Miete ohne Nebenkosten (€ im Monat)",v.miete)+vglFeld("nk","Nebenkosten-Vorauszahlung (€)",v.nk)+'</div><div class="row2">'+vglFeld("reinigung","Reinigung, Wäsche, Material (€ je Aufenthalt)",v.reinigung)+vglFeld("ust","Umsatzsteuer auf die Einnahmen (%)",v.ust,"0 = Kleinunternehmer")+'</div><div class="row2">'+vglFeld("ustProv","Umsatzsteuer auf die Provision (%)",v.ustProv,"19 = Kleinunternehmer mit Booking.com, sonst 0")+'<div class="field"><label>Vergleich ab</label><input id="v_ab" type="month" value="'+(v.ab||"")+'"></div></div>'+
   '<div class="note" style="margin-bottom:12px">Für die Mietwohnung zählt nur die Miete ohne Nebenkosten: Die Vorauszahlung wird mit dem Mieter abgerechnet und bleibt nicht bei dir.</div><button class="btn" onclick="FW.vgl()">Speichern</button></div>';}
 /* zwei aufsummierte Linien */
 function vglChart(R){var W=340,H=210,pL=44,pR=10,pT=12,pB=26,al=[0];R.m.forEach(function(x){al.push(x.kum,x.kumMiete);});
@@ -353,7 +353,7 @@ function vVergleich(){var v=VERGL.norm(data.vergleich),kopf='<div class="filt"><
     kz("Provision Booking.com",s.prov,C.num(R.satz*100,1)+" % vom Umsatz über Booking.com"+(R.satzN?", aus "+R.satzN+" Rechnungen":", angenommen"))+
     kz("Reinigung, Wäsche, Material",s.reinigung,s.auf+" Aufenthalte × "+C.eurRaw(v.reinigung,0))+
     kz("Strom",s.strom,"laut Zwischenzähler"+(R.stromJahr&&R.stromJahr!==st.year?" · Werte von "+R.stromJahr:R.geschaetzt.length?" · geschätzt: "+R.geschaetzt.sort(function(a,b){return a-b;}).map(function(i){return MON[i];}).join(", "):""))+
-    kz("Umsatzsteuer",s.ust,C.num(R.ust,0)+" % in den Einnahmen enthalten, Vorsteuer nicht abgezogen")+
+    (s.ust?kz("Umsatzsteuer",s.ust,C.num(R.ust,0)+" % in den Einnahmen enthalten, Vorsteuer nicht abgezogen"):"")+(s.ustProv?kz("Umsatzsteuer auf die Provision",s.ustProv,C.num(v.ustProv,0)+" % nach § 13b UStG, schuldet auch ein Kleinunternehmer"):"")+
     kz("Buchungssoftware",s.software,"Jahresbetrag auf 12 Monate verteilt")+kz("Werbung und Sonstiges",s.sonst,"laut Konto, im Monat der Zahlung")+
     '<div class="note" style="margin-top:10px">Nicht enthalten: Kurbeitrag (zahlt der Gast extra), Zinsen und Abschreibung (fallen in beiden Fällen an), Einkommensteuer, Reparaturen und deine Arbeitszeit.</div></div>';
   var A=VERGL.ausblick(R,219,1),B=VERGL.ausblick(R,219,.85);
@@ -365,7 +365,7 @@ function vVergleich(){var v=VERGL.norm(data.vergleich),kopf='<div class="filt"><
       '<div class="note" style="margin-top:8px">Gerechnet mit Aufenthaltsdauer, Provision und Strom je Nacht wie '+st.year+", ohne einmalige Werbung. Eine Schätzung, keine Zusage.</div></div>";}
   return h+vglForm(v);}
 window.FW={
-  vgl:function(){var o={t:Date.now()},bad=false;["miete","nk","reinigung","ust"].forEach(function(k){var e=document.getElementById("v_"+k).value.trim(),n=e?C.parseNum(e):null;if(e&&(n==null||isNaN(n)||n<0))bad=true;o[k]=n;});
+  vgl:function(){var o={t:Date.now()},bad=false;["miete","nk","reinigung","ust","ustProv"].forEach(function(k){var e=document.getElementById("v_"+k).value.trim(),n=e?C.parseNum(e):null;if(e&&(n==null||isNaN(n)||n<0))bad=true;o[k]=n;});
     if(bad||o.miete==null||o.ust>50)return alert("Bitte Zahlen eintragen, mindestens die Miete.");o.ab=document.getElementById("v_ab").value||null;data.vergleich=o;document.activeElement.blur();persist();flash("✓ Gespeichert");},
   tab:function(t){st.tab=t;vglLaden();render();window.scrollTo(0,0);},
   yr:function(d){st.year+=d;render();},

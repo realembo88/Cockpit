@@ -31,19 +31,26 @@ function ausfall(d,jetzt){var o=[];if(!d||!d.stand||jetzt-d.stand>2*STD)return o
   var s=d.live&&d.live.starr;if(s&&d.stand-s>=0.75*STD)o.push({art:"strom",seit:s,std:(d.stand-s)/STD});
   da(d).forEach(function(a){var ok=z(d,a).ok;if(ok&&d.stand-ok>=STD)o.push({art:a,seit:ok,std:(d.stand-ok)/STD});});return o;}
 function iso(y,m,t){return y+"-"+String(m+1).padStart(2,"0")+"-"+String(t).padStart(2,"0");}
+var STAND={gas:"Gas",wasser:"Wasser",sb:"Strom Bezug",se:"Strom Einspeisung"};
+/* Arten, für die ein Zählerstand berechnet werden kann: Gas/Wasser über die Boards, Strom über die evcc-Messung */
+function staende(d){return da(d).concat(d&&d.felder&&d.tage?["sb","se"]:[]);}
+function einheit(a){return a==="gas"||a==="wasser"?"m³":"kWh";}
+/* Verbrauch eines Tages in der Einheit des Zählers, null = nicht (genug) gemessen */
+function tagStand(d,art,t){if(art==="sb"||art==="se")return window.ENAW?window.ENAW.tagKwh(d,t,art==="sb"?"bezug":"einsp"):null;
+  var x=z(d,art),r=x&&x.tage[t];return r?(+r[0]||0)/(art==="wasser"?1000:1):null;}
 /* Stand zum Ende des letzten abgeschlossenen Monats = jüngster abgelesener Stand davor + gemessener Verbrauch seitdem.
    lies(y,m): eingetragener Stand zum Ende des Monats m (m=-1 = Jahresanfang) oder null. Nur, wenn kein Tag fehlt. */
-function standVorschlag(d,art,lies,heute){var x=z(d,art);if(!x)return null;
+function standVorschlag(d,art,lies,heute){if(staende(d).indexOf(art)<0)return null;
   var y=+heute.slice(0,4),m=+heute.slice(5,7)-2;if(m<0){m=11;y--;}
   if(lies(y,m)!=null)return null;var summe=0,a=y,b=m;
   for(var k=0;k<12;k++){var n=new Date(a,b+1,0).getDate();
-    for(var t=1;t<=n;t++){var r=x.tage[iso(a,b,t)];if(!r)return null;summe+=+r[0]||0;}
+    for(var t=1;t<=n;t++){var r=tagStand(d,art,iso(a,b,t));if(r==null)return null;summe+=r;}
     b--;var alt=b<0?(lies(a,-1)!=null?lies(a,-1):lies(a-1,11)):lies(a,b);
-    if(alt!=null)return {y:y,m:m,basis:alt,verbrauch:art==="gas"?summe:summe/1000,stand:Math.round((alt+(art==="gas"?summe:summe/1000))*1000)/1000};
+    if(alt!=null)return {y:y,m:m,basis:alt,verbrauch:summe,stand:Math.round((alt+summe)*1000)/1000};
     if(b<0){b=11;a--;}}
   return null;}
 /* Lesehilfe für energie.json (Felder wie im Bereich Energie) */
-function leser(en,art){var f=art==="gas"?["gas_s","g"]:["w_s","w"];return function(y,m){var j=en&&en.data&&en.data[y];if(!j)return null;
+function leser(en,art){var f={gas:["gas_s","g"],wasser:["w_s","w"],sb:["stb_s","sb"],se:["ste_s","se"]}[art];return function(y,m){var j=en&&en.data&&en.data[y];if(!j)return null;
   var v=m<0?j[f[0]]:((j.m||[])[m]||{})[f[1]],n=v==null||v===""?NaN:parseFloat(String(v).replace(",","."));return isFinite(n)?n:null;};}
-window.GW={ART:ART,z:z,da:da,tag:tag,reihe:reihe,kosten:kosten,stundenKosten:stundenKosten,leck:leck,ausfall:ausfall,standVorschlag:standVorschlag,leser:leser};
+window.GW={ART:ART,z:z,da:da,tag:tag,reihe:reihe,kosten:kosten,stundenKosten:stundenKosten,leck:leck,ausfall:ausfall,STAND:STAND,staende:staende,einheit:einheit,standVorschlag:standVorschlag,leser:leser};
 })();

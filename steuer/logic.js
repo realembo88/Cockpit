@@ -19,8 +19,8 @@ var ANLAGEN=[
   {k:"UST",n:"Umsatzsteuer-Erklärungen",i:"🧾"},
   {k:"SON",n:"Sonstiges",i:"📎"}
 ];
-var QUELLEN={manuell:"Eingabe je Jahr",fest:"Fester Wert (jedes Jahr gleich)",finanzen:"Finanzen (Kontobuchungen)",haus:"Haus (Kostenaufteilung)",smoobu:"Ferienwohnung (Smoobu)",energie:"Energie (Zähler)",vertraege:"Verträge (Beiträge laut Konto)",dokumente:"Dokumente (Beträge aus dem Archiv)",formel:"Berechnet aus anderen Posten"};
-var QICON={manuell:"✍️",fest:"📌",finanzen:"💶",haus:"🏘️",smoobu:"🛏️",energie:"⚡",vertraege:"📑",dokumente:"📄",formel:"🧮"};
+var QUELLEN={manuell:"Eingabe je Jahr",fest:"Fester Wert (jedes Jahr gleich)",finanzen:"Finanzen (Kontobuchungen)",haus:"Haus (Kostenaufteilung)",smoobu:"Ferienwohnung (Smoobu)",energie:"Energie (Zähler)",vertraege:"Verträge (Beiträge laut Konto)",dokumente:"Dokumente (Beträge aus dem Archiv)",rechnungen:"Rechnungen (Vorschläge aus dem Archiv, von Hand bestätigt)",formel:"Berechnet aus anderen Posten"};
+var QICON={manuell:"✍️",fest:"📌",finanzen:"💶",haus:"🏘️",smoobu:"🛏️",energie:"⚡",vertraege:"📑",dokumente:"📄",rechnungen:"🧰",formel:"🧮"};
 var EINHEITEN=["€","Tage","kWh","km","%","Anzahl"];
 var HAUSF={
   "kosten:miete":"Umlagefähige Hauskosten – Anteil Dauervermietung",
@@ -34,7 +34,8 @@ var HAUSF={
   "strom:fewo":"Stromverbrauch Ferienwohnung (kWh)"
 };
 var SMOOF={brutto:"Umsatz brutto",netto7:"Umsatz netto (bei 7 % USt)",ust7:"Darin enthaltene Umsatzsteuer 7 %",naechte:"Vermietungstage (belegte Nächte)",leer:"Leerstandstage (zur Vermietung bereit, nicht belegt)",buchungen:"Anzahl Buchungen",gaeste:"Anzahl Gäste",provision:"Provisionen der Buchungsportale"};
-var ENF={einspeisung:"Netzeinspeisung PV (kWh)"};
+var ENF={einspeisung:"Netzeinspeisung PV (kWh)",stromfewo:"Stromkosten Ferienwohnung (Zwischenzähler × Tarif)"};
+var RGF={erhalt:"Reparaturen und Handwerker",einr:"Einrichtung und Ausstattung",lohn:"Handwerker mit Lohnanteil"};
 /* Belege, die jedes Jahr typischerweise gebraucht werden – allgemein gehalten */
 var BELEGE_STD=[
   {id:"lstb",n:"Lohnsteuerbescheinigungen",a:"N",ba:["Lohnsteuerbescheinigungen"]},
@@ -117,20 +118,22 @@ function iso(t){var d=new Date(t);return d.getFullYear()+"-"+("0"+(d.getMonth()+
 function words(s){return String(s||"").toLowerCase().split(/[\s,;]+/).filter(Boolean);}
 function num(v){if(v==null||v==="")return null;if(typeof v==="number")return isNaN(v)?null:v;var s=String(v).trim().replace(/\s/g,"");if(s.indexOf(",")>-1&&s.indexOf(".")>-1)s=s.replace(/\./g,"").replace(",",".");else s=s.replace(",",".");var n=parseFloat(s);return isNaN(n)?null:n;}
 function jahr(data,y){return ((data&&data.jahre)||{})[y]||{};}
-function aktiv(data){return ((data&&data.posten)||[]).filter(function(p){return !p.del;}).sort(function(a,b){var ia=aIdx(a.a),ib=aIdx(b.a);return ia-ib||(a.ord||0)-(b.ord||0)||String(a.n).localeCompare(String(b.n));});}
+/* y (optional): nur Posten, die in diesem Steuerjahr gelten (p.ab / p.bis = erstes / letztes Jahr) */
+function aktiv(data,y){return ((data&&data.posten)||[]).filter(function(p){return !p.del&&(!y||((!p.ab||+y>=+p.ab)&&(!p.bis||+y<=+p.bis)));}).sort(function(a,b){var ia=aIdx(a.a),ib=aIdx(b.a);return ia-ib||(a.ord||0)-(b.ord||0)||String(a.n).localeCompare(String(b.n));});}
 function aIdx(k){for(var i=0;i<ANLAGEN.length;i++)if(ANLAGEN[i].k===k)return i;return 99;}
 function anlage(k){for(var i=0;i<ANLAGEN.length;i++)if(ANLAGEN[i].k===k)return ANLAGEN[i];return {k:k,n:k,i:"📎"};}
 
 /* ---------- Quelle Finanzen ----------
    c.aus: nur der Teilbetrag, der im Verwendungszweck hinter diesem Wort steht (z. B. „Zinsen 115,99“ in einer Darlehensrate);
           Buchungen ohne diesen Teilbetrag zählen dann nicht.
+   c.alle: Wörter, die alle in Empfänger oder Verwendungszweck stehen müssen.
    c.mal: Ergebnis mit einem Anteil aus dem Bereich Haus malnehmen (z. B. „flanteil:fewo“). */
 function teilbetrag(z,wort){var w=String(wort||"").trim().replace(/[.*+?^${}()|[\]\\]/g,"\\$&");if(!w)return null;
   var m=new RegExp("(?:^|[^a-zäöüß])"+w+"\\s*:?\\s*(\\d[\\d.]*,\\d{2})","i").exec(String(z||""));return m?num(m[1]):null;}
 function finanzen(p,y,ctx,ex){
-  var c=p.c||{},fin=ctx.fin||{},F=ctx.F,R=fin.rules||[],ko=fin.konten||{},cats=c.cats||[],w=words(c.such),ohne=c.ohne||[],exl={};
+  var c=p.c||{},fin=ctx.fin||{},F=ctx.F,R=fin.rules||[],ko=fin.konten||{},cats=c.cats||[],w=words(c.such),alle=words(c.alle),ohne=c.ohne||[],exl={};
   (ex||[]).forEach(function(id){exl[id]=1;});
-  if(!cats.length&&!w.length&&(!c.ber||c.ber==="alle"))return {v:null,info:"Keine Kategorie und kein Suchwort hinterlegt",list:[]};
+  if(!cats.length&&!w.length&&!alle.length&&(!c.ber||c.ber==="alle"))return {v:null,info:"Keine Kategorie und kein Suchwort hinterlegt",list:[]};
   var list=[],sum=0,ys=String(y);
   (fin.tx||[]).forEach(function(t){
     if(!t||String(t.d).slice(0,4)!==ys)return;
@@ -141,6 +144,7 @@ function finanzen(p,y,ctx,ex){
     if(ohne.indexOf(cat)>-1)return;
     if(cats.length||w.length){var h=(t.p+" "+t.z+" "+t.t).toLowerCase();
       if(!(cats.indexOf(cat)>-1||w.some(function(x){return h.indexOf(x)>-1;})))return;}
+    if(alle.length&&!alle.every(function(x){return (t.p+" "+t.z+" "+t.t).toLowerCase().indexOf(x)>-1;}))return;
     var b=t.b;if(c.aus){var tb=teilbetrag(t.z,c.aus);if(tb==null)return;b=t.b<0?-tb:tb;}
     var aus=!!exl[t.id];list.push({id:t.id,d:t.d,b:b,p:t.p,z:t.z,cat:cat,aus:aus});if(!aus)sum+=b;});
   list.sort(function(a,b){return a.d.localeCompare(b.d);});
@@ -226,8 +230,47 @@ function smoobu(p,y,ctx){
   return {v:null,info:"Keine Kennzahl gewählt"};
 }
 
+/* ---------- Quelle Rechnungen ----------
+   Vorschläge aus dem Archiv, die erst nach Bestätigung zählen. jahre[y].rg = {dokId:{p:posten|"-", n:[abgelehnt für], b:Betrag, a:Anteil %?, t}}; 
+   c.art: erhalt | einr | lohn (dann ist b nur der Lohnanteil), c.teil: fewo | miete (bietet den Flächenanteil an). */
+var RG_WORT={erhalt:/handwerk|reparatur|instandsetz|montage|sanit(ä|ae)r|heizung|therme|elektro|elektrik|maler|farbe|boden|fliesen|dachdeck|fenster|schreiner|klempner|schl(ü|ue)ssel|bauhaus|hornbach|hellweg|\btoom|\bobi\b|baumarkt|baustoff/i,
+  einr:/m(ö|oe)bel|ikea|poco|xxxl|lutz|matratze|\bbett|k(ü|ue)che|waschmaschine|trockner|k(ü|ue)hlschrank|sp(ü|ue)lmaschine|staubsauger|fernseh|lampe|leuchte|vorhang|handt(ü|ue)ch|geschirr|haushaltsger/i};
+RG_WORT.lohn=new RegExp(RG_WORT.erhalt.source.replace(/\|bauhaus.*$/,"")+"|kaminkehr|schornstein|wartung|reinigung|gartenbau|winterdienst","i");
+var RG_KAT=/^(Quittungen_Garantien|Einkaeufe|Wohnen|Belege_Eingang|Immobilie|Haus|Energie_PV|Sonstiges)/,RG_NIE=/Mobilitaet|Versicherung|Wertanlage|Banken|Arbeit_|Behoerden|Gesundheit|Steuer/i,RG_AUTO=/reifen|autohaus|kfz|werkstatt|tankstelle|charger|wallbox|mobilfunk|bookingcom|steuerberat|kindergarten|kontoauszug/i;
+function rgText(e){return [e.absender,e.ki_absender,e.betreff,e.datei].join(" ").replace(/_/g," ");}
+function rechnungen(p,ctx,rg){rg=rg||{};var by={},list=[],s=0;(ctx.idx||[]).forEach(function(e){by[e.id]=e;});
+  Object.keys(rg).forEach(function(id){var x=rg[id];if(!x||x.p!==p.id)return;var e=by[id]||{},b=num(x.b)||0;s+=b;
+    list.push({id:id,d:String(e.datum||"").slice(0,10),b:-b,p:String(e.absender||e.ki_absender||"").replace(/_/g," "),z:String(e.betreff||e.datei||"Dokument").replace(/_/g," ")+(x.a?" · Anteil "+String(x.a).replace(".",",")+" %":""),cat:"Rechnung",aus:false,anteil:x.a||null});});
+  list.sort(function(a,b){return a.d.localeCompare(b.d);});
+  return {v:list.length?r2(s):null,list:list,doks:true,info:list.length?list.length+(list.length===1?" Rechnung":" Rechnungen")+" bestätigt":"noch keine Rechnung bestätigt"};}
+/* schon einem Posten zugeordnet oder für diesen abgelehnt ({p:"-", n:[posten]}; ohne n für alle) */
+function rgWeg(x,id){return !!x&&(x.p!=="-"||!x.n||x.n.indexOf(id)>-1);}
+/* offene Vorschläge eines Postens: {e, stark}. Schon zugeordnete, abgelehnte und unter Haus → Kosten verknüpfte Belege fehlen. */
+function rgVorschlaege(p,y,ctx,rg){rg=rg||{};var art=(p.c||{}).art||"erhalt",re=RG_WORT[art]||RG_WORT.erhalt,haus={},seen={};
+  try{if(ctx.HS&&ctx.haus&&ctx.HS.belegIndex)haus=ctx.HS.belegIndex(ctx.haus);}catch(e){}
+  return (ctx.idx||[]).filter(function(e){if(!e||rgWeg(rg[e.id],p.id)||e.betrag==null||!(Math.abs(+e.betrag)>0)||String(e.datum||"").slice(0,4)!==String(y))return false;
+    if(art!=="lohn"&&haus[e.id])return false;var t=rgText(e),k=String(e.kategorie||"");if(RG_NIE.test(k)||RG_AUTO.test(glatt(t))||!(RG_KAT.test(k)||e.belegart==="Handwerker"))return false;
+    var d=e.md5||(e.datum+"|"+e.betrag+"|"+glatt(e.absender));if(seen[d])return false;seen[d]=1;return true;})
+    .map(function(e){return {e:e,stark:re.test(rgText(e))||(e.belegart==="Handwerker"&&art!=="einr")};})
+    .filter(function(x){return x.stark||art!=="lohn";})
+    .sort(function(a,b){return (b.stark?1:0)-(a.stark?1:0)||String(b.e.datum).localeCompare(String(a.e.datum));});}
+
 /* ---------- Quelle Energie ---------- */
+/* Strom der Ferienwohnung: Zwischenzähler der Etage laut Belegung (Haus), je Zeitraum letzter Stand − Stand davor, × Arbeitspreis des Tarifs */
+var ZW={UG:["stug_s","sug"],DG:["stdg_s","sdg"]},MONK=["Jan","Feb","Mär","Apr","Mai","Jun","Jul","Aug","Sep","Okt","Nov","Dez"];
+function stromFewo(y,ctx){var en=ctx.en,r=hausCalc(ctx,y),Y=en&&en.data&&en.data[y];if(!Y)return {v:null,info:"Keine Zählerstände "+y+" im Bereich Energie"};
+  var s=r?r.segs.filter(function(x){return x.art==="fewo"&&ZW[x.unit];}):[];if(!s.length)return {v:null,info:"Im Bereich Haus ist "+y+" keine Ferienwohnung mit Zwischenzähler hinterlegt"};
+  var tar=((en.tariffs||{}).strom||[]).slice().sort(function(a,b){return a.from.localeCompare(b.from);});
+  function ap(i){var k=y+"-"+("0"+(i+1)).slice(-2),t=null;tar.forEach(function(x){if(x.from<=k)t=x;});return t?num(t.ap):null;}
+  function stand(u,i){var f=ZW[u],v;if(i>=0)return num((Y.m[i]||{})[f[1]]);v=num(Y[f[0]]);if(v==null&&en.data[y-1])v=num(((en.data[y-1].m||[])[11]||{})[f[1]]);return v;}
+  var kwh=0,eur=0,bis=-1,ende=-1,ok=false;
+  s.forEach(function(x){var a=+String(x.von).slice(5,7)-1,b=+String(x.bis).slice(5,7)-1,vi=a-1,v=stand(x.unit,vi);ende=Math.max(ende,b);if(v==null)return;
+    for(var i=a;i<=b;i++){var n=stand(x.unit,i);if(n==null)continue;var p=0,c=0;for(var j=vi+1;j<=i;j++){var q=ap(j);if(q!=null){p+=q;c++;}}if(!c)return;
+      kwh+=n-v;eur+=(n-v)*p/c/100;v=n;vi=i;ok=true;bis=Math.max(bis,i);}});
+  if(!ok)return {v:null,info:"Zählerstände der Ferienwohnung oder Stromtarif fehlen"};
+  return {v:r2(eur),kwh:kwh,info:Math.round(kwh)+" kWh"+(bis<ende?" bis Ende "+MONK[bis]+", weitere Zählerstände fehlen noch":"")};}
 function energie(p,y,ctx){
+  if((p.c||{}).f==="stromfewo")return stromFewo(y,ctx);
   var en=ctx.en;if(!en||!en.data||!en.data[y])return {v:null,info:"Keine Zählerstände "+y+" im Bereich Energie"};
   var cur=en.data[y],prev=en.data[y-1],n=function(v){return v===""||v==null?null:num(v);};
   var start=n(cur.ste_s);if(start==null&&prev&&prev.m&&prev.m[11])start=n(prev.m[11].se);
@@ -259,7 +302,7 @@ function vertraege(p,y,ctx,ex){
 
 /* ---------- Hauptrechnung ---------- */
 function compute(data,y,ctx){
-  ctx=ctx||{};y=+y;var J=jahr(data,y),out={},posten=aktiv(data),m=J.m||{},ex=J.ex||{};
+  ctx=ctx||{};y=+y;var J=jahr(data,y),out={},posten=aktiv(data,y),m=J.m||{},ex=J.ex||{};
   posten.forEach(function(p){var res;
     if(p.q==="manuell"){var v=num(m[p.id]);res={v:v,info:v==null?"noch nicht eingetragen":""};}
     else if(p.q==="fest"){var fv=num((p.c||{}).v);res={v:fv,info:"gilt jedes Jahr"};}
@@ -269,6 +312,7 @@ function compute(data,y,ctx){
     else if(p.q==="energie")res=energie(p,y,ctx);
     else if(p.q==="vertraege")res=vertraege(p,y,ctx,ex[p.id]);
     else if(p.q==="dokumente")res=dokumente(p,y,ctx,ex[p.id]);
+    else if(p.q==="rechnungen")res=rechnungen(p,ctx,J.rg);
     else if(p.q==="formel")res={v:null,info:"",formel:true};
     else res={v:null,info:"Unbekannte Quelle"};
     /* Eingabe überschreibt berechnete Werte (z. B. Korrektur laut Beleg) */
@@ -297,13 +341,13 @@ function vorjahr(data,y,ctx,comp){
 /* Fortschritt je Anlage */
 function status(data,y,comp){
   var J=jahr(data,y),ok=J.ok||{},by={},tot={n:0,wert:0,ok:0};
-  aktiv(data).forEach(function(p){var b=by[p.a]=by[p.a]||{n:0,wert:0,ok:0};var has=comp[p.id]&&comp[p.id].v!=null;
+  aktiv(data,y).forEach(function(p){var b=by[p.a]=by[p.a]||{n:0,wert:0,ok:0};var has=comp[p.id]&&comp[p.id].v!=null;
     b.n++;tot.n++;if(has){b.wert++;tot.wert++;}if(ok[p.id]){b.ok++;tot.ok++;}});
   return {by:by,tot:tot};
 }
 
 return {ANLAGEN:ANLAGEN,QUELLEN:QUELLEN,QICON:QICON,EINHEITEN:EINHEITEN,HAUSF:HAUSF,SMOOF:SMOOF,ENF:ENF,BELEGE_STD:BELEGE_STD,
-  compute:compute,vorjahr:vorjahr,vertraegeListe:vertraegeListe,vtWert:vertraege,
+  RGF:RGF,rgVorschlaege:rgVorschlaege,compute:compute,vorjahr:vorjahr,vertraegeListe:vertraegeListe,vtWert:vertraege,
   docJahr:docJahr,ordnerJahr:ordnerJahr,docsJahr:docsJahr,jahrHinweise:jahrHinweise,istNachweis:istNachweis,istBescheinigung:istBescheinigung,jahreImTitel:jahreImTitel,
   zaehlt:zaehlt,erwartet:erwartet,besFenster:besFenster,vtDocs:vtDocs,ERWARTET:ERWARTET,belegDocs:belegDocs,status:status,ergebnis:ergebnis,aktiv:aktiv,anlage:anlage,finKategorien:finKategorien,num:num,r2:r2,words:words};
 })();

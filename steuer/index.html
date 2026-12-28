@@ -130,7 +130,7 @@ var data=norm(C.getLocal(AREA,blank));
 var NOW=new Date().getFullYear();
 var HASH_TAB={"#belege":"belege","#hauskosten":"haus","#anlagen":"anlagen","#mappe":"mappe"};
 var st={tab:HASH_TAB[location.hash]||"uebersicht",y:location.hash==="#belege"&&new Date().getMonth()<6?NOW-1:NOW,anl:"alle",open:{},flash:null,nur:"alle"};
-function J(y){y=y||st.y;var j=data.jahre[y]=data.jahre[y]||{};["m","ok","note","ex","ref","belege","bes"].forEach(function(k){if(!j[k]||typeof j[k]!=="object")j[k]={};});return j;}
+function J(y){y=y||st.y;var j=data.jahre[y]=data.jahre[y]||{};["m","ok","note","ex","ref","belege","bes","rg"].forEach(function(k){if(!j[k]||typeof j[k]!=="object")j[k]={};});return j;}
 function touchY(y){J(y).upd=Date.now();}
 function persist(){data._summary=summaryFor(data);C.save(AREA,data);}
 function flash(t,warn){st.flash={t:t,warn:!!warn};render();clearTimeout(flash.tm);flash.tm=setTimeout(function(){st.flash=null;render();},warn?4500:2400);}
@@ -172,7 +172,7 @@ function render(){
   var tabs=[["uebersicht","📊 Übersicht"],["anlagen","📁 Anlagen"],["haus","🏘️ Hauskosten"],["belege","📎 Belege"],["fragen","❓ Fragen"],["mappe","📄 Mappe"],["einst","⚙️ Einstellungen"]];
   document.getElementById("tabs").innerHTML=tabs.map(function(t){return '<button class="tab'+(st.tab===t[0]?" on":"")+'" onclick="T2.tab(\''+t[0]+'\')">'+t[1]+"</button>";}).join("");
   var h="";if(st.flash)h+='<div class="flash'+(st.flash.warn?" warn":"")+'">'+esc(st.flash.t)+"</div>";
-  if(!S.aktiv(data).length&&st.tab!=="einst"&&st.tab!=="haus")h+='<div class="empty"><div class="big">🧾</div>Noch keine Posten angelegt.<br><span class="small">Unter Einstellungen die Startdatei importieren oder Posten anlegen.</span><br><button class="btn" style="margin-top:14px;background:#8b5cf6" onclick="T2.tab(\'einst\')">Zu den Einstellungen</button></div>';
+  if(!S.aktiv(data,st.y).length&&st.tab!=="einst"&&st.tab!=="haus")h+='<div class="empty"><div class="big">🧾</div>Noch keine Posten angelegt.<br><span class="small">Unter Einstellungen die Startdatei importieren oder Posten anlegen.</span><br><button class="btn" style="margin-top:14px;background:#8b5cf6" onclick="T2.tab(\'einst\')">Zu den Einstellungen</button></div>';
   else h+=({uebersicht:vDash,anlagen:vAnl,haus:vHaus,belege:vBelege,fragen:vFragen,mappe:vMappe,einst:vEinst}[st.tab])();
   document.getElementById("main").innerHTML=h;
 }
@@ -196,7 +196,7 @@ function vDash(){
   h+='<div class="panel"><h3>Stand je Anlage '+st.y+"</h3>"+S.ANLAGEN.filter(function(a){return s.by[a.k];}).map(function(a){var b=s.by[a.k];
     return '<div class="arow" onclick="T2.goAnl(\''+a.k+'\')"><div class="i">'+a.i+'</div><div class="n">'+esc(a.n)+'<div>'+b.wert+" von "+b.n+" Posten mit Wert · "+b.ok+' geprüft</div><div class="bar"><i class="'+(b.ok===b.n?"ok":"")+'" style="width:'+Math.round(b.wert/b.n*100)+'%"></i></div></div><div class="small muted">›</div></div>';}).join("")+"</div>";
   /* Größte Abweichungen zum Vorjahr */
-  var dv=st.y>=NOW?[]:S.aktiv(data).filter(function(p){var c=COMP[p.id],v=VJ[p.id];return (p.e||"€")==="€"&&c&&c.v!=null&&v&&v.v&&Math.abs(c.v-v.v)>=100&&Math.abs(c.v/v.v-1)>=0.2;})
+  var dv=st.y>=NOW?[]:S.aktiv(data,st.y).filter(function(p){var c=COMP[p.id],v=VJ[p.id];return (p.e||"€")==="€"&&c&&c.v!=null&&v&&v.v&&Math.abs(c.v-v.v)>=100&&Math.abs(c.v/v.v-1)>=0.2;})
     .sort(function(a,b){return Math.abs(COMP[b.id].v-VJ[b.id].v)-Math.abs(COMP[a.id].v-VJ[a.id].v);}).slice(0,6);
   if(dv.length)h+='<div class="panel"><h3>Deutliche Änderungen zum Vorjahr</h3>'+dv.map(function(p){return '<div class="arow" onclick="T2.goPost(\''+p.id+'\')"><div class="n">'+esc(p.n)+(p.pers?' <span class="pers">'+esc(persName(p.pers))+"</span>":"")+"<div>"+(st.y-1)+": "+fmt(VJ[p.id].v,p.e)+" → "+st.y+": "+fmt(COMP[p.id].v,p.e)+"</div></div>"+delta(COMP[p.id].v,VJ[p.id].v)+"</div>";}).join("")+
     '<div class="note" style="margin-top:6px">Ab 20 % und 100 € Unterschied. Im laufenden Jahr ist das oft nur ein Zwischenstand.</div></div>';
@@ -205,16 +205,16 @@ function vDash(){
 }
 
 /* ---------- Verträge mit steuerlicher Art, für die es noch keinen Posten gibt ---------- */
-function vtGruppen(){if(!window.VERTR)return [];var g={},posten=S.aktiv(data);
+function vtGruppen(){if(!window.VERTR)return [];var g={},posten=S.aktiv(data,st.y);
   S.vertraegeListe(CTX).forEach(function(v){if(!v.steuer||!VERTR.steuerArt(v.steuer))return;var k=v.steuer+"|"+(v.stPers||"");(g[k]=g[k]||{art:v.steuer,pers:v.stPers||"",vs:[]}).vs.push(v);});
   return Object.keys(g).map(function(k){return g[k];}).filter(function(x){
     return !posten.some(function(p){return p.q==="vertraege"&&(p.c||{}).art===x.art&&(!p.pers||p.pers===x.pers);});});}
 function vtVorschlaege(){if(!window.VERTR)return "";var l=vtGruppen();
   if(!l.length){var offen=S.vertraegeListe(CTX).filter(function(v){return !v.steuer&&v.status!=="beendet"&&(v.gruppe==="Versicherung"||v.gruppe==="Mitgliedschaften");}).length;
-    return offen&&!S.aktiv(data).some(function(p){return p.q==="vertraege";})?'<div class="note" style="margin-bottom:12px">💡 Tipp: Bei Versicherungen im Bereich Verträge „Steuerlich“ wählen – dann rechnet das Cockpit die gezahlten Beiträge hier automatisch zusammen.</div>':"";}
+    return offen&&!S.aktiv(data,st.y).some(function(p){return p.q==="vertraege";})?'<div class="note" style="margin-bottom:12px">💡 Tipp: Bei Versicherungen im Bereich Verträge „Steuerlich“ wählen – dann rechnet das Cockpit die gezahlten Beiträge hier automatisch zusammen.</div>':"";}
   return '<div class="panel" style="border-color:#a78bfa66"><h3>📑 Aus deinen Verträgen</h3><div class="note" style="margin-bottom:8px">Diese Verträge sind steuerlich zugeordnet, haben aber noch keinen Posten. Übernehmen legt einen Posten an oder stellt einen bestehenden (z. B. bisher von Hand eingetragen) auf die automatische Summe um.</div>'+
     l.map(function(x,i){var a=VERTR.steuerArt(x.art),sum=S.vtWert({c:{art:x.art},pers:x.pers},st.y,CTX,[]).v||0;
-      var kand=S.aktiv(data).filter(function(p){return p.a===a.a&&p.q!=="vertraege"&&p.q!=="formel";}),
+      var kand=S.aktiv(data,st.y).filter(function(p){return p.a===a.a&&p.q!=="vertraege"&&p.q!=="formel";}),
         re={kv:/kranken|pflege/i,riester:/riester|altersvorsorge/i,basis:/basisrente|r(ü|ue)rup/i,kind:/kinderbetreu|kita|hort/i,n:/gewerkschaft|berufsverband/i}[x.art],
         vor=re?kand.filter(function(p){return re.test(p.n)&&(!x.pers||!p.pers||p.pers===x.pers);})[0]:null;
       return '<div class="arow" style="cursor:default;align-items:flex-start"><div class="i">'+S.anlage(a.a).i+'</div><div class="n">'+esc(a.n)+(x.pers?' <span class="pers">'+esc(persName(x.pers))+"</span>":"")+
@@ -225,7 +225,7 @@ function vtVorschlaege(){if(!window.VERTR)return "";var l=vtGruppen();
 
 /* ---------- Anlagen mit Posten ---------- */
 function vAnl(){
-  var all=S.aktiv(data),used={};all.forEach(function(p){used[p.a]=1;});
+  var all=S.aktiv(data,st.y),used={};all.forEach(function(p){used[p.a]=1;});
   var h=yearBar('<select class="sel" style="width:auto;padding:6px 8px;font-size:12px" onchange="T2.nur(this.value)">'+[["alle","alle Posten"],["offen","noch ohne Wert"],["ungeprueft","nicht geprüft"]].map(function(o){return '<option value="'+o[0]+'"'+(st.nur===o[0]?" selected":"")+">"+o[1]+"</option>";}).join("")+"</select>");
   h+='<div class="filt" style="margin-top:-6px">'+'<button class="pill'+(st.anl==="alle"?" on":"")+'" onclick="T2.anl(\'alle\')">Alle</button>'+
     S.ANLAGEN.filter(function(a){return used[a.k];}).map(function(a){return '<button class="pill'+(st.anl===a.k?" on":"")+'" onclick="T2.anl(\''+a.k+'\')">'+a.i+" "+esc(a.k==="ESt"?"Allgemein":a.k==="VF"?"V-FeWo":a.k==="SA"?"Vorsorge":a.k==="HA"?"§ 35a":a.k==="UST"?"USt":a.k==="KIND"?"Kind":a.k==="SON"?"Sonstiges":"Anlage "+a.k)+"</button>";}).join("")+"</div>";
@@ -248,7 +248,8 @@ function card(p){
   if(p.hint)h+='<div class="s" style="margin-top:6px;color:#a5b4fc">💡 '+esc(p.hint)+"</div>";
   if(j.note[p.id]&&o!=="note")h+='<div class="s" style="margin-top:6px;color:#e2e8f0">📝 '+esc(j.note[p.id])+"</div>";
   h+='<div class="acts"><button class="mini'+(ok?" on":"")+'" onclick="T2.ok(\''+p.id+'\')">'+(ok?"✓ geprüft":"☐ geprüft")+'</button><button class="mini" onclick="T2.open(\''+p.id+'\',\'note\')">📝 Notiz</button>'+
-    (c.list?'<button class="mini" onclick="T2.open(\''+p.id+'\',\'tx\')">'+(c.doks?"📄 "+c.list.length+" Dokumente ":"💶 "+c.list.length+" Buchungen ")+(o==="tx"?"▴":"▾")+"</button>":"")+
+    (p.q==="rechnungen"?'<button class="mini'+(rgN(p)?" on":"")+'" onclick="T2.open(\''+p.id+'\',\'rg\')">🧰 '+(rgN(p)?rgN(p)+(rgN(p)===1?" Vorschlag ":" Vorschläge "):"Rechnungen ")+(o==="rg"?"▴":"▾")+"</button>":"")+
+    (c.list&&p.q!=="rechnungen"?'<button class="mini" onclick="T2.open(\''+p.id+'\',\'tx\')">'+(c.doks?"📄 "+c.list.length+" Dokumente ":"💶 "+c.list.length+" Buchungen ")+(o==="tx"?"▴":"▾")+"</button>":"")+
     ((p.q==="vertraege"||p.q==="haus")&&vd.length?'<button class="mini" onclick="T2.open(\''+p.id+'\',\'docs\')">📎 '+vd.length+" Dokument"+(vd.length>1?"e ":" ")+(o==="docs"?"▴":"▾")+"</button>":"")+
     (p.q!=="manuell"?'<button class="mini" onclick="T2.open(\''+p.id+'\',\'korr\')">✏️ Korrektur</button>':"")+
     '<button class="mini" onclick="T2.open(\''+p.id+'\',\'edit\')">⚙️ Einstellen</button></div>';
@@ -258,17 +259,34 @@ function card(p){
   if(o==="korr")h+='<div class="box"><div class="lbl">Wert '+st.y+' von Hand festlegen (überschreibt die Berechnung, z. B. laut Beleg)</div><input class="inp" inputmode="decimal" placeholder="leer = berechneter Wert" value="'+(j.m[p.id]!=null&&j.m[p.id]!==""?esc(String(j.m[p.id]).replace(".",",")):"")+'" onchange="T2.wert(\''+p.id+'\',this.value)"></div>';
   if(o==="tx"&&c.list)h+='<div class="box">'+(c.list.length?'<div class="note" style="margin-bottom:6px">Haken entfernen, um einen Eintrag für diesen Posten auszuschließen.</div><div class="txl">'+c.list.map(function(t){
       return '<label class="tx'+(t.aus?" aus":"")+'"><input type="checkbox" '+(t.aus?"":"checked ")+'onchange="T2.ex(\''+p.id+'\',\''+(t.def?"+":"")+esc(t.id)+'\','+(t.def?"this.checked":"!this.checked")+')"><span class="m">'+esc(HAUS.de(t.d))+" · "+esc(t.p||"–")+"<div>"+esc(t.z||"")+" · "+esc(t.cat)+(t.def?" · Verpflegung – vorab abgewählt":"")+'</div></span><span class="b">'+eur(t.b)+"</span></label>";}).join("")+"</div>":'<div class="note">Keine passenden '+(c.doks?"Dokumente":"Buchungen")+" in "+st.y+". "+(c.doks?"Suchwörter":"Kategorien oder Suchwörter")+" unter „Einstellen“ prüfen.</div>")+"</div>";
+  if(o==="rg"&&p.q==="rechnungen")h+=rgBox(p,c);
   if(o==="edit")h+=editor(p);
   return h+"</div>";
 }
+/* Rechnungsvorschläge: zählen erst, wenn sie bestätigt sind */
+function rgL(p){return S.rgVorschlaege(p,st.y,CTX,J().rg);}
+function rgN(p){return rgL(p).filter(function(x){return x.stark;}).length;}
+function rgTeil(p){var t=(p.c||{}).teil,r=t?hausR():null,v=r?(r.flAnteil[t]||0)*100:0;return v>0&&v<100?Math.round(v*100)/100:null;}
+function rgBox(p,c){var l=rgL(p),lohn=(p.c||{}).art==="lohn",teil=rgTeil(p),h='<div class="box">',id=esc(p.id);
+  function kopf(e){return '<span class="m">'+esc(DOKS.titel(e))+"<div>"+esc(DOKS.de(e.datum))+" · "+eur(+e.betrag)+' · <a href="#" style="color:#c4b5fd" onclick="T2.docOpen(\''+esc(e.id)+'\');return false">ansehen</a></div></span>';}
+  if(c.list&&c.list.length)h+='<div class="lbl">Bestätigt</div>'+c.list.map(function(x){return '<div class="tx" style="padding:6px 0"><span class="m">✓ '+esc(x.p||"")+"<div>"+esc(HAUS.de(x.d))+" · "+esc(x.z)+'</div></span><span class="b">'+eur(-x.b)+'</span><button class="x" aria-label="Rechnung wieder entfernen" onclick="T2.rg(\''+esc(x.id)+'\',null)">✕</button></div>';}).join("");
+  function zeile(x){var e=x.e,k=esc(e.id);return '<div class="tx" style="padding:8px 0;display:block">'+kopf(e)+'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="mini on" onclick="T2.rg(\''+k+'\',\''+id+'\')">'+(lohn?"Lohnanteil eintragen":"Übernehmen")+"</button>"+
+      (teil&&!lohn?'<button class="mini" onclick="T2.rg(\''+k+'\',\''+id+'\','+teil+')">nur Anteil '+C.num(teil,1)+" %</button>":"")+'<button class="mini" onclick="T2.rgNein(\''+k+'\',\''+id+'\')">gehört nicht dazu</button></div></div>';}
+  var a=l.filter(function(x){return x.stark;}),b=l.filter(function(x){return !x.stark;});
+  h+='<div class="lbl" style="margin-top:8px">Vorschläge</div>'+(a.length?a.map(zeile).join(""):'<div class="note">Keine passende neue Rechnung aus '+st.y+".</div>");
+  if(b.length)h+='<details style="margin-top:8px"><summary class="small" style="cursor:pointer;color:#c4b5fd">'+b.length+" weitere Belege aus "+st.y+"</summary>"+b.map(zeile).join("")+"</details>";
+  var weg=Object.keys(J().rg).filter(function(k){var x=J().rg[k];return x&&x.p==="-"&&(x.n||[]).indexOf(p.id)>-1;}).length;
+  h+='<div class="note" style="margin-top:8px">'+(lohn?"Nur der ausgewiesene Lohn-, Fahrt- und Maschinenanteil zählt, bezahlt per Überweisung.":teil?"„Anteil“ für Rechnungen, die das ganze Haus betreffen (Flächenanteil).":"")+(weg?" "+weg+(weg===1?" Beleg":" Belege")+' ausgeblendet · <a href="#" style="color:#c4b5fd" onclick="T2.rgAlle(\''+id+'\');return false">wieder zeigen</a>':"")+"</div>";
+  return h+"</div>";}
 /* Belege, die unter Haus → Kosten mit den Kostenarten des Jahres verknüpft sind (für Haus-Kostenposten) */
 function hausBelege(p){var f=(p.c||{}).f||"";if(f.indexOf("kosten:")!==0||!window.HAUS||!CTX.haus)return [];var bi=HAUS.belegIndex(CTX.haus),by={},out=[];(CTX.idx||[]).forEach(function(e){by[e.id]=e;});
   Object.keys(bi).forEach(function(id){var l=bi[id].filter(function(x){return x.y===st.y;});if(!l.length||!by[id])return;out.push(Object.assign({},by[id],{_nk:l.map(function(x){return x.n;}).join(", ")}));});
   return out.sort(function(a,b){return String(a.datum).localeCompare(String(b.datum));});}
 function qText(p){var c=p.c||{};
   if(p.q==="haus")return S.HAUSF[c.f]||"Haus";if(p.q==="smoobu")return S.SMOOF[c.f]||"Ferienwohnung";if(p.q==="energie")return S.ENF[c.f]||"Energie";
-  if(p.q==="finanzen"){var a=[];if(c.cats&&c.cats.length)a.push(c.cats.join(", "));if(c.such)a.push("„"+c.such+"“");return "Finanzen"+(a.length?": "+a.join(" oder "):"")+(c.dir>0?" · Eingänge":c.dir<0?" · Ausgaben":"")+(c.aus?" · nur Teilbetrag „"+c.aus+"“":"")+(c.mal?" · anteilig":"");}
+  if(p.q==="finanzen"){var a=[];if(c.cats&&c.cats.length)a.push(c.cats.join(", "));if(c.such)a.push("„"+c.such+"“");return "Finanzen"+(a.length?": "+a.join(" oder "):"")+(c.dir>0?" · Eingänge":c.dir<0?" · Ausgaben":"")+(c.alle?" · mit „"+c.alle+"“":"")+(c.aus?" · nur Teilbetrag „"+c.aus+"“":"")+(c.mal?" · anteilig":"");}
   if(p.q==="dokumente")return "Dokumente"+(c.such?": „"+c.such+"“":"");
+  if(p.q==="rechnungen")return "Rechnungen: "+(S.RGF[c.art]||"Art wählen");
   if(p.q==="vertraege"){var va=window.VERTR&&VERTR.steuerArt(c.art);return "Verträge: "+(va?va.n:"Art wählen");}
   if(p.q==="formel")return "Berechnet: "+((c.t||[]).map(function(t,i){var q=post(t.id),f=S.num(t.f);if(f==null)f=1;
     return (i?(f<0?" − ":" + "):(f<0?"− ":""))+(Math.abs(f)!==1?C.num(Math.abs(f),Math.abs(f)%1?4:0).replace(/0+$/,"").replace(/,$/,"")+" × ":"")+(q?q.n:"?");}).join("")||"–");
@@ -286,12 +304,13 @@ function editor(p){
       '<div style="margin-top:8px"><div class="lbl">Kategorien aus Finanzen (eine reicht)</div><div class="catbox">'+(cats.length?cats.map(function(k){return '<label><input type="checkbox" '+((c.cats||[]).indexOf(k)>-1?"checked ":"")+'onchange="T2.cat(\''+p.id+'\',this.dataset.k,this.checked)" data-k="'+esc(k)+'">'+esc(k)+"</label>";}).join(""):'<span class="note">Noch keine Kategorien in Finanzen.</span>')+"</div></div>"+
       '<div style="margin-top:8px">'+f("oder Suchwörter (Empfänger, Verwendungszweck)",'<input class="inp" value="'+esc(c.such||"")+'" placeholder="z. B. kindergarten hort" onchange="T2.set(\''+p.id+'\',\'c.such\',this.value)">')+"</div>"+
       '<div class="g2" style="margin-top:8px">'+f("Nur Teilbetrag hinter dem Wort",'<input class="inp" value="'+esc(c.aus||"")+'" placeholder="leer = ganze Buchung" onchange="T2.set(\''+p.id+'\',\'c.aus\',this.value.trim())">')+
-        f("Davon nur der Anteil",sel("c.mal",[["","alles"],["flanteil:fewo","Flächenanteil Ferienwohnung"],["flanteil:miete","Flächenanteil Dauervermietung"]],c.mal||""))+"</div>"+
+        f("Diese Wörter müssen alle vorkommen",'<input class="inp" value="'+esc(c.alle||"")+'" placeholder="optional" onchange="T2.set(\''+p.id+'\',\'c.alle\',this.value.trim())">')+f("Davon nur der Anteil",sel("c.mal",[["","alles"],["flanteil:fewo","Flächenanteil Ferienwohnung"],["flanteil:miete","Flächenanteil Dauervermietung"]],c.mal||""))+"</div>"+
       '<label class="note" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" '+(c.ohneNeutral?"checked ":"")+'onchange="T2.set(\''+p.id+'\',\'c.ohneNeutral\',this.checked)"> Umbuchungen, Sparen und Privateinlagen nicht mitzählen</label>'+
       ((c.ohne||[]).length?'<div class="note">Ausgenommen: '+c.ohne.map(esc).join(", ")+' <a href="#" style="color:#fbbf24" onclick="T2.set(\''+p.id+'\',\'c.ohne\',\'\');return false">aufheben</a></div>':"");}
   if(p.q==="dokumente")h+='<div style="margin-top:8px">'+f("Suchwörter (Absender, Betreff, Dateiname – eines reicht)",'<input class="inp" value="'+esc(c.such||"")+'" placeholder="z. B. Name des Portals" onchange="T2.set(\''+p.id+'\',\'c.such\',this.value)">')+"</div>"+
     '<label class="note" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" '+(c.monat?"checked ":"")+'onchange="T2.set(\''+p.id+'\',\'c.monat\',this.checked)"> kommt jeden Monat – fehlende Monate melden</label>'+
     '<div class="note" style="margin-top:6px">Zählt den Betrag jedes passenden Dokuments im Jahr des Belegdatums.</div>';
+  if(p.q==="rechnungen")h+='<div class="g2" style="margin-top:8px">'+f("Welche Rechnungen",sel("c.art",Object.keys(S.RGF).map(function(k){return [k,S.RGF[k]];}),c.art||"erhalt"))+f("Flächenanteil anbieten",sel("c.teil",[["","nein"],["fewo","Ferienwohnung"],["miete","Dauervermietung"]],c.teil||""))+"</div>";
   if(p.q==="haus")h+='<div style="margin-top:8px">'+f("Kennzahl aus dem Bereich Haus",sel("c.f",[["","bitte wählen"]].concat(Object.keys(S.HAUSF).map(function(k){return [k,S.HAUSF[k]];})),c.f||""))+"</div>";
   if(p.q==="smoobu")h+='<div style="margin-top:8px">'+f("Kennzahl aus Smoobu",sel("c.f",[["","bitte wählen"]].concat(Object.keys(S.SMOOF).map(function(k){return [k,S.SMOOF[k]];})),c.f||""))+"</div>";
   if(p.q==="energie")h+='<div style="margin-top:8px">'+f("Kennzahl aus dem Bereich Energie",sel("c.f",[["","bitte wählen"]].concat(Object.keys(S.ENF).map(function(k){return [k,S.ENF[k]];})),c.f||""))+"</div>";
@@ -299,7 +318,7 @@ function editor(p){
     h+='<div style="margin-top:8px">'+f("Steuerliche Art (wird im Bereich Verträge je Vertrag gewählt)",sel("c.art",[["","bitte wählen"]].concat(VERTR.STEUER_ARTEN.map(function(a){return [a.k,a.n];})),c.art||""))+"</div>"+
       '<div class="note" style="margin-top:6px">'+(vl.length?"Zählt: "+vl.map(function(v){return esc(v.name||"Vertrag");}).join(", "):"Noch kein Vertrag mit dieser Art"+(p.pers?" für "+esc(persName(p.pers)):""))+' · <a href="../vertraege/index.html#vertraege" style="color:#c4b5fd">Verträge öffnen</a></div>';}
   if(p.q==="fest")h+='<div style="margin-top:8px">'+f("Fester Wert",'<input class="inp" inputmode="decimal" value="'+esc(c.v!=null?String(c.v).replace(".",","):"")+'" onchange="T2.set(\''+p.id+'\',\'c.v\',this.value)">')+"</div>";
-  if(p.q==="formel"){var others=S.aktiv(data).filter(function(x){return x.id!==p.id;});
+  if(p.q==="formel"){var others=S.aktiv(data,st.y).filter(function(x){return x.id!==p.id;});
     h+='<div style="margin-top:8px"><div class="lbl">Summe aus Faktor × Posten (z. B. 1 × Einnahmen, −1 × Ausgaben)</div>'+(c.t||[]).map(function(t,i){
       return '<div class="g2" style="grid-template-columns:70px 1fr auto 30px;margin-bottom:6px;align-items:center"><input class="inp" inputmode="decimal" value="'+esc(String(t.f==null?1:t.f).replace(".",","))+'" onchange="T2.term(\''+p.id+'\','+i+',\'f\',this.value)"><select class="sel" onchange="T2.term(\''+p.id+'\','+i+',\'id\',this.value)">'+
         others.map(function(o){return '<option value="'+esc(o.id)+'"'+(o.id===t.id?" selected":"")+">"+esc(o.n+(o.pers?" ("+persName(o.pers)+")":""))+"</option>";}).join("")+'</select><label class="small muted" style="white-space:nowrap" title="Solange dieser Posten keinen Wert hat, zählt er als 0"><input type="checkbox"'+(t.opt?" checked":"")+' onchange="T2.term(\''+p.id+'\','+i+',\'opt\',this.checked)"> offen = 0</label><button class="x" onclick="T2.term(\''+p.id+'\','+i+',\'del\')" aria-label="Bestandteil entfernen">✕</button></div>';}).join("")+
@@ -361,7 +380,7 @@ function vFragen(){
 
 /* ---------- Mappe ---------- */
 function vMappe(){
-  var s=S.status(data,st.y,COMP),bl=belegListe(),dd=docs(),bok=bl.filter(function(b){return vorhanden(b,dd);}).length,of=data.offen.filter(function(x){return !x.del&&!x.done;}).length,fehl=S.aktiv(data).filter(function(p){return !COMP[p.id]||COMP[p.id].v==null;});
+  var s=S.status(data,st.y,COMP),bl=belegListe(),dd=docs(),bok=bl.filter(function(b){return vorhanden(b,dd);}).length,of=data.offen.filter(function(x){return !x.del&&!x.done;}).length,fehl=S.aktiv(data,st.y).filter(function(p){return !COMP[p.id]||COMP[p.id].v==null;});
   var h=yearBar();
   h+='<div class="panel"><h3>📄 Unterlagen '+st.y+' für die Steuerberatung</h3><div class="note" style="margin-bottom:12px">Alle Posten je Anlage mit Vorjahresvergleich, offene Fragen, Stand der Belege und die Einzelaufstellung der Kontobuchungen. Druckfertig → „Als PDF speichern“.</div>'+
     '<div class="kv"><span>Posten mit Wert</span><span>'+s.tot.wert+" / "+s.tot.n+'</span></div><div class="kv"><span>Geprüft</span><span>'+s.tot.ok+" / "+s.tot.n+'</span></div><div class="kv"><span>Belege beisammen</span><span>'+bok+" / "+bl.length+'</span></div><div class="kv"><span>Offene Fragen</span><span>'+of+"</span></div>"+
@@ -376,7 +395,7 @@ function docHtml(withTx){
   var y=st.y,j=J(),raw=function(v,e){return fmt(v,e,true);},pers=data.personen.map(function(p){return p.n;}).join(" und ");
   var h='<div class="doc"><h1>Unterlagen zur Steuererklärung '+y+'</h1><div class="sub">'+(pers?esc(pers)+" · ":"")+"erstellt am "+new Date().toLocaleDateString("de-DE")+" · Arbeitsgrundlage aus dem persönlichen Cockpit</div>";
   h+='<div class="box"><b>Lesehilfe:</b> '+(mitVJ(y)?"„"+(y-1)+"“ ist der Wert laut Steuerberechnung des Vorjahres (sonst aus den Daten berechnet, mit * markiert). ":"")+'Quelle „Finanzen“ = Summe der Kontobuchungen nach Buchungsdatum (Einzelaufstellung im Anhang), „Haus“ = Aufteilung der Hauskosten wie in der Nebenkostenabrechnung, „Smoobu“ = Buchungen der Ferienwohnung. ✓ = von uns geprüft. Angaben ohne Gewähr, bitte mit den Belegen abgleichen.</div>';
-  var all=S.aktiv(data);
+  var all=S.aktiv(data,st.y);
   h+="<h2>1. Posten je Anlage</h2>";
   S.ANLAGEN.forEach(function(a){var l=all.filter(function(p){return p.a===a.k;});if(!l.length)return;
     h+="<h3>"+a.i+" "+esc(a.n)+'</h3><table><tr><th>Posten</th><th>Person</th><th class="r">'+y+'</th>'+(mitVJ(y)?'<th class="r">'+(y-1)+'</th>':'')+'<th>Quelle / Erläuterung</th><th class="r">✓</th></tr>';
@@ -416,9 +435,9 @@ function fewoHtml(){
   h+='<table style="margin-top:10px"><tr><td style="font-size:13px"><b>'+esc(E.p.n)+'</b></td><td class="r" style="font-size:13px"><b>'+(E.v==null?"offen":raw(E.v,"€"))+"</b></td></tr></table>";
   if(E.offen)h+='<p class="info">'+E.offen+(E.offen===1?" Posten ist":" Posten sind")+" noch offen und mit 0 € gerechnet.</p>";
   if(E.p.hint)h+='<p class="info">'+esc(E.p.hint)+"</p>";
-  var rest=S.aktiv(data).filter(function(p){return p.a==="VF"&&p.id!==E.p.id&&E.ids.indexOf(p.id)<0;});
+  var rest=S.aktiv(data,st.y).filter(function(p){return p.a==="VF"&&p.id!==E.p.id&&E.ids.indexOf(p.id)<0;});
   if(rest.length)h+="<h2>2. Nutzung und Abgleich</h2><table>"+kopf+rest.map(function(p){return zeile({p:p,v:(COMP[p.id]||{}).v,c:COMP[p.id]||{}});}).join("")+"</table>";
-  var ust=S.aktiv(data).filter(function(p){return p.a==="UST"&&/ferienwohn/i.test(p.n);});
+  var ust=S.aktiv(data,st.y).filter(function(p){return p.a==="UST"&&/ferienwohn/i.test(p.n);});
   if(ust.length)h+="<h2>3. Umsatzsteuer der Ferienwohnung</h2><table>"+kopf+ust.map(function(p){return zeile({p:p,v:(COMP[p.id]||{}).v,c:COMP[p.id]||{}});}).join("")+"</table>";
   var r=null;try{if(CTX.HS&&CTX.haus&&(CTX.haus.einheiten||[]).length)r=CTX.HS.calc(CTX.haus,y,{bookings:CTX.bookings,apt:CTX.apt});}catch(e){r=null;}
   if(r&&r.gesamt){var sf=0;h+="<h2>4. Hauskosten – Anteil Ferienwohnung</h2><p class=\"info\">Aufteilung wie in der Nebenkostenabrechnung. Zeitgewichteter Flächenanteil der Ferienwohnung: "+C.num((r.flAnteil.fewo||0)*100,2)+' %.</p><table><tr><th>Kostenart</th><th class="r">Haus gesamt</th><th class="r">Anteil Ferienwohnung</th><th class="r">Anteil</th></tr>'+
@@ -465,7 +484,7 @@ function blattZeile(j){var raw=function(v,e){return fmt(v,e,true);};return funct
 function mieteHtml(){
   var y=st.y,j=J(),r=hausR();if(!r)return "";
   var raw=function(v,e){return fmt(v,e,true);},obj=CTX.haus&&CTX.haus.einst?CTX.haus.einst.objekt:"",zeile=blattZeile(j),E=S.ergebnis(data,"V",COMP);
-  var vp=S.aktiv(data).filter(function(p){return p.a==="V";}),pn=persName((E?E.p:vp[0]||{}).pers);
+  var vp=S.aktiv(data,st.y).filter(function(p){return p.a==="V";}),pn=persName((E?E.p:vp[0]||{}).pers);
   var kopf='<tr><th>Posten</th><th class="r">'+y+'</th>'+(mitVJ(y)?'<th class="r">'+(y-1)+"</th>":"")+"<th>Quelle / Erläuterung</th></tr>",sum=function(l,v){return '<tr><td><b>'+l+'</b></td><td class="r"><b>'+raw(v,"€")+"</b></td>"+(mitVJ(y)?"<td></td>":"")+"<td></td></tr>";};
   var h='<div class="doc"><h1>Dauervermietung – Hauskosten '+y+'</h1><div class="sub">'+(obj?esc(obj)+" · ":"")+(pn?esc(pn)+" · ":"")+"erstellt am "+new Date().toLocaleDateString("de-DE")+" · Arbeitsgrundlage aus dem persönlichen Cockpit</div>";
   if(y>=NOW)h+='<div class="box"><b>Zwischenstand:</b> Das Jahr '+y+" läuft noch. Die Werte ändern sich mit jeder Buchung, jedem Kontoauszug und jeder Rechnung.</div>";
@@ -493,7 +512,7 @@ function mieteHtml(){
 function vEinst(){
   var h='<div class="panel"><h3>Personen</h3>'+(data.personen.length?data.personen.map(function(p,i){return '<div class="g2" style="grid-template-columns:1fr 34px;margin-bottom:8px"><input class="inp" value="'+esc(p.n)+'" onchange="T2.person('+i+',this.value)" aria-label="Name"><button class="x" onclick="T2.personWeg('+i+')" aria-label="Person entfernen">✕</button></div>';}).join(""):'<div class="note">Noch keine Personen.</div>')+
     '<button class="mini" onclick="T2.personNeu()">＋ Person</button><div class="note" style="margin-top:8px">Nur Vornamen o. Ä. – keine Steuer-ID oder Steuernummer im Cockpit.</div></div>';
-  h+='<div class="panel"><h3>Posten ('+S.aktiv(data).length+')</h3><div class="note" style="margin-bottom:8px">Bearbeiten direkt am Posten unter „Anlagen“ → „⚙️ Einstellen“.</div><button class="btn ghost full" onclick="T2.addPost()">＋ Neuer Posten</button></div>';
+  h+='<div class="panel"><h3>Posten ('+S.aktiv(data,st.y).length+')</h3><div class="note" style="margin-bottom:8px">Bearbeiten direkt am Posten unter „Anlagen“ → „⚙️ Einstellen“.</div><button class="btn ghost full" onclick="T2.addPost()">＋ Neuer Posten</button></div>';
   h+='<div class="panel"><h3>📥 Startdatei importieren</h3><div class="note" style="margin-bottom:10px">Liest eine Startdatei (z. B. „steuer-start.json“) ein: Personen, Posten mit ihren Quellen, Vorjahreswerte und Fragen. Einträge mit gleicher Kennung werden überschrieben, alles andere bleibt.</div>'+
     '<label class="btn ghost full" style="display:block;text-align:center;cursor:pointer">Datei auswählen<input type="file" accept=".json,application/json" onchange="T2.imp(this)"></label></div>';
   h+='<div class="note">Die Werte kommen aus den Bereichen Finanzen, Haus, Ferienwohnung und Energie auf diesem Gerät. Die Mappe ist eine Arbeitsgrundlage für die Steuerberatung und keine Steuererklärung.</div>';
@@ -515,14 +534,21 @@ window.T2={
   ok:function(id){var j=J();if(j.ok[id])delete j.ok[id];else j.ok[id]=true;touchY();persist();render();},
   note:function(id,v){var j=J();if(v.trim())j.note[id]=v.trim();else delete j.note[id];touchY();persist();render();},
   ex:function(id,tx,aus){var j=J(),l=j.ex[id]=(j.ex[id]||[]).filter(function(x){return x!==tx;});if(aus)l.push(tx);if(!l.length)delete j.ex[id];touchY();persist();render();},
+  rg:function(dok,pid,anteil){var j=J(),e=(CTX.idx||[]).filter(function(x){return x.id===dok;})[0];
+    if(!pid)delete j.rg[dok];else{var p=post(pid),b=e?Math.abs(+e.betrag):0;if(!p)return;
+      if((p.c||{}).art==="lohn"){var v=prompt("Lohn-, Fahrt- und Maschinenkosten laut Rechnung, mit Umsatzsteuer (€).\nRechnungsbetrag: "+C.eurRaw(b));if(v==null)return;var n=pnum(v);if(n==null||n<=0||n>b)return alert("Bitte einen Betrag bis zur Höhe der Rechnung eintragen.");b=n;}
+      j.rg[dok]={p:pid,b:Math.round((anteil?b*anteil/100:b)*100)/100,t:Date.now()};if(anteil)j.rg[dok].a=anteil;}
+    touchY();persist();render();},
+  rgNein:function(dok,pid){var j=J(),x=j.rg[dok]||{p:"-",n:[]};if(x.p!=="-")return;x.n=(x.n||[]).concat([pid]);x.t=Date.now();j.rg[dok]=x;touchY();persist();render();},
+  rgAlle:function(pid){var j=J();Object.keys(j.rg).forEach(function(k){var x=j.rg[k];if(!x||x.p!=="-"||!x.n)return;x.n=x.n.filter(function(i){return i!==pid;});if(!x.n.length)delete j.rg[k];});touchY();persist();render();},
   ref:function(id,v){var j=J(st.y-1),n=pnum(v);if(n==null)delete j.ref[id];else j.ref[id]=n;touchY(st.y-1);persist();render();},
   set:function(id,k,v){var p=post(id);if(!p)return;
     if(k==="c.dir")v=+v;if(k==="c.v")v=pnum(v);if(k==="c.ohne")v=[];
-    if(k==="q"&&v!==p.q){p.c={};if(v==="finanzen")p.c={dir:-1,ber:"alle",cats:[],such:""};if(v==="formel")p.c={t:[]};if(v==="vertraege")p.c={art:""};if(v==="dokumente")p.c={such:"",monat:false};}
+    if(k==="q"&&v!==p.q){p.c={};if(v==="finanzen")p.c={dir:-1,ber:"alle",cats:[],such:""};if(v==="formel")p.c={t:[]};if(v==="vertraege")p.c={art:""};if(v==="dokumente")p.c={such:"",monat:false};if(v==="rechnungen")p.c={art:"erhalt",teil:""};}
     setPath(p,k,v);upd(p);},
   cat:function(id,k,on){var p=post(id);if(!p)return;p.c=p.c||{};var l=(p.c.cats||[]).filter(function(x){return x!==k;});if(on)l.push(k);p.c.cats=l;upd(p);},
   term:function(id,i,k,v){var p=post(id);if(!p)return;p.c=p.c||{};var t=p.c.t=p.c.t||[];
-    if(k==="add"){var o=S.aktiv(data).filter(function(x){return x.id!==id;})[0];if(!o)return;t.push({id:o.id,f:1});}
+    if(k==="add"){var o=S.aktiv(data,st.y).filter(function(x){return x.id!==id;})[0];if(!o)return;t.push({id:o.id,f:1});}
     else if(k==="del")t.splice(i,1);else if(k==="f")t[i].f=pnum(v)==null?1:pnum(v);else t[i][k]=v;upd(p);},
   vtUeber:function(art,pers,i){var a=window.VERTR&&VERTR.steuerArt(art);if(!a)return;var el=document.getElementById("vtz"+i),pid=el?el.value:"",p=pid?post(pid):null;
     if(p){p.q="vertraege";p.c={art:art};if(pers&&!p.pers)p.pers=pers;if(!p.hint&&a.hint)p.hint=a.hint;upd(p);flash("✓ „"+p.n+"“ rechnet jetzt automatisch aus den Verträgen");return;}
@@ -560,7 +586,7 @@ window.T2={
     C.downloadText("haus-kostenaufteilung-"+st.y+".csv","﻿"+rows.map(function(x){return x.map(function(v){return typeof v==="number"?String(v).replace(".",","):v==null?"":'"'+String(v).replace(/"/g,'""')+'"';}).join(";");}).join("\n"),"text/csv");},
   closeDoc:function(){document.body.classList.remove("doc-on");document.getElementById("docOverlay").innerHTML="";docTitel(null);},
   csv:function(){var j=J(),rows=[["Anlage","Posten","Person","Einheit",String(st.y)].concat(mitVJ()?[String(st.y-1)]:[]).concat(["Quelle","Info","geprüft","Notiz"])];
-    S.aktiv(data).forEach(function(p){var c=COMP[p.id]||{},v=VJ[p.id];rows.push([S.anlage(p.a).n,p.n,persName(p.pers),p.e||"€",c.v].concat(mitVJ()?[v?v.v:""]:[]).concat([qText(p),c.info||"",j.ok[p.id]?"ja":"",j.note[p.id]||""]));});
+    S.aktiv(data,st.y).forEach(function(p){var c=COMP[p.id]||{},v=VJ[p.id];rows.push([S.anlage(p.a).n,p.n,persName(p.pers),p.e||"€",c.v].concat(mitVJ()?[v?v.v:""]:[]).concat([qText(p),c.info||"",j.ok[p.id]?"ja":"",j.note[p.id]||""]));});
     C.downloadText("steuer-"+st.y+".csv","﻿"+rows.map(function(r){return r.map(function(v){return typeof v==="number"?String(v).replace(".",","):v==null?"":'"'+String(v).replace(/"/g,'""')+'"';}).join(";");}).join("\n"),"text/csv");},
   imp:function(inp){var f=inp.files&&inp.files[0];inp.value="";if(!f)return;C.readFile(f).then(function(t){var o=JSON.parse(t);
       if(!o||o.schema!=="cockpit-steuer-start/1")throw new Error("Keine Steuer-Startdatei");
