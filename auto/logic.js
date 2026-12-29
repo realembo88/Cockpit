@@ -169,7 +169,7 @@ function monate(c){var out={},e=((c&&c.entries)||[]).filter(function(x){return x
     for(var t=1;t<=tg;t++){var dd=iso(new Date(d(prev.date).getTime()+t*DAY));m(dd.slice(0,7)).km+=km/tg;}});
   Object.keys(out).forEach(function(k){var o=out[k];o.km=Math.round(o.km*10)/10;o.fill=Math.round(o.fill*100)/100;o.cost=Math.round(o.cost*100)/100;});
   return out;}
-return {FZ:FZ,IDS:IDS,verkauft:verkauft,vorhanden:vorhanden,monate:monate,ARTEN:ARTEN,KM_VORLAUF:KM_VORLAUF,heute:heute,tage:tage,plusM:plusM,de:de,parse:parse,blank:blank,norm:norm,merge:merge,aktiv:aktiv,
+return {FZ:FZ,IDS:IDS,suchWorte:suchWorte,verkauft:verkauft,vorhanden:vorhanden,monate:monate,ARTEN:ARTEN,KM_VORLAUF:KM_VORLAUF,heute:heute,tage:tage,plusM:plusM,de:de,parse:parse,blank:blank,norm:norm,merge:merge,aktiv:aktiv,
   termineVon:termineVon,stamm:stamm,kmAktuell:kmAktuell,standard:standard,neuFrei:neuFrei,erledigt:erledigt,kmRest:kmRest,name:name,titel:titel,lage:lage,kmTxt:kmTxt,
   termine:termine,naechster:naechster,docMatch:docMatch,fahrzeugVon:fahrzeugVon,kennzeichenVorschlag:kennzeichenVorschlag,kennzeichenFrei:kennzeichenFrei,vorschlaege:vorschlaege,uebernehmen:uebernehmen,reifenArt:reifenArt};
 })();

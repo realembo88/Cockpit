@@ -4,6 +4,10 @@
    pi: So neu müssen die Dienste auf dem Raspberry Pi mindestens sein.
    energie: dasselbe für den Dienst „cockpit-energie“. tun: was von Hand zu erledigen ist. */
 window.VERSIONEN=[
+  {v:"3.9",d:"2026-12-29",t:"Mobilität nach Fahrzeug",neu:[
+    "Finanzen: „Mobilität“ lässt sich in Übersicht und Monaten nach Fahrzeug aufklappen, der Kauf steht getrennt",
+    "Buchungen: Fahrzeug und Kostenart antippen und ändern, Werkstätten lassen sich merken. Kennzeichen, Versicherungsnummern und Tankeinträge werden von selbst erkannt",
+    "Auto: neuer Reiter „Kosten“ mit Sprit, Werkstatt, Versicherung, Steuer und Kauf je Fahrzeug, Ladestrom nur zur Anzeige"]},
   {v:"3.8",d:"2026-12-28",t:"Aufgeräumt: weniger Kacheln, weniger Reiter",pi:"3.8",tun:"Raspberry Pi: Einrichtungsbefehl einmal ausführen (für den ruhigeren Post-Abruf)",neu:[
     "Verträge: Fixkosten, Abo-Check und Verträge sind eine Liste, mit Kosten, Kündigungstermin und dem Vermerk behalten, kündigen oder gekündigt",
     "Finanzen: sieben statt zehn Reiter. Monate und Tage sowie Import und Regeln liegen jeweils zusammen",

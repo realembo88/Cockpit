@@ -25,10 +25,12 @@ function merge(l,r,lU,rU){
     var a=by[t.id],o=Object.assign({},a);
     if((t.ct||0)>=(a.ct||0)){if(t.cat)o.cat=t.cat;else delete o.cat;if(t.ct)o.ct=t.ct;if(t.cg)o.cg=1;else delete o.cg;if(t.cr)o.cr=t.cr;else delete o.cr;}
     if((t.nt||0)>=(a.nt||0)){if(t.note)o.note=t.note;else delete o.note;if(t.nt)o.nt=t.nt;}
+    /* Fahrzeug und Kostenart (auto/kosten.js) */
+    if((t.fzt||0)>=(a.fzt||0)){["fz","fa","fzt"].forEach(function(k){if(t[k])o[k]=t[k];else delete o[k];});}
     by[t.id]=o;});
   var imp={};r.imports.concat(l.imports).forEach(function(i){imp[i.ts+"|"+i.file]=i;});
   var out={konten:Object.assign({},lU>=rU?r.konten:l.konten,newer.konten),rules:newer.rules,pmap:Object.assign({},lU>=rU?r.pmap:l.pmap,newer.pmap),tmap:Object.assign({},lU>=rU?r.tmap:l.tmap,newer.tmap),zmap:byT(l.zmap,r.zmap),
-    eur:newer.eur||(lU>=rU?r.eur:l.eur),tx:order.map(function(id){return by[id];}),deleted:Object.keys(del),fix:byT(l.fix,r.fix),fixMan:byT(l.fixMan,r.fixMan),pruef:byT(l.pruef,r.pruef),abo:byT(l.abo,r.abo),reisen:byT(l.reisen,r.reisen),kontoEingang:((l.kontoEingang||{}).ts||0)>=((r.kontoEingang||{}).ts||0)?l.kontoEingang:r.kontoEingang,imports:Object.keys(imp).map(function(k){return imp[k];}).sort(function(a,b){return a.ts-b.ts;}).slice(-50)};
+    eur:newer.eur||(lU>=rU?r.eur:l.eur),tx:order.map(function(id){return by[id];}),deleted:Object.keys(del),fix:byT(l.fix,r.fix),fixMan:byT(l.fixMan,r.fixMan),pruef:byT(l.pruef,r.pruef),abo:byT(l.abo,r.abo),reisen:byT(l.reisen,r.reisen),fzmap:byT(l.fzmap,r.fzmap),kontoEingang:((l.kontoEingang||{}).ts||0)>=((r.kontoEingang||{}).ts||0)?l.kontoEingang:r.kontoEingang,imports:Object.keys(imp).map(function(k){return imp[k];}).sort(function(a,b){return a.ts-b.ts;}).slice(-50)};
   regelnErgaenzen(out);out._summary=summaryFor(out);return out;
 }
 /* Für Übersicht, Monate und Startseite: erkannte Umbuchungs-Paare zählen weder als Ausgabe noch als Einnahme */

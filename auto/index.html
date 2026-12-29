@@ -40,6 +40,10 @@
 <script src="../dokumente/logic.js"></script>
 <style>table.t.mon td,table.t.mon th{vertical-align:top;line-height:1.45;}table.t.mon tr.sum td{border-top:2px solid var(--border);}</style>
 <script src="logic.js"></script>
+<script src="../finanzen/logic.js"></script>
+<script src="../finanzen/analyse.js"></script>
+<script src="../finanzen/daten.js"></script>
+<script src="kosten.js"></script>
 <script>
 (function(){
 "use strict";
@@ -58,7 +62,7 @@ var CARS={
 };
 /* Datenmodell, Zusammenführen und Termine: auto/logic.js (AUTO) */
 var blank=AUTO.blank,norm=AUTO.norm,merge=AUTO.merge;
-C.registerMerge("auto",merge);
+C.registerMerge("auto",merge);C.registerMerge("finanzen",FINDAT.merge);
 
 var data=norm(C.getLocal(AREA,blank));
 var st={car:AUTO.vorhanden(data)[0]||"corsa",tab:"uebersicht",flash:null,form:null,setup:false,startInput:""};
@@ -85,19 +89,38 @@ function render(){
   C.paintStatus();
   document.getElementById("cars").innerHTML=Object.keys(CARS).filter(function(id){return !AUTO.verkauft(data,id)||id===st.car;}).map(function(id){var c=CARS[id];
     return '<button class="'+(st.car===id?"on":"")+'" style="'+(st.car===id?"background:"+c.accent+";border-color:"+c.accent:"")+'" onclick="A.car(\''+id+'\')">'+c.icon+" "+c.short+"</button>";}).join("");
-  var tabs=[["uebersicht","📊 Übersicht"],["eintrag","＋ Eintrag"],["logbuch","📋 Logbuch"],["fahrzeug","🔧 Fahrzeug"+(faelligN(st.car)?" ("+faelligN(st.car)+")":"")],["vergleich","💰 Vergleich"],["daten","💾 Daten"]];
+  var tabs=[["uebersicht","📊 Übersicht"],["eintrag","＋ Eintrag"],["logbuch","📋 Logbuch"],["fahrzeug","🔧 Fahrzeug"+(faelligN(st.car)?" ("+faelligN(st.car)+")":"")],["kosten","💶 Kosten"],["vergleich","💰 Vergleich"],["daten","💾 Daten"]];
   document.getElementById("tabs").innerHTML=tabs.map(function(t){return '<button class="tab'+(st.tab===t[0]?" on":"")+'" onclick="A.tab(\''+t[0]+'\')">'+t[1]+"</button>";}).join("");
   var h="";
   if(st.flash)h+='<div class="flash'+(st.flash.warn?" warn":"")+'">'+C.esc(st.flash.t)+"</div>";
   var weg=AUTO.verkauft(data,st.car);
-  if(weg&&st.tab!=="vergleich"&&st.tab!=="daten")h+='<div class="panel" style="border-color:#94a3b866"><b>🏁 '+k.short+" verkauft"+(weg.am?" am "+AUTO.de(weg.am):"")+'</b><div class="small muted" style="margin:6px 0 10px">Keine Termine und Hinweise mehr. Alle Daten sind noch da.</div>'+
+  if(weg&&st.tab!=="kosten"&&st.tab!=="vergleich"&&st.tab!=="daten")h+='<div class="panel" style="border-color:#94a3b866"><b>🏁 '+k.short+" verkauft"+(weg.am?" am "+AUTO.de(weg.am):"")+'</b><div class="small muted" style="margin:6px 0 10px">Keine Termine und Hinweise mehr. Alle Daten sind noch da.</div>'+
     '<div class="fz-lbl">Verkauft am (optional)</div><input class="fz-inp" type="date" value="'+C.esc(weg.am||"")+'" max="'+C.today()+'" onchange="A.wegAm(this.value)"><div class="fz-acts"><button class="fz-mini" onclick="A.zurueck()">↩ Doch wieder aufnehmen</button></div></div>';
   var needSetup=!weg&&(cd().startOdo==null||st.setup);
   if(needSetup&&(st.tab==="uebersicht"||st.tab==="eintrag"))h+=viewSetup();
-  h+=({uebersicht:viewDash,eintrag:viewAdd,logbuch:viewLog,fahrzeug:viewFz,vergleich:viewCompare,daten:viewData}[st.tab])();
+  h+=({uebersicht:viewDash,eintrag:viewAdd,logbuch:viewLog,fahrzeug:viewFz,kosten:viewKosten,vergleich:viewCompare,daten:viewData}[st.tab])();
   document.getElementById("main").innerHTML=h;
 }
 
+/* ---------- Kosten je Fahrzeug: echte Buchungen aus Finanzen, dazu der Ladestrom nur zur Anzeige ---------- */
+function viewKosten(){
+  var f=C.getLocal("finanzen",null),esc=C.esc;if(!f||!f.tx||!f.tx.length)return '<div class="empty"><div class="big">💶</div>Die Kontodaten sind auf diesem Gerät noch nicht geladen.</div>';
+  f=FINDAT.norm(f);FIN.setPartnerMap(f.pmap,f.tmap,f.zmap);var tx=FINDAT.ohneUmb(f),K=FZK.neu(f,data),NOW=+C.today().slice(0,4),y=st.ky||NOW,J=K.jahr(y,null,tx),l=J.liste.slice().sort(function(a,b){return (a.id==="allg")-(b.id==="allg")||a.lauf-b.lauf;});
+  var lade={};AUTO.IDS.forEach(function(id){if(!CARS[id].electric)return;var M=AUTO.monate(data[id]),s=0,k=0,erst="";Object.keys(M).sort().forEach(function(m){if(m.slice(0,4)===String(y)){s+=M[m].cost;k+=M[m].fill;if(!erst&&M[m].fill)erst=m;}});if(k)lade[id]={s:s,k:k,erst:erst};});
+  var sum=function(q){return l.reduce(function(s,x){return s+x[q];},0);},e=function(v){return (v>0?"+":"")+C.eur(Math.abs(v),0);};
+  var h='<div class="row2" style="margin-bottom:14px;align-items:center"><button class="btn ghost" style="flex:0 0 auto" onclick="A.ky('+(y-1)+')" aria-label="Vorjahr">‹</button><b style="text-align:center;flex:1;font-size:17px">'+y+'</b><button class="btn ghost" style="flex:0 0 auto" onclick="A.ky('+(y+1)+')" aria-label="Folgejahr"'+(y>=NOW?" disabled":"")+">›</button></div>";
+  if(!l.length)return h+'<div class="empty">Keine Buchungen in '+y+".</div>";
+  var zl=function(a,b,x){return '<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;'+(x||"")+'"><span>'+a+'</span><span style="font-variant-numeric:tabular-nums;white-space:nowrap">'+b+"</span></div>";};
+  h+='<div class="panel"><h3>Zusammen</h3>'+zl("Laufende Kosten","<b>"+e(sum("lauf"))+"</b>")+(sum("kauf")?zl("Kauf",e(sum("kauf"))):"")+"</div>";
+  l.forEach(function(q){var c=CARS[q.id],w=c&&AUTO.verkauft(data,q.id);
+    h+='<div class="panel"'+(c?' style="border-color:'+c.accent+'55"':"")+'><h3 style="display:flex;justify-content:space-between'+(c?";color:"+c.accent:"")+'"><span>'+(c?c.icon+" "+esc(c.short):"🅿️ Allgemein")+(w?' <span class="small muted">verkauft</span>':"")+"</span><span>"+e(q.lauf)+"</span></h3>"+
+      FZK.ARTEN.filter(function(a){return a[0]!=="kauf"&&q.arten[a[0]]&&Math.abs(q.arten[a[0]])>=.5;}).sort(function(a,b){return q.arten[a[0]]-q.arten[b[0]];}).map(function(a){return zl(a[1]+(a[0]==="sprit"&&q.id==="allg"?' <span class="small muted">ohne Tankeintrag</span>':""),e(q.arten[a[0]]));}).join("")+
+      (q.kauf?zl("Kauf <span class=\"small muted\">nicht in den laufenden Kosten</span>",e(q.kauf),"border-top:1px solid var(--border);margin-top:4px"):"")+
+      (lade[q.id]?zl("⚡ Ladestrom <span class=\"small muted\">"+C.num(lade[q.id].k,0)+" kWh laut Einträgen seit "+lade[q.id].erst.slice(5)+"/"+y+", steckt in der Stromrechnung, nicht mitgezählt</span>",C.eur(lade[q.id].s,0),"border-top:1px solid var(--border);margin-top:4px;opacity:.85"):"")+
+      (q.offen?'<div class="small" style="color:#fbbf24;margin-top:6px">❓ '+q.offen+(q.offen===1?" größerer Posten":" größere Posten")+" ohne Fahrzeug</div>":"")+
+      '<div class="small" style="margin-top:8px"><a style="color:var(--muted)" href="../finanzen/index.html#fz-'+q.id+"-"+y+'">Buchungen ansehen und zuordnen ›</a></div></div>';});
+  return h+'<div class="small muted" style="line-height:1.6">Alle Beträge stammen aus deinen Kontobuchungen, einschließlich Kfz-Versicherung. Erkannt werden Kennzeichen, Versicherungsnummer, gemerkte Werkstätten und passende Tankeinträge.</div>';
+}
 function viewSetup(){var k=car(),c=cd();
   return '<div class="panel" style="border-color:'+k.accent+'66"><h3>'+k.icon+" Startzählerstand – "+k.short+'</h3><div class="small muted" style="margin-bottom:12px">Kilometerstand, ab dem du diesen Wagen erfasst.</div>'+
   '<div class="row2"><input style="background:var(--field);border:1px solid var(--border);border-radius:10px;padding:12px;color:#fff;font-size:15px" inputmode="numeric" placeholder="z. B. 12500" value="'+C.esc(st.startInput)+'" oninput="A.si(this.value)">'+
@@ -291,8 +314,9 @@ window.A={
   wegAm:function(v){var s=AUTO.stamm(data,st.car);s.weg={am:v||""};s.t=Date.now();persist();render();},
   zurueck:function(){var s=AUTO.stamm(data,st.car);delete s.weg;s.t=Date.now();persist();flash(car().short+" wieder aufgenommen ✓");},
   zeig:function(id){st.car=id;st.tab="fahrzeug";render();window.scrollTo(0,0);},
-  car:function(id){st.car=id;st.setup=false;st.form=blankForm();st.erl=null;st.edit=null;st.stEdit=false;if(st.tab==="daten"||st.tab==="vergleich")st.tab="uebersicht";if(st.tab==="fahrzeug")sichern();render();},
+  car:function(id){st.car=id;st.setup=false;st.form=blankForm();st.erl=null;st.edit=null;st.stEdit=false;if(st.tab==="daten"||st.tab==="vergleich"||st.tab==="kosten")st.tab="uebersicht";if(st.tab==="fahrzeug")sichern();render();},
   tab:function(t){st.tab=t;if(t==="fahrzeug")sichern();render();},
+  ky:function(y){st.ky=y;render();},
   vy:function(y){st.vy=y;render();},
   erl:function(id){var v=data.termine[id];if(!v)return;var ka=AUTO.kmAktuell(data,v.fz);st.erl={id:id,am:C.today(),km:ka?String(ka):""};st.edit=null;render();},
   erlSet:function(k,v){if(st.erl)st.erl[k]=v;},
@@ -345,12 +369,12 @@ window.A={
   impFile:function(inp){var f=inp.files&&inp.files[0];if(f)C.readFile(f).then(applyImport);}
 };
 
-function ausHash(){var m=/^#fz-(\w+)/.exec(location.hash||"");if(m&&CARS[m[1]]){st.car=m[1];st.tab="fahrzeug";st.form=blankForm();sichern();}}
+function ausHash(){if(location.hash==="#kosten")st.tab="kosten";var m=/^#fz-(\w+)/.exec(location.hash||"");if(m&&CARS[m[1]]){st.car=m[1];st.tab="fahrzeug";st.form=blankForm();sichern();}}
 window.addEventListener('cockpit:priv',render);
 window.addEventListener('hashchange',function(){ausHash();render();});
 ausHash();
 render();
-C.autoPull([AREA,"energie","dokumente"],function(a,d){if(a===AREA)data=norm(d);render();});
+C.autoPull([AREA,"energie","dokumente","finanzen"],function(a,d){if(a===AREA)data=norm(d);render();});
 })();
 </script>
 </body>
