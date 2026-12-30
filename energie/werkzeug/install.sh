@@ -8,6 +8,10 @@ echo "=== Cockpit-Energie einrichten ==="
 sudo mkdir -p /opt/cockpit-energie
 sudo curl -fsSL "$BASIS/cockpit_energie.py" -o /opt/cockpit-energie/cockpit_energie.py
 sudo curl -fsSL "$BASIS/cockpit-energie.service" -o /etc/systemd/system/cockpit-energie.service
+# Wache: startet evcc neu, wenn es die Wallbox nicht mehr lesen kann
+sudo curl -fsSL "$BASIS/evcc_wache.py" -o /opt/cockpit-energie/evcc_wache.py
+sudo curl -fsSL "$BASIS/cockpit-wache.service" -o /etc/systemd/system/cockpit-wache.service
+sudo curl -fsSL "$BASIS/cockpit-wache.timer" -o /etc/systemd/system/cockpit-wache.timer
 if [ ! -s /etc/cockpit-energie.env ]; then
   echo "GitHub-Token mit Schreibrecht NUR auf das Daten-Repo (fine-grained, Contents: Read and write)."
   read -rsp "Token einfügen (wird nicht angezeigt) und Enter: " TOKEN < /dev/tty; echo
@@ -44,9 +48,12 @@ if [ "$1" = "--zaehler" ]; then
 fi
 echo "--- Testmessung ---"
 sudo bash -c 'set -a; . /etc/cockpit-energie.env; set +a; /usr/bin/python3 /opt/cockpit-energie/cockpit_energie.py --test'
+sudo /usr/bin/python3 /opt/cockpit-energie/evcc_wache.py --test
 sudo systemctl daemon-reload
 sudo systemctl enable cockpit-energie > /dev/null 2>&1
 sudo systemctl restart cockpit-energie
+sudo systemctl enable --now cockpit-wache.timer > /dev/null 2>&1
+sudo systemctl start cockpit-wache && echo "OK: Wallbox-Wache laeuft (alle 5 Minuten)." || echo "FEHLER: Wallbox-Wache. Protokoll: sudo journalctl -u cockpit-wache -n 20"
 sleep 3
 systemctl is-active --quiet cockpit-energie && echo "OK: Dienst laeuft. Erste Werte im Cockpit nach spaetestens 15 Minuten." \
   || { echo "FEHLER: Dienst laeuft nicht. Protokoll:"; sudo journalctl -u cockpit-energie -n 20 --no-pager; }

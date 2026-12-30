@@ -1,0 +1,10 @@
+[Unit]
+Description=Cockpit-Wache alle 5 Minuten
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

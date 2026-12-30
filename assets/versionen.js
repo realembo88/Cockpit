@@ -4,6 +4,10 @@
    pi: So neu müssen die Dienste auf dem Raspberry Pi mindestens sein.
    energie: dasselbe für den Dienst „cockpit-energie“. tun: was von Hand zu erledigen ist. */
 window.VERSIONEN=[
+  {v:"3.10",d:"2026-12-30",t:"Wache für die Wallbox",energie:"3.10",tun:"Raspberry Pi: Einrichtungsbefehl für Energie einmal ausführen",neu:[
+    "Startseite und Energie › Live warnen, wenn evcc die Wallbox nicht mehr lesen kann oder sie nicht erreichbar ist",
+    "Der Pi startet evcc dann nach etwa zehn Minuten selbst neu, nie während einer Ladung, höchstens einmal je Stunde",
+    "Nicht erfasste Energie wird direkt an der Wallbox abgelesen und zum Nachtragen angezeigt"]},
   {v:"3.9",d:"2026-12-29",t:"Mobilität nach Fahrzeug",neu:[
     "Finanzen: „Mobilität“ lässt sich in Übersicht und Monaten nach Fahrzeug aufklappen, der Kauf steht getrennt",
     "Buchungen: Fahrzeug und Kostenart antippen und ändern, Werkstätten lassen sich merken. Kennzeichen, Versicherungsnummern und Tankeinträge werden von selbst erkannt",

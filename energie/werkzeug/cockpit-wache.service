@@ -1,0 +1,14 @@
+[Unit]
+Description=Cockpit-Wache: liest evcc die Wallbox noch?
+After=evcc.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/cockpit-energie/evcc_wache.py
+StateDirectory=cockpit-wache
+StateDirectoryMode=0755
+TimeoutStartSec=180
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

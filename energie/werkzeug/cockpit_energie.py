@@ -43,7 +43,8 @@ LADUNGEN_ALLE = 3600      # Ladevorgänge (evcc /api/sessions) höchstens stünd
 FELDER = ["pv", "haus", "wb", "bezug", "einsp", "akkuLaden", "akkuEntl",
           "hausPv", "hausAkku", "hausNetz", "wbPv", "wbAkku", "wbNetz", "sek"]
 LAUF = True
-VERSION = "3.5"
+VERSION = "3.10"
+WACHE = Path(os.environ.get("COCKPIT_WACHE_DIR", "/var/lib/cockpit-wache")) / "stand.json"      # schreibt evcc_wache.py
 STARR = 600               # evcc liefert so lange exakt dieselben Werte → Quelle hängt, ab da als Lücke zählen
 FENSTER = 600             # „jetzt“ bei Gas und Wasser = Menge der letzten 10 Minuten
 # größte glaubhafte Menge je Stunde (Gas m³, Wasser Liter): darüber wurde der Zähler umgestellt, nicht verbraucht
@@ -335,6 +336,23 @@ def zaehler_daten(z, alt, grenze, jetzt):
     return out
 
 
+def wache_lesen(jetzt):
+    """Stand der Wallbox-Wache fürs Cockpit: laufende oder zuletzt beendete Störung, Zeiten in ms. None = Wache läuft nicht."""
+    try:
+        w = json.loads(WACHE.read_text(encoding="utf-8"))
+        if jetzt - w["t"] > 1800:
+            return None
+        ms, out = (lambda t: int(t * 1000)), {"t": int(w["t"] * 1000)}
+        for k in ("stoer", "letzte"):
+            s = w.get(k)
+            if s:
+                out[k] = {"seit": ms(s["seit"]), "fehl": int(s.get("fehl", 0)), "neustarts": int(s.get("neustarts", 0))}
+                out[k].update({"bis": ms(s["bis"])} if k == "letzte" else {"art": str(s.get("art", "")), "laedt": bool(s.get("laedt"))})
+        return out
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def datei_bauen(z, alt, jetzt):
     heute = datetime.fromtimestamp(jetzt)
     grenze = (heute - timedelta(days=TAGE_DETAIL)).strftime("%Y-%m-%d")
@@ -352,6 +370,9 @@ def datei_bauen(z, alt, jetzt):
     zd = zaehler_daten(z, alt, grenze, jetzt)
     if zd:
         data["zaehler"] = zd
+    wa = wache_lesen(jetzt)
+    if wa:
+        data["wallbox"] = wa
     return {"schema": "cockpit/1", "bereich": "energielive", "updatedAt": ms, "data": data}
 
 

@@ -1,5 +1,5 @@
 """Prüft den Pi-Dienst cockpit_energie.py: Gas/Wasser über ein nachgestelltes ESPHome-Board, Neustart, Ausfall, eingefrorene evcc-Werte."""
-import json, os, sys, threading, time, unittest
+import json, os, sys, tempfile, threading, time, unittest
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -7,6 +7,7 @@ sys.dont_write_bytecode = True
 os.environ["TZ"] = "Europe/Berlin"; time.tzset()
 sys.path.insert(0, str(Path(__file__).parent.parent / "energie" / "werkzeug"))
 import cockpit_energie as C
+import evcc_wache as W
 
 T0 = datetime(2026, 1, 12, 10, 0, 5).timestamp()
 leer = lambda: {"q": {}, "letzte": None, "gesendet": 0, "live": None, "tarif": None}
@@ -74,6 +75,41 @@ class Test(unittest.TestCase):
         alt = {"data": {"zaehler": {"wasser": {"tage": {"2025-12-01": [300, 86400]}}, "gas": {"tage": {"2025-12-01": [9, 86400]}}}}}
         d = C.datei_bauen(z, alt, T0 + 130)["data"]["zaehler"]
         self.assertEqual(d["wasser"]["tage"], {"2025-12-01": [300, 86400], "2026-01-12": [8, 120]}); self.assertEqual(d["wasser"]["m10"], 8); self.assertIn("gas", d)
+
+
+class Wache(unittest.TestCase):
+    F = lambda self, t: (t - 5, "192.168.0.9")
+    def lauf(self, z, t, box, fehler=True):
+        return W.schritt(z, self.F(t) if fehler else None, box, t)
+
+    def test_neustart_und_fehlende_ladung(self):
+        ruhig, laedt = (lambda e: {"laedt": False, "eto": e}), (lambda e: {"laedt": True, "eto": e})
+        z, n = self.lauf({}, T0, ruhig(1000)); self.assertFalse(n)
+        z, n = self.lauf(z, T0 + 300, laedt(3000)); self.assertFalse(n)
+        z, n = self.lauf(z, T0 + 900, laedt(9000)); self.assertFalse(n, "nie während des Ladens"); self.assertEqual(z["stoer"]["fehl"], 8000)
+        z, n = self.lauf(z, T0 + 1200, ruhig(9500)); self.assertTrue(n)
+        z, n = self.lauf(z, T0 + 1500, None, False); self.assertNotIn("stoer", z); self.assertEqual((z["letzte"]["fehl"], z["letzte"]["neustarts"]), (8500, 1))
+
+    def test_grenzen(self):
+        z, zahl = {}, 0
+        for i in range(12 * 8):                                    # 8 Std. Störung, alle 5 Min.
+            z, n = self.lauf(z, T0 + i * 300, {"laedt": False, "eto": 1}); zahl += n
+        self.assertEqual(zahl, 3)
+        for i in range(12):                                        # Wallbox aus: kein Neustart
+            z2, n = self.lauf({} if i == 0 else z2, T0 + i * 300, None); self.assertFalse(n)
+        self.assertEqual(z2["stoer"]["art"], "netz")
+        self.assertNotIn("stoer", W.schritt({}, (T0 - 200, "x"), None, T0)[0])
+
+    def test_protokollzeile_und_datei(self):
+        m = W.MUSTER.search("1798608960.123 evcc evcc[1537]: [lp-1  ] ERROR 2026/12/30 06:36:00 charger status: unexpected status: 404 (Not Found) GET http://192.168.0.9/status")
+        self.assertEqual(m.group(1), "192.168.0.9")
+        self.assertTrue(W.MUSTER.search('1 x: charger status: Get "http://192.168.0.9/api/status?filter=alw": context deadline exceeded'))
+        self.assertIsNone(W.wallbox_lesen("8.8.8.8"))
+        with tempfile.TemporaryDirectory() as o:
+            C.WACHE = Path(o) / "stand.json"; self.assertNotIn("wallbox", C.datei_bauen(leer(), None, T0)["data"])
+            z, _ = self.lauf({}, T0, {"laedt": False, "eto": 1}); C.WACHE.write_text(json.dumps(z))
+            self.assertEqual(C.datei_bauen(leer(), None, T0 + 60)["data"]["wallbox"]["stoer"]["seit"], int(T0 * 1000))
+            self.assertNotIn("wallbox", C.datei_bauen(leer(), None, T0 + 4000)["data"])
 
 
 unittest.main()

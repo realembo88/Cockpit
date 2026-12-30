@@ -35,3 +35,11 @@ test("Kosten je Stunde",function(){
 test("Pi-Dienst (Python)",function(){
   var r=cp.spawnSync("python3",[path.join(__dirname,"energie_pi_test.py")],{encoding:"utf8"});assert.equal(r.status,0,r.stderr);
 });
+
+test("Wallbox-Wache: Warnung, Neustart-Hinweis, fehlende Ladung nachtragen",function(){
+  var j=1e12,d=function(w){return {stand:j,wallbox:w};},s=function(o){return d({stoer:Object.assign({seit:j-3600e3,art:"evcc",fehl:0,neustarts:0},o)});};
+  assert.equal(G.wallbox({stand:j},j),null);assert.equal(G.wallbox(s({seit:j-300e3}),j),null);
+  assert.match(G.wallbox(s({laedt:true,fehl:5000}),j).sub,/nach dem Laden · bisher 5 kWh/);assert.equal(G.wallbox(s({neustarts:3}),j).rot,true);
+  assert.match(G.wallbox(s({art:"netz"}),j).txt,/nicht erreichbar/);
+  assert.equal(G.wallbox(d({letzte:{seit:j-9e6,bis:j-1e6,fehl:0,neustarts:1}}),j),null);
+  assert.match(G.wallbox(d({letzte:{seit:j-9e6,bis:j-1e6,fehl:26592,neustarts:1}}),j).txt,/26,6 kWh/);assert.equal(G.wallbox(d({letzte:{bis:j-80*3600e3,fehl:26592}}),j),null);});

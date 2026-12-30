@@ -30,6 +30,13 @@ function uhr(i){return String(Math.floor(i/4)).padStart(2,"0")+":"+String(i%4*15
 function ausfall(d,jetzt){var o=[];if(!d||!d.stand||jetzt-d.stand>2*STD)return o;
   var s=d.live&&d.live.starr;if(s&&d.stand-s>=0.75*STD)o.push({art:"strom",seit:s,std:(d.stand-s)/STD});
   da(d).forEach(function(a){var ok=z(d,a).ok;if(ok&&d.stand-ok>=STD)o.push({art:a,seit:ok,std:(d.stand-ok)/STD});});return o;}
+/* Wallbox-Wache vom Pi (evcc_wache.py): {txt, sub, rot} oder null. Beendete Störung nur, wenn eine Ladung fehlt, und höchstens 3 Tage lang */
+function wallbox(d,jetzt){var w=d&&d.wallbox;if(!w||!d.stand||jetzt-d.stand>2*STD)return null;
+  var kwh=function(x){return (x.fehl/1000).toLocaleString("de-DE",{maximumFractionDigits:1})+" kWh";},s=w.stoer,l=w.letzte;
+  if(s){if(d.stand-s.seit<10*60e3)return null;var auto=s.art==="evcc";
+    return {txt:auto?"Wallbox: evcc erfasst keine Ladung":"Wallbox nicht erreichbar",sub:(!auto?"Strom und WLAN der Wallbox prüfen":s.laedt?"Neustart von evcc folgt nach dem Laden":s.neustarts>=3?"Automatischer Neustart half nicht, bitte evcc prüfen":"evcc wird automatisch neu gestartet")+(s.fehl>=100?" · bisher "+kwh(s)+" nicht erfasst":""),rot:auto&&s.neustarts>=3};}
+  if(l&&l.fehl>=100&&jetzt-l.bis<72*STD)return {txt:"Ladung nachtragen: "+kwh(l),sub:"evcc hat sie nicht erfasst, läuft jetzt aber wieder",rot:false,nach:true};
+  return null;}
 function iso(y,m,t){return y+"-"+String(m+1).padStart(2,"0")+"-"+String(t).padStart(2,"0");}
 var STAND={gas:"Gas",wasser:"Wasser",sb:"Strom Bezug",se:"Strom Einspeisung"};
 /* Arten, für die ein Zählerstand berechnet werden kann: Gas/Wasser über die Boards, Strom über die evcc-Messung */
@@ -52,5 +59,5 @@ function standVorschlag(d,art,lies,heute){if(staende(d).indexOf(art)<0)return nu
 /* Lesehilfe für energie.json (Felder wie im Bereich Energie) */
 function leser(en,art){var f={gas:["gas_s","g"],wasser:["w_s","w"],sb:["stb_s","sb"],se:["ste_s","se"]}[art];return function(y,m){var j=en&&en.data&&en.data[y];if(!j)return null;
   var v=m<0?j[f[0]]:((j.m||[])[m]||{})[f[1]],n=v==null||v===""?NaN:parseFloat(String(v).replace(",","."));return isFinite(n)?n:null;};}
-window.GW={ART:ART,z:z,da:da,tag:tag,reihe:reihe,kosten:kosten,stundenKosten:stundenKosten,leck:leck,ausfall:ausfall,STAND:STAND,staende:staende,einheit:einheit,standVorschlag:standVorschlag,leser:leser};
+window.GW={ART:ART,z:z,da:da,tag:tag,reihe:reihe,kosten:kosten,stundenKosten:stundenKosten,leck:leck,ausfall:ausfall,wallbox:wallbox,STAND:STAND,staende:staende,einheit:einheit,standVorschlag:standVorschlag,leser:leser};
 })();

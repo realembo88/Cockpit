@@ -148,6 +148,7 @@ function heuteListe(){
   if(window.GW){try{var gl=C.getLocal("energielive",null),en=C.getLocal("energie",null),lk=GW.leck(gl,t);
     if(lk)add("💧","Wasser lief heute Nacht "+C.num(lk.stunden,1)+" Stunden ohne Pause","Von "+lk.von+" bis "+lk.bis+" Uhr, "+C.int(Math.round(lk.liter))+" Liter – Spülkästen und Hähne prüfen",1,"energie/index.html#live",true);
     GW.ausfall(gl,Date.now()).forEach(function(x){var s=Math.round(x.std);add(x.art==="strom"?"⚡":x.art==="gas"?"🔥":"💧",(x.art==="strom"?"Strom":GW.ART[x.art])+": seit "+(s<2?"einer Stunde":s+" Stunden")+" keine neuen Werte",x.art==="strom"?"PV-Speicher im Heimnetz erreichbar? Powerline prüfen":"Board im Keller: Strom und WLAN prüfen",x.std>6?3:6,"energie/index.html#live",x.std>6);});
+    var wx=GW.wallbox(gl,Date.now());if(wx)add("🔌",wx.txt,wx.sub,wx.rot?12:7,wx.nach?"auto/index.html#fz-corsa":"energie/index.html#live",wx.rot);
     var zs=en?GW.staende(gl).filter(function(a){return GW.standVorschlag(gl,a,GW.leser(en,a),t);}):[];
     if(zs.length)add("🔢","Zählerstand zum Monatsende bestätigen: "+zs.map(function(a){return GW.STAND[a];}).join(", "),"Aus den Messwerten berechnet, je ein Tipp genügt",6,"energie/index.html#live");}catch(x){}}
   /* gestern ungewöhnlich viel Strom im Haus (ohne Wallbox) */
