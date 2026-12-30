@@ -15,6 +15,8 @@ Aufruf:
   python3 cockpit_energie.py            Dauerbetrieb (so startet ihn der Dienst)
   python3 cockpit_energie.py --test     einmal messen und anzeigen, nichts speichern oder übertragen
   python3 cockpit_energie.py --senden   gespeicherte Werte jetzt übertragen
+  python3 cockpit_energie.py --ladung VON BIS KWH   nicht erfasste Ladung vom Haus auf die Wallbox umbuchen (Zeiten "JJJJ-MM-TT HH:MM"),
+                                                    der Dienst muss dabei angehalten sein (macht install.sh --ladung)
   python3 cockpit_energie.py --board ADRESSE   Messwerte eines ESPHome-Boards anzeigen
 
 Einstellungen (Umgebung, beim Dienst aus /etc/cockpit-energie.env):
@@ -43,7 +45,7 @@ LADUNGEN_ALLE = 3600      # Ladevorgänge (evcc /api/sessions) höchstens stünd
 FELDER = ["pv", "haus", "wb", "bezug", "einsp", "akkuLaden", "akkuEntl",
           "hausPv", "hausAkku", "hausNetz", "wbPv", "wbAkku", "wbNetz", "sek"]
 LAUF = True
-VERSION = "3.10"
+VERSION = "3.11"
 WACHE = Path(os.environ.get("COCKPIT_WACHE_DIR", "/var/lib/cockpit-wache")) / "stand.json"      # schreibt evcc_wache.py
 STARR = 600               # evcc liefert so lange exakt dieselben Werte → Quelle hängt, ab da als Lücke zählen
 FENSTER = 600             # „jetzt“ bei Gas und Wasser = Menge der letzten 10 Minuten
@@ -284,6 +286,52 @@ def einbuchen(z, m, jetzt):
         t = bis
 
 
+def umbuchen(z, von, bis, wh):
+    """Ladung, die evcc nicht gesehen hat, vom Haus auf die Wallbox umbuchen. Genommen werden die Verbrauchsspitzen im Zeitraum
+    (alles über einer gemeinsamen Höhe, sodass die Summe stimmt), je Viertelstunde zuerst aus dem Netzanteil – das Haus wird zuerst
+    aus PV und Speicher versorgt. Jeder Zeitraum nur einmal. Ergebnis: umgebuchte Wh."""
+    marke = int(von)
+    if marke in z.get("umgebucht", []) or wh <= 0 or bis <= von:
+        return 0.0
+    H, W, HERKUNFT = FELDER.index("haus"), FELDER.index("wb"), [(FELDER.index("haus" + k), FELDER.index("wb" + k)) for k in ("Netz", "Akku", "Pv")]
+    t, l = von - von % 900, []
+    while t < bis:
+        d = datetime.fromtimestamp(t)
+        e = (z["q"].get(d.strftime("%Y-%m-%d")) or [None] * 96)[(d.hour * 60 + d.minute) // 15]
+        if e:
+            l.append(e)
+        t += 900
+    if sum(e[H] for e in l) < wh:
+        return 0.0
+    unten, oben = 0.0, max(e[H] for e in l)
+    for _ in range(60):
+        mitte = (unten + oben) / 2
+        if sum(max(0.0, e[H] - mitte) for e in l) > wh:
+            unten = mitte
+        else:
+            oben = mitte
+    for e in l:
+        rest = max(0.0, e[H] - oben)
+        e[H] -= rest
+        e[W] += rest
+        for a, b in HERKUNFT:
+            x = min(rest, e[a])
+            e[a] -= x
+            e[b] += x
+            rest -= x
+    z["umgebucht"] = (z.get("umgebucht") or [])[-50:] + [marke]
+    return wh
+
+
+def wache_umbuchen(z, jetzt):
+    """Hat die Wache eine Störung beendet, in der geladen wurde? Dann die fehlende Menge von selbst umbuchen."""
+    l = (wache_lesen(jetzt) or {}).get("letzte")
+    if l and l["fehl"] >= 100:
+        wh = umbuchen(z, l["seit"] / 1000, l["bis"] / 1000, l["fehl"])
+        if wh:
+            log(f"Nicht erfasste Ladung ({wh / 1000:.1f} kWh) vom Haus auf die Wallbox umgebucht.")
+
+
 def aufraeumen(z, heute):
     grenze = (heute - timedelta(days=TAGE_LOKAL)).strftime("%Y-%m-%d")
     for tag in [t for t in z["q"] if t < grenze]:
@@ -416,6 +464,7 @@ def main():
     ap.add_argument("--test", action="store_true")
     ap.add_argument("--senden", action="store_true")
     ap.add_argument("--board", metavar="ADRESSE")
+    ap.add_argument("--ladung", nargs=3, metavar=("VON", "BIS", "KWH"))
     a = ap.parse_args()
     if a.board:
         try:
@@ -428,6 +477,21 @@ def main():
         if not w:
             print("  Keine Messwerte gefunden.")
         return 0 if w else 1
+    if a.ladung:
+        try:
+            von, bis = (datetime.strptime(x, "%Y-%m-%d %H:%M").timestamp() for x in a.ladung[:2])
+            wh = float(a.ladung[2].replace(",", ".")) * 1000
+        except ValueError:
+            print('  Bitte so angeben: --ladung "2027-01-05 22:00" "2027-01-06 01:30" 26,5')
+            return 1
+        z = zustand_laden()
+        fertig = umbuchen(z, von, bis, wh)
+        if fertig:
+            z["gesendet"] = 0                      # gleich nach dem Start übertragen
+            zustand_speichern(z)
+        print(f"  {fertig / 1000:.2f} kWh vom Haus auf die Wallbox umgebucht." if fertig else
+              "  Nichts geändert: schon umgebucht oder im Zeitraum wurde weniger verbraucht.")
+        return 0
     if a.test:
         m = evcc_lesen()
         f = aufteilen(m)
@@ -474,6 +538,7 @@ def main():
         viertel = d.minute % 15 == 0 and d.second < TAKT
         if (viertel and jetzt - z.get("gesendet", 0) > 60) or jetzt - z.get("gesendet", 0) > 20 * 60:
             aufraeumen(z, d)
+            wache_umbuchen(z, jetzt)
             if jetzt - z.get("ladungenT", 0) > LADUNGEN_ALLE:
                 try:
                     z["ladungen"], z["ladungenT"] = ladungen_lesen(), jetzt

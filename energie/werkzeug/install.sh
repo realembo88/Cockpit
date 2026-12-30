@@ -50,6 +50,12 @@ echo "--- Testmessung ---"
 sudo bash -c 'set -a; . /etc/cockpit-energie.env; set +a; /usr/bin/python3 /opt/cockpit-energie/cockpit_energie.py --test'
 sudo /usr/bin/python3 /opt/cockpit-energie/evcc_wache.py --test
 sudo systemctl daemon-reload
+# Nicht erfasste Ladung nachbuchen:  … | bash -s -- --ladung "2027-01-05 22:00" "2027-01-06 01:30" 26,5
+if [ "$1" = "--ladung" ]; then
+  echo "--- Ladung umbuchen ---"
+  sudo systemctl stop cockpit-energie || true
+  sudo env TZ=Europe/Berlin /usr/bin/python3 /opt/cockpit-energie/cockpit_energie.py --ladung "$2" "$3" "$4" || true
+fi
 sudo systemctl enable cockpit-energie > /dev/null 2>&1
 sudo systemctl restart cockpit-energie
 sudo systemctl enable --now cockpit-wache.timer > /dev/null 2>&1

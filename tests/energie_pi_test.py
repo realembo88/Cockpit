@@ -100,6 +100,18 @@ class Wache(unittest.TestCase):
         self.assertEqual(z2["stoer"]["art"], "netz")
         self.assertNotIn("stoer", W.schritt({}, (T0 - 200, "x"), None, T0)[0])
 
+    def test_umbuchen(self):
+        z = leer(); r = z["q"]["2026-01-12"] = [None] * 96
+        for i in range(40, 50):
+            h = 2600.0 if 42 <= i < 47 else 80.0
+            r[i] = [30.0, h, 0.0, h - 30, 0, 0, 0, 30.0, 0.0, h - 30, 0.0, 0.0, 0.0, 900.0]
+        vor = C.tagessumme(r); von, bis = T0 - 5, T0 + 9000
+        self.assertEqual(C.umbuchen(z, von, bis, 99000), 0)                    # mehr als verbraucht: nichts tun
+        self.assertEqual(C.umbuchen(z, von, bis, 12500), 12500); n = C.tagessumme(r)
+        self.assertAlmostEqual(n[2], 12500, 3); self.assertAlmostEqual(n[1] + n[2], vor[1], 3); self.assertAlmostEqual(n[12], 12500, 3); self.assertAlmostEqual(n[7], vor[7], 3)
+        self.assertAlmostEqual(r[40][1], 80); self.assertAlmostEqual(r[43][1], 100, 3); self.assertEqual(n[3], vor[3])
+        self.assertEqual(C.umbuchen(z, von, bis, 12500), 0, "nur einmal")
+
     def test_protokollzeile_und_datei(self):
         m = W.MUSTER.search("1798608960.123 evcc evcc[1537]: [lp-1  ] ERROR 2026/12/30 06:36:00 charger status: unexpected status: 404 (Not Found) GET http://192.168.0.9/status")
         self.assertEqual(m.group(1), "192.168.0.9")
