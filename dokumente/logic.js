@@ -248,6 +248,10 @@ function erlAktiv(x){return !!(x&&!x.del);}
 var KZ_RE=/^[a-zäöü]{1,3}[- ]?[a-z]{1,2} ?\d{1,4}[eh]?$/i;
 function refKeys(e){return (e.refs||[]).filter(function(r){return r&&r.wert&&!KZ_RE.test(String(r.wert).trim());}).map(function(r){return kmp(r.wert);}).filter(function(k){return k.length>=5;});}
 function istForderung(e){var a=norm(e&&e.art);return !!(e&&ZAHL_ART.test(a)&&!ZAHL_NICHT.test(a));}
+/* dieselbe Rechnung noch einmal im Archiv (doppelt gescannt oder unter anderem Namen abgelegt): gleiche Nummer, gleicher Betrag, gleiche Fälligkeit, Datum höchstens 10 Tage auseinander */
+function zweitschrift(a,b){var w=function(e){return e.zahlbetrag!=null?+e.zahlbetrag:+e.betrag;};
+  if(a.id===b.id||!a.faellig||a.faellig!==b.faellig||!a.datum||!b.datum||!(Math.abs(w(a)-w(b))<=0.011)||Math.abs(d0(a.datum)-d0(b.datum))>10*DAY)return false;
+  var k=refKeys(a);return refKeys(b).some(function(x){return k.indexOf(x)>-1;});}
 function offenePosten(idx,fin,zu,heute){heute=heute||isoHeute();var tx=(fin&&fin.tx)||[];if(!tx.length)return [];
   var ko=(fin&&fin.konten)||{},bis={},von="";
   tx.forEach(function(t){var b=((ko[t.k]||{}).bereich)||"privat";if(t.d>(bis[b]||""))bis[b]=t.d;if(!von||t.d<von)von=t.d;});
@@ -260,6 +264,7 @@ function offenePosten(idx,fin,zu,heute){heute=heute||isoHeute();var tx=(fin&&fin
     var x=erl[e.id];
     if(erlAktiv(x)){if(x.art==="streit"&&x.wv&&x.wv<=heute&&!z.doc[e.id])out.push({e:e,b:b,tage:Math.round((d0(heute)-d0(e.faellig))/DAY),wv:x});return;}
     if(z.doc[e.id])return;
+    if((idx||[]).some(function(d){return d&&(z.doc[d.id]&&z.doc[d.id].art!=="vorschlag"||erlAktiv(erl[d.id])&&erl[d.id].art!=="streit")&&zweitschrift(e,d);}))return;
     var tage=(d0(heute)-d0(e.faellig))/DAY;if(tage<5||tage>120)return;
     var stand=bis[e.bereich==="Geschaeftlich"?"geschaeft":"privat"];if(!stand||(d0(stand)-d0(e.faellig))/DAY<3||von>e.faellig)return;
     var o={e:e,b:b,tage:Math.round(tage)};

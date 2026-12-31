@@ -316,8 +316,10 @@ function bezuege(){var key=data.index.length+"|"+(data.aktualisiert||"")+"|"+(da
   /* Nebenkosten: nur echte Verknüpfungen aus Haus → Kosten */
   try{var hs=window.HAUS&&C.getLocal("haus",null);if(hs){var bi=HAUS.belegIndex(hs);Object.keys(bi).forEach(function(id){bi[id].forEach(function(x){add(id,{k:"haus",n:"NK "+x.y+": "+x.n});});});}}catch(x){}
   st.bz=o;return o;}
+/* Zuordnungen speichern – die Liste der offenen Rechnungen danach immer neu berechnen */
+function zuSave(z){C.save("zuordnung",z);st.op=null;}
 /* Zahlungsüberwachung (DOKS.offenePosten) */
-function offen(){var key=data.index.length+"|"+(data.aktualisiert||"")+"|"+(data.upd||0)+"|"+st.offenV;if(st.op&&st.opKey===key)return st.op;st.opKey=key;
+function offen(){var key=data.index.length+"|"+(data.aktualisiert||"")+"|"+(data.upd||0);if(st.op&&st.opKey===key)return st.op;st.opKey=key;
   try{st.op=D.offenePosten(data.index,C.getLocal("finanzen",null),C.getLocal("zuordnung",null));}catch(x){st.op=[];}return st.op;}
 function plusTage(n){var x=new Date();x.setDate(x.getDate()+n);return x.getFullYear()+"-"+("0"+(x.getMonth()+1)).slice(-2)+"-"+("0"+x.getDate()).slice(-2);}
 function offenZeile(x){var did=esc(x.e.id),w="white-space:normal;flex-wrap:wrap";
@@ -587,16 +589,16 @@ window.D2={
   q:function(v){st.q=v;var el=document.activeElement,pos=el&&el.selectionStart;render();var i=document.querySelector('#main input.inp');if(i){i.focus();try{i.setSelectionRange(pos,pos);}catch(e){}}},
   fy:function(v){st.fy=v;render();},fb:function(v){st.fb=v;render();},fst:function(){st.fst=!st.fst;render();},fohne:function(){st.fohne=!st.fohne;render();},
   foffen:function(){st.foffen=!st.foffen;render();},fkat:function(v){st.fkat=v;render();},
-  erledigt:function(did,an){C.save("zuordnung",D.zuErledigt(C.getLocal("zuordnung",null),did,!!an));st.offenV=(st.offenV||0)+1;st.bz=null;flash(an?"✓ Als bezahlt markiert – wird nicht mehr gemeldet":"Wieder als offen geprüft");},
+  erledigt:function(did,an){zuSave(D.zuErledigt(C.getLocal("zuordnung",null),did,!!an));st.bz=null;flash(an?"✓ Als bezahlt markiert – wird nicht mehr gemeldet":"Wieder als offen geprüft");},
   vorgang:function(did,art,tage){var e=idxById(did);if(!e)return;var wv=art==="streit"?plusTage(tage||42):null,zu=D.vorgangSetzen(C.getLocal("zuordnung",null),data.index,e,art,wv),n=zu._n;delete zu._n;
-    C.save("zuordnung",zu);st.offenV=(st.offenV||0)+1;st.bz=null;
+    zuSave(zu);st.bz=null;
     flash(art==="streit"?"⚖️ Als strittig markiert ("+n+(n===1?" Schreiben":" Schreiben des Vorgangs")+") – Wiedervorlage am "+D.de(wv):art==="erledigt"?"✓ Vorgang erledigt":"Status aufgehoben");},
   zuWahl:function(did){st.zuWahl=st.zuWahl===did?null:did;render();},
   zuSetz:function(tid,did){var z=st.zuErg,alt=[];if(z&&z.doc[did])alt.push(z.doc[did].t.id+"|"+did);if(z&&z.tx[tid])alt.push(tid+"|"+z.tx[tid].e.id);
-    C.save("zuordnung",D.zuSetzen(C.getLocal("zuordnung",null),tid,did,alt));st.bz=null;st.zuWahl=null;flash("✓ Fest zugeordnet");},
+    zuSave(D.zuSetzen(C.getLocal("zuordnung",null),tid,did,alt));st.bz=null;st.zuWahl=null;flash("✓ Fest zugeordnet");},
   zuReset:function(did){var e=data.index.filter(function(x){return x.id===did;})[0];if(!e)return;var zu=C.getLocal("zuordnung",null),ab=D.abgelehnt(zu,data.index,e);
-    C.save("zuordnung",D.zuZurueck(zu,ab));st.bz=null;flash("✓ "+ab.length+" Ablehnungen zurückgesetzt – neu zugeordnet");},
-  zu:function(tid,did,ok){var z=D.zuNorm(C.getLocal("zuordnung",null));z.paare[tid+"|"+did]={ok:!!ok,t:Date.now()};C.save("zuordnung",z);st.bz=null;flash(ok?"Zuordnung bestätigt ✓":"Zuordnung gelöst – kommt nicht wieder");},fbon:function(){st.fbon=!st.fbon;render();},more:function(){st.limit+=60;render();},
+    zuSave(D.zuZurueck(zu,ab));st.bz=null;flash("✓ "+ab.length+" Ablehnungen zurückgesetzt – neu zugeordnet");},
+  zu:function(tid,did,ok){var z=D.zuNorm(C.getLocal("zuordnung",null));z.paare[tid+"|"+did]={ok:!!ok,t:Date.now()};zuSave(z);st.bz=null;flash(ok?"Zuordnung bestätigt ✓":"Zuordnung gelöst – kommt nicht wieder");},fbon:function(){st.fbon=!st.fbon;render();},more:function(){st.limit+=60;render();},
   azEd:function(id){st.az.ed=st.az.ed===id?null:id;st.az.edFx="";render();},
   azEdOk:function(id){var roh=(data.index||[]).filter(function(x){return x.id===id;})[0];if(!roh)return;
     var v=function(k){var el=document.getElementById(k);return el?el.value:"";};
