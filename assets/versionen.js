@@ -4,6 +4,11 @@
    pi: So neu müssen die Dienste auf dem Raspberry Pi mindestens sein.
    energie: dasselbe für den Dienst „cockpit-energie“. tun: was von Hand zu erledigen ist. */
 window.VERSIONEN=[
+  {v:"3.12",d:"2026-12-31",t:"Kredite und Reinvermögen",neu:[
+    "Finanzen › Vermögen: Kredite mit Restschuld, Zinssatz, Zins und Tilgung im Jahr und Kurve bis zum Ende. Die Restschuld läuft mit jeder gebuchten Rate weiter",
+    "Die Finanzübersicht der Bank (CSV) legt Kredite an oder aktualisiert sie. Kundennummer, IBAN und Namen werden nicht übernommen",
+    "Immobilien als Schätzwert und das Reinvermögen nach Abzug der Kredite",
+    "Startseite: Hinweis ab zwei Jahren vor dem Ende der Zinsbindung"]},
   {v:"3.11",d:"2026-12-30",t:"Nicht erfasste Ladungen zählen zur Wallbox",energie:"3.11",tun:"Raspberry Pi: Einrichtungsbefehl für Energie einmal ausführen",neu:[
     "Hat evcc eine Ladung verpasst, bucht der Pi sie danach vom Hausverbrauch auf die Wallbox um, in Tageswerten und Diagramm"]},
   {v:"3.10",d:"2026-12-30",t:"Wache für die Wallbox",energie:"3.10",tun:"Raspberry Pi: Einrichtungsbefehl für Energie einmal ausführen",neu:[

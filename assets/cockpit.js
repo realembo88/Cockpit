@@ -429,7 +429,7 @@ function lineChart(points,o){
   if(!vals.length)return '<div class="small muted">Noch keine Daten</div>';
   if(o.ref!=null)vals.push(o.ref);
   var mn=Math.min.apply(null,vals),mx=Math.max.apply(null,vals);if(mn===mx){mn-=1;mx+=1;}
-  var pd=(mx-mn)*0.08;mn-=pd;mx+=pd;if(o.zero&&mn>0)mn=0;var ax=niceAxis(mn,mx);mn=ax.mn;mx=ax.mx;
+  var pd=(mx-mn)*0.08;var nn=mn>=0;mn-=pd;mx+=pd;if(o.zero&&nn)mn=0;var ax=niceAxis(mn,mx);mn=ax.mn;mx=ax.mx;
   var iW=W-pL-pR,iH=H-pT-pB,n=points.length;
   function x(i){return pL+(n===1?iW/2:iW*i/(n-1));} function y(v){return pT+iH*(1-(v-mn)/(mx-mn));}
   var col=o.color||"var(--accent)",s='<svg viewBox="0 0 '+W+" "+H+'" width="100%" role="img">';

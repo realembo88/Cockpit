@@ -80,6 +80,7 @@
 <script src="dokumente/beihilfe.js"></script>
 <script src="energie/auswertung.js"></script>
 <script src="energie/gaswasser.js"></script>
+<script src="finanzen/kredit.js"></script>
 <script src="jahreswechsel/logic.js"></script>
 <script>
 (function(){
@@ -152,6 +153,7 @@ function heuteListe(){
     var zs=en?GW.staende(gl).filter(function(a){return GW.standVorschlag(gl,a,GW.leser(en,a),t);}):[];
     if(zs.length)add("🔢","Zählerstand zum Monatsende bestätigen: "+zs.map(function(a){return GW.STAND[a];}).join(", "),"Aus den Messwerten berechnet, je ein Tipp genügt",6,"energie/index.html#live");}catch(x){}}
   /* gestern ungewöhnlich viel Strom im Haus (ohne Wallbox) */
+  if(window.KRED){try{KRED.hinweise(C.getLocal("vermoegen",null),t).forEach(function(x){add("🏦","Zinsbindung "+x.name+" endet "+x.bindung.slice(5,7)+"/"+x.bindung.slice(0,4),(x.monate<2?"In Kürze":"In "+x.monate+" Monaten")+": Angebote für die Anschlussfinanzierung einholen",x.rot?14:4,"finanzen/index.html#vermoegen",x.rot);});}catch(x){}}
   if(window.ENAW){try{var au=ENAW.auffaellig(C.getLocal("energielive",null),t);if(au&&au.hoch)add("⚡","Hoher Stromverbrauch am "+V.deKurz(au.tag),C.num(au.kwh,1)+" kWh statt sonst etwa "+C.num(au.ueblich,1)+" kWh (ohne Wallbox)",7,"energie/index.html#live");}catch(x){}}
   var jwOffen=null;
   /* Jahreswechsel: 20.12. bis 31.01., solange etwas offen ist */
