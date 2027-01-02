@@ -133,7 +133,7 @@ function norm(d){d=d&&typeof d==="object"?d:blank();if(d.technik)d.technik=TECH.
 function clone(x){return JSON.parse(JSON.stringify(x));}
 function merge(l,r){l=norm(clone(l));r=norm(clone(r));var o=blank(),by={};
   r.belegung.concat(l.belegung).forEach(function(b){var a=by[b.id];if(!a||(b.upd||0)>=(a.upd||0))by[b.id]=b;});o.belegung=Object.keys(by).map(function(k){return by[k];});
-  Object.keys(Object.assign({},r.jahre,l.jahre)).forEach(function(y){var a=l.jahre[y],b=r.jahre[y];o.jahre[y]=!a?b:!b?a:((a.upd||0)>=(b.upd||0)?a:b);});
+  Object.keys(Object.assign({},r.jahre,l.jahre)).forEach(function(y){var a=l.jahre[y],b=r.jahre[y];o.jahre[y]=!a?b:!b?a:HS.co2Merge((a.upd||0)>=(b.upd||0)?a:b,(a.upd||0)>=(b.upd||0)?b:a);});
   var newer=(l.einst.upd||0)>=(r.einst.upd||0)?l:r;o.einst=newer.einst;if(l.technik||r.technik)o.technik=TECH.merge(l.technik,r.technik);o.einheiten=(newer.einheiten.length?newer:(l.einheiten.length?l:r)).einheiten;
   o._summary=summaryFor(o);return o;}
 C.registerMerge(AREA,merge);
@@ -853,7 +853,7 @@ window.H2={
     if(f==="betrag"){var n=pnum(v),bs=HS.belegSumme(o);o.betrag=n==null?0:Math.round(n*100)/100;
       if(bs.anz){o.manuell=n!=null&&!(bs.n&&Math.abs(bs.summe-o.betrag)<0.01);HS.belegSync(o);}}else o[f]=v;touch();persist();render();},
   co2:function(f,v){var j=J(),o=j.kosten.heizung=j.kosten.heizung||{},c=o.co2=o.co2||{};
-    if(f==="kg"||f==="eur"){var n=pnum(v);if(n==null||n<=0)delete c[f];else c[f]=Math.round(n*100)/100;}else if(v)c[f]=v;else delete c[f];touch();persist();render();},
+    if(f==="kg"||f==="eur"){var n=pnum(v);if(n==null||n<=0)delete c[f];else c[f]=Math.round(n*100)/100;}else if(v)c[f]=v;else delete c[f];c.t=Date.now();touch();persist();render();},
   such:function(k){var p=HS.posList(data,st.y).filter(function(x){return x.k===k;})[0],v=prompt("Suchwörter für den Konto-Abgleich (mehrere mit Leerzeichen):",p?p.such:"");if(v==null)return;H2.kost(k,"such",v.trim());},
   addX:function(){var n=prompt("Name der Kostenart (muss im Mietvertrag als umlagefähig vereinbart sein):");if(!n)return;var j=J();j.extra=j.extra||[];j.extra.push({k:"x"+Date.now().toString(36),n:n.trim(),p:"",s:"flaeche",betrag:0});touch();persist();render();},
   delX:function(k){if(!confirm("Kostenart entfernen?"))return;var j=J();(j.extra||[]).forEach(function(e){if(e.k===k)e.del=true;});touch();persist();render();},

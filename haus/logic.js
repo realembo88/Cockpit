@@ -87,6 +87,11 @@ function co2Haus(data,y,flaeche){var o=(((data.jahre||{})[y]||{}).kosten||{}).he
   var m=Math.round(kg/flaeche*10)/10,s=co2Stufe(m);
   return {kg:kg,eur:eur,von:c.von||"",bis:c.bis||"",kgm2:m,stufe:s,vermieter:s.v,mieter:100-s.v};}
 
+/* Beim Abgleich gewinnt je Jahr der neuere Stand als Ganzes. Die CO₂-Angaben haben einen eigenen Zeitstempel (t),
+   damit eine noch offene ältere Seite sie nicht verwirft. */
+function co2Merge(neu,alt){var h=function(j){return ((j&&j.kosten)||{}).heizung||{};},a=h(neu).co2,b=h(alt).co2;
+  if(b&&(b.t||0)>((a&&a.t)||0)){neu.kosten=neu.kosten||{};neu.kosten.heizung=neu.kosten.heizung||{};neu.kosten.heizung.co2=b;}return neu;}
+
 /* ---------- Hauptrechnung ---------- */
 function posList(data,y){
   var J=(data.jahre||{})[y]||{},k=J.kosten||{},base=POS.map(function(p){var o=k[p.k]||{};return {k:p.k,n:p.n,p:p.p,s:o.s||p.s,betrag:+o.betrag||0,such:o.such!=null?o.such:p.such,info:o.info||""};});
@@ -315,7 +320,7 @@ function syncEnergie(data,en,jahr){
 function belegFehlt(data,y){var prev=posList(data,y-1),out=[];posList(data,y).forEach(function(p){var o=kostObj(data,y,p.k,false),q=prev.filter(function(x){return x.k===p.k;})[0];
   if(!(p.betrag>0||(q&&q.betrag>0)))return;if(!belegSumme(o).anz)out.push(p);});return out;}
 
-return {co2Stufe:co2Stufe,co2Haus:co2Haus,BELEG_KW:BELEG_KW,DAUER:DAUER,belegJahr:belegJahr,kostObj:kostObj,belegLinks:belegLinks,belegVerzeichnis:belegVerzeichnis,belegKopien:belegKopien,belegKopie:belegKopie,belegSumme:belegSumme,belegSync:belegSync,belegIndex:belegIndex,belegRest:belegRest,
+return {co2Merge:co2Merge,co2Stufe:co2Stufe,co2Haus:co2Haus,BELEG_KW:BELEG_KW,DAUER:DAUER,belegJahr:belegJahr,kostObj:kostObj,belegLinks:belegLinks,belegVerzeichnis:belegVerzeichnis,belegKopien:belegKopien,belegKopie:belegKopie,belegSumme:belegSumme,belegSync:belegSync,belegIndex:belegIndex,belegRest:belegRest,
   belegVerknuepfen:belegVerknuepfen,belegLoesen:belegLoesen,belegVorschlaege:belegVorschlaege,belegFehlt:belegFehlt,belegTitel:beleg_titel,belegBetrag:beleg_betrag,
   POS:POS,SCHL:SCHL,ART:ART,calc:calc,tarifPreis:tarifPreis,segments:segments,units:units,smoobuPT:smoobuPT,readingAt:readingAt,verbrauch:verbrauch,
   kontoSumme:kontoSumme,kontoZeitraum:kontoZeitraum,fromEnergie:fromEnergie,restAusEnergie:restAusEnergie,wasserAusEnergie:wasserAusEnergie,syncEnergie:syncEnergie,REST_Q:REST_Q,posList:posList,days:days,addD:addD,de:de,iso:iso,yearDays:yearDays,r2:r2};

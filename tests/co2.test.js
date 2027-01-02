@@ -16,3 +16,8 @@ test("Anteil des Vermieters wird beim Mieter abgezogen, die Kostenverteilung ble
 test("Unvollständige Angaben rechnen nichts, ältere Jahre ohne Hinweis",function(){
   var r=S.calc(daten({kg:4500}),2026);assert.equal(r.co2,null);assert.equal(r.mieter[0].gesamt,1100);
   var d=daten();d.jahre[2025]=d.jahre[2026];assert.equal(S.calc(d,2025).co2Fehlt,false);});
+test("Abgleich: ein neueres Jahr ohne CO₂-Angaben verwirft sie nicht, Löschen bleibt gelöscht",function(){
+  var j=function(co2){return {kosten:{heizung:{betrag:1,co2:co2}}};};
+  assert.equal(S.co2Merge(j(),j({kg:5,t:2})).kosten.heizung.co2.kg,5);
+  assert.equal(S.co2Merge(j({t:3}),j({kg:5,t:2})).kosten.heizung.co2.kg,undefined);
+  assert.equal(S.co2Merge({},j({kg:5,t:2})).kosten.heizung.co2.kg,5);});
