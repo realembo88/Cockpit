@@ -99,7 +99,7 @@ body.doc-on .wrap{display:none;}
   body.doc-on .doc-bar{display:none!important;}
   body.doc-on #docOverlay{position:static;background:#fff;padding:0;overflow:visible;}
   .doc{box-shadow:none;max-width:none;padding:0;margin:0;}
-  .doc tr{page-break-inside:avoid;}
+  .doc tr,.doc .zus{break-inside:avoid;page-break-inside:avoid;}
 }
 </style>
 </head>
@@ -574,9 +574,11 @@ function vAbr(){
       return "<tr><td>"+esc(p.n)+"</td><td>"+eur(p.betrag)+"</td><td>"+(p.s==="personen"?C.int(s.pt)+" / "+C.int(r.PT)+" PT":C.num(s.flaeche,2)+" m² · "+s.tage+" T")+"</td><td>"+C.num(a.q*100,2)+" %</td><td>"+eur(a.b)+"</td></tr>";}).join("")+
     '<tr class="sum"><td>Betriebskosten</td><td></td><td></td><td></td><td>'+eur(s.summe)+"</td></tr>"+
     "<tr><td>Strom "+esc(s.unit)+(s.strom?" ("+C.int(s.strom.kwh)+" kWh × "+C.num(r.preis*100,0)+" ct)":" – Zählerstände fehlen")+"</td><td></td><td></td><td></td><td>"+eur(s.stromKosten)+"</td></tr>"+
+    (s.co2&&s.co2.abzug?"<tr><td>abzgl. CO₂-Kosten, Anteil Vermieter ("+r.co2.vermieter+" % von "+eur(s.co2.eur)+")</td><td></td><td></td><td></td><td>− "+eur(s.co2.abzug)+"</td></tr>":"")+
     '<tr class="sum"><td>Kosten gesamt</td><td></td><td></td><td></td><td>'+eur(s.gesamt)+"</td></tr>"+
     "<tr><td>abzgl. Vorauszahlungen ("+(s.vzIst===s.vzSoll?s.vzMonate+" × "+eur(s.vz||0):"tatsächlich gezahlt")+")</td><td></td><td></td><td></td><td>− "+eur(s.vzIst)+"</td></tr>"+
     '<tr class="sum"><td>'+(s.saldo>=0?"Nachzahlung":"Guthaben")+'</td><td></td><td></td><td></td><td class="'+(s.saldo>=0?"up":"dn")+'">'+eur(Math.abs(s.saldo))+"</td></tr></table></div>";
+  h+=co2Warn(r);
   /* Vorauszahlungen laut Konto */
   var k=s.such?HS.kontoZeitraum(fin(),s.von,s.bis,s.such):null;
   h+='<div class="g3" style="margin-top:12px"><div><div class="lbl">Tatsächlich gezahlte Vorauszahlungen</div><input class="inp" inputmode="decimal" value="'+esc(String((j.vzIst||{})[s.id]!=null?(j.vzIst||{})[s.id]:"").replace(".",","))+'" placeholder="'+num(s.vzSoll)+'" onchange="H2.vzIst(\''+s.id+'\',this.value)"></div>'+
@@ -624,6 +626,15 @@ function belegSuche(q,idx,o){var w=HS.de?String(q).toLowerCase().replace(/ä/g,"
   return idx.filter(function(e){if(!e||(hat[e.id]&&!hat[e.id].del))return false;var t=String([e.absender,e.betreff,e.datei,e.kategorie,e.datum,e.betrag].join(" ")).toLowerCase().replace(/ä/g,"ae").replace(/ö/g,"oe").replace(/ü/g,"ue").replace(/ß/g,"ss");
     return w.every(function(x){return t.indexOf(x)>-1;});}).sort(function(a,b){return String(b.datum||"").localeCompare(String(a.datum||""));}).slice(0,8);}
 
+/* ---------- CO₂-Kosten der Gasrechnung ---------- */
+function co2Warn(r){return r.co2Fehlt?'<div class="warnbox" style="margin-top:10px">⚠ Die CO₂-Kosten sind noch nicht aufgeteilt. Menge und Betrag von der Gasrechnung unter <a href="#" style="color:#fdba74" onclick="H2.tab(\'kosten\');return false">Kosten → Heizung</a> eintragen. Ohne diese Angaben dürfen Mieter ihre Heizkosten um 3 % kürzen (§ 7 Abs. 4 CO2KostAufG).</div>':"";}
+function co2Block(r,o){var c=o.co2||{},x=r.co2,z=function(v,n){return v!=null&&v!==""?C.num(v,n):"";};
+  return '<div class="bl" id="co2"><div class="bl-h">🌫️ CO₂-Kosten laut Gasrechnung</div><div class="g3"><div><div class="lbl">CO₂-Menge (kg)</div><input class="inp" inputmode="decimal" value="'+z(c.kg,1)+'" placeholder="z. B. 5.000" onchange="H2.co2(\'kg\',this.value)"></div>'+
+    '<div><div class="lbl">CO₂-Kosten brutto (€)</div><input class="inp" inputmode="decimal" value="'+z(c.eur,2)+'" placeholder="0,00" onchange="H2.co2(\'eur\',this.value)"></div></div>'+
+    '<div class="g3" style="margin-top:8px"><div><div class="lbl">Gasrechnung von</div><input class="inp" type="date" value="'+esc(c.von||"")+'" onchange="H2.co2(\'von\',this.value)"></div><div><div class="lbl">bis</div><input class="inp" type="date" value="'+esc(c.bis||"")+'" onchange="H2.co2(\'bis\',this.value)"></div></div>'+
+    '<div class="chk">'+(x?C.num(x.kgm2,1)+" kg je m² und Jahr → Mieter <b>"+x.mieter+" %</b>, Vermieter <b>"+x.vermieter+" %</b>."+r.mieter.filter(function(s){return s.co2;}).map(function(s){return " Abzug für "+esc(s.name)+": <b>"+eur(s.co2.abzug)+"</b>.";}).join(""):"Beides steht auf der Schlussrechnung des Gaslieferanten.")+
+    " Der CO₂-Preis ist im Gasbetrag schon enthalten, abgezogen wird nur der Anteil des Vermieters.</div></div>";}
+
 /* ---------- Kosten ---------- */
 function vKosten(){
   var r=R(),j=J(),prev=data.jahre[st.y-1]?R(st.y-1):null,tx=fin(),h=yearBar(),BX=belegKontext(tx);
@@ -636,6 +647,7 @@ function vKosten(){
     h+='<div class="chk">'+(q&&q.betrag?"Vorjahr "+eur(q.betrag)+(p.betrag?' · <span class="'+(p.betrag>q.betrag?"up":"dn")+'">'+(p.betrag>=q.betrag?"+":"")+C.num((p.betrag/q.betrag-1)*100,0)+" %</span>":"")+" · ":"")+
       (ks?(ks.n?"Konto "+st.y+" („"+esc(p.such)+"“): <b>"+eur(ks.summe)+"</b> in "+ks.n+" Abbuchungen":"Keine Abbuchungen „"+esc(p.such)+"“ in "+st.y+" gefunden"):"Kein Suchwort für den Konto-Abgleich")+' · <a href="#" style="color:#fdba74" onclick="H2.such(\''+p.k+'\');return false">Suchwort</a></div>';
     if(window.DOKS)h+=belegBlock(p,BX);
+    if(p.k==="heizung"&&(st.y>=2026||o.co2)&&r.mieter.length)h+=co2Block(r,o);
     if(p.k==="heizung")h+='<div class="chk" style="color:#ffcc80">Ohne Wärmemengenzähler wird nach Fläche verteilt. Die Heizkostenverordnung verlangt 50–70 % nach Verbrauch – Mieter dürfen dann um 15 % kürzen (§ 12 HeizkV).</div>';
     h+='<textarea class="inp" rows="2" style="margin-top:8px;font-size:12px" placeholder="Erläuterung für die Abrechnung, z. B. Gründe für eine Änderung (optional)" onchange="H2.kost(\''+p.k+'\',\'info\',this.value)">'+esc(o.info||p.info||"")+"</textarea></div>";});
   h+='<button class="btn ghost full" style="margin-bottom:14px" onclick="H2.addX()">＋ Weitere umlagefähige Kostenart</button>';
@@ -757,9 +769,10 @@ function docHtml(id){
     h+="<tr><td>"+esc(p.n)+'<div class="sub">'+esc(p.p)+'</div></td><td class="r">'+raw(p.betrag)+"</td><td>"+HS.SCHL[p.s]+'</td><td class="r">'+ges+'</td><td class="r">'+ant+'</td><td class="r">'+raw(a.b)+"</td></tr>";});
   h+='<tr class="tot"><td colspan="5">Summe Betriebskosten</td><td class="r">'+raw(s.summe)+"</td></tr></table>";
   if(s.strom)h+='<h2>Strom Wohnung '+esc(s.unit)+'</h2><table><tr><th>Zählerstand</th><th class="r">kWh</th></tr><tr><td>'+de(HS.addD(s.von,-1))+(s.strom.von.exakt?"":" (anteilig ermittelt)")+'</td><td class="r">'+C.num(s.strom.von.v,0)+"</td></tr><tr><td>"+de(s.bis)+(s.strom.bis.exakt?"":" (anteilig ermittelt)")+'</td><td class="r">'+C.num(s.strom.bis.v,0)+'</td></tr><tr class="tot"><td>Verbrauch '+C.int(s.strom.kwh)+" kWh × "+C.num(r.preis,4).replace(/0+$/,"")+' €/kWh</td><td class="r">'+raw(s.stromKosten)+"</td></tr></table>";
-  h+='<h2>Ergebnis</h2><table><tr><td>Betriebskosten</td><td class="r">'+raw(s.summe)+"</td></tr>"+(s.stromKosten?'<tr><td>Strom</td><td class="r">'+raw(s.stromKosten)+"</td></tr>":"")+
+  h+='<div class="zus"><h2>Ergebnis</h2><table><tr><td>Betriebskosten</td><td class="r">'+raw(s.summe)+"</td></tr>"+(s.stromKosten?'<tr><td>Strom</td><td class="r">'+raw(s.stromKosten)+"</td></tr>":"")+
+    (s.co2&&s.co2.abzug?'<tr><td>abzüglich CO₂-Kosten, Anteil Vermieter (siehe Anlage)</td><td class="r">− '+raw(s.co2.abzug)+"</td></tr>":"")+
     '<tr class="tot"><td>'+A.deine+' Kosten gesamt</td><td class="r">'+raw(s.gesamt)+'</td></tr><tr><td>abzüglich geleistete Vorauszahlungen</td><td class="r">− '+raw(s.vzIst)+"</td></tr></table>";
-  h+='<div class="erg"><span>'+(s.saldo>=0?"Nachzahlung":"Guthaben")+"</span><span>"+raw(Math.abs(s.saldo))+"</span></div>";
+  h+='<div class="erg"><span>'+(s.saldo>=0?"Nachzahlung":"Guthaben")+"</span><span>"+raw(Math.abs(s.saldo))+"</span></div></div>";
   h+="<p>"+(s.saldo>=0?A.ueberw+" den Nachzahlungsbetrag innerhalb von "+esc(e.frist||"30")+" Tagen nach Zugang dieser Abrechnung"+(e.bank?" auf folgendes Konto: "+esc(e.bank):"")+".":"Das Guthaben erstatten wir "+A.dir+" innerhalb von "+esc(e.frist||"30")+" Tagen bzw. verrechnen es nach Absprache.")+"</p>";
   if(nv.betrag)h+="<p>Auf Grundlage dieser Abrechnung passen wir die monatliche Betriebskostenvorauszahlung "+(nv.ab?"ab "+de(nv.ab)+" ":"")+"auf <b>"+raw(+nv.betrag)+"</b> an (§ 560 Abs. 4 BGB).</p>";
   h+='<p style="margin-top:26px">'+A.gruss+'</p><p style="margin-top:34px">'+esc(vm[0]||"")+"</p>";
@@ -771,7 +784,11 @@ function docHtml(id){
   if(prev){h+='<table><tr><th>Kostenart</th><th class="r">'+(st.y-1)+'</th><th class="r">'+st.y+'</th><th class="r">Änderung</th></tr>'+r.pos.filter(function(p){return p.betrag;}).map(function(p){var q=prev.pos.filter(function(x){return x.k===p.k;})[0],pv=q?q.betrag:0;
       return "<tr><td>"+esc(p.n)+'</td><td class="r">'+(pv?raw(pv):"–")+'</td><td class="r">'+raw(p.betrag)+'</td><td class="r">'+(pv?(p.betrag>=pv?"+":"")+C.num((p.betrag/pv-1)*100,0)+" %":"–")+"</td></tr>";}).join("")+"</table>";}
   notes.forEach(function(p){h+="<p><b>"+esc(p.n)+":</b> "+esc(p.info)+"</p>";});
-  h+='<div class="box"><b>Hinweise zu den Verteilerschlüsseln:</b> Flächenabhängige Kosten werden nach Wohnfläche und Nutzungstagen verteilt (Gesamtfläche '+C.num(r.F,2)+" m², "+r.D+" Tage). Wasser und Abwasser werden nach Personentagen verteilt (Personen × Tage aller Wohnungen; die Ferienwohnung nach tatsächlicher Belegung"+(j.fewoFix!=null&&j.fewoFix!==""?", hier pauschal "+esc(j.fewoFix)+" Person pro Tag":" laut Buchungssystem: Nächte × Gäste")+"). Der Strom wird nach dem Zähler "+A.deiner+" Wohnung abgerechnet. "+
+  if(s.co2){var c2=r.co2;h+='<h2>Aufteilung der CO₂-Kosten (CO2KostAufG)</h2><p class="sub">Im Gaspreis ist der CO₂-Preis enthalten. Nach dem Ausstoß des Gebäudes tragen ihn Mieter und Vermieter gemeinsam.</p><table>'+
+    '<tr><td>CO₂-Ausstoß laut Gasrechnung'+(c2.von&&c2.bis?" ("+de(c2.von)+" – "+de(c2.bis)+")":"")+'</td><td class="r">'+C.num(c2.kg,1)+' kg</td></tr><tr><td>je m² Wohnfläche und Jahr ('+C.num(c2.kg,1)+" kg ÷ "+C.num(r.F,2)+' m²)</td><td class="r">'+C.num(c2.kgm2,1)+' kg</td></tr>'+
+    "<tr><td>Einstufung: "+(c2.stufe.bis===Infinity?"ab "+c2.stufe.ab:(c2.stufe.ab?c2.stufe.ab+" bis unter ":"unter ")+c2.stufe.bis)+' kg je m²</td><td class="r">Mieter '+c2.mieter+" % · Vermieter "+c2.vermieter+' %</td></tr><tr><td>CO₂-Kosten des Gebäudes (brutto)</td><td class="r">'+raw(c2.eur)+"</td></tr>"+
+    "<tr><td>davon Wohnung "+esc(s.unit)+" ("+C.num(s.anteile.heizung.q*100,2)+' % wie bei der Heizung)</td><td class="r">'+raw(s.co2.eur)+"</td></tr><tr><td>"+A.dein+" Anteil ("+c2.mieter+' %), in den Heizkosten enthalten</td><td class="r">'+raw(s.co2.mieter)+'</td></tr><tr class="tot"><td>Anteil Vermieter ('+c2.vermieter+' %), oben abgezogen</td><td class="r">'+raw(s.co2.abzug)+"</td></tr></table>";}
+  h+='<div class="box"><b>Hinweise zu den Verteilerschlüsseln:</b> Flächenabhängige Kosten werden nach Wohnfläche und Nutzungstagen verteilt (Gesamtfläche '+C.num(r.F,2)+" m², "+r.D+" Tage)."+(r.co2&&r.co2.von&&r.co2.bis?" Die Heizkosten stammen aus der Jahresrechnung des Gaslieferanten vom "+de(r.co2.von)+" bis "+de(r.co2.bis)+".":"")+" Wasser und Abwasser werden nach Personentagen verteilt (Personen × Tage aller Wohnungen; die Ferienwohnung nach tatsächlicher Belegung"+(j.fewoFix!=null&&j.fewoFix!==""?", hier pauschal "+esc(j.fewoFix)+" Person pro Tag":" laut Buchungssystem: Nächte × Gäste")+"). Der Strom wird nach dem Zähler "+A.deiner+" Wohnung abgerechnet. "+
     "Die Rechnungen und Belege "+A.kann+" nach Terminabsprache einsehen. Einwendungen gegen diese Abrechnung sind spätestens bis zum Ablauf des zwölften Monats nach Zugang mitzuteilen (§ 556 Abs. 3 BGB).</div>";
   if(bv.length){var mitNr=kop.length>0,versch=bv.some(function(q){return q.gesamt!=null&&q.b!=null&&Math.abs(q.gesamt-q.b)>=0.01;});
     h+='<h2 style="margin-top:30px">Anlage: Belegverzeichnis '+st.y+"</h2><table><tr>"+(mitNr?'<th>Nr.</th>':"")+"<th>Kostenart</th><th>Rechnungssteller / Beleg</th><th>Datum</th>"+(versch?'<th class="r">Rechnungsbetrag</th>':"")+'<th class="r">angesetzt</th></tr>'+
@@ -835,6 +852,8 @@ window.H2={
   kost:function(k,f,v){var j=J(),x=(j.extra||[]).filter(function(e){return e.k===k;})[0],o=x||(j.kosten[k]=j.kosten[k]||{});
     if(f==="betrag"){var n=pnum(v),bs=HS.belegSumme(o);o.betrag=n==null?0:Math.round(n*100)/100;
       if(bs.anz){o.manuell=n!=null&&!(bs.n&&Math.abs(bs.summe-o.betrag)<0.01);HS.belegSync(o);}}else o[f]=v;touch();persist();render();},
+  co2:function(f,v){var j=J(),o=j.kosten.heizung=j.kosten.heizung||{},c=o.co2=o.co2||{};
+    if(f==="kg"||f==="eur"){var n=pnum(v);if(n==null||n<=0)delete c[f];else c[f]=Math.round(n*100)/100;}else if(v)c[f]=v;else delete c[f];touch();persist();render();},
   such:function(k){var p=HS.posList(data,st.y).filter(function(x){return x.k===k;})[0],v=prompt("Suchwörter für den Konto-Abgleich (mehrere mit Leerzeichen):",p?p.such:"");if(v==null)return;H2.kost(k,"such",v.trim());},
   addX:function(){var n=prompt("Name der Kostenart (muss im Mietvertrag als umlagefähig vereinbart sein):");if(!n)return;var j=J();j.extra=j.extra||[];j.extra.push({k:"x"+Date.now().toString(36),n:n.trim(),p:"",s:"flaeche",betrag:0});touch();persist();render();},
   delX:function(k){if(!confirm("Kostenart entfernen?"))return;var j=J();(j.extra||[]).forEach(function(e){if(e.k===k)e.del=true;});touch();persist();render();},

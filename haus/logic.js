@@ -76,6 +76,17 @@ function verbrauch(list,von,bis){
   if(!a||!b)return null;return {kwh:Math.max(0,b.v-a.v),von:a,bis:b};
 }
 
+/* ---------- CO₂-Kosten (CO2KostAufG) ----------
+   Der CO₂-Preis steckt schon in der Gasrechnung. Je nach Ausstoß je m² Wohnfläche und Jahr trägt der Vermieter einen Teil selbst;
+   dieser Teil wird beim Mieter wieder abgezogen. Menge (kg) und Kosten (brutto) stehen auf der Rechnung des Lieferanten.
+   Abgelegt bei der Heizung des Jahres: kosten.heizung.co2 = {kg, eur, von, bis} */
+var CO2_STUFEN=[[12,0],[17,10],[22,20],[27,30],[32,40],[37,50],[42,60],[47,70],[52,80],[Infinity,95]];
+function co2Stufe(kgm2){var i=0;while(kgm2>=CO2_STUFEN[i][0])i++;return {nr:i+1,ab:i?CO2_STUFEN[i-1][0]:0,bis:CO2_STUFEN[i][0],v:CO2_STUFEN[i][1]};}
+function co2Haus(data,y,flaeche){var o=(((data.jahre||{})[y]||{}).kosten||{}).heizung||{},c=o.co2||{},kg=+c.kg||0,eur=+c.eur||0;
+  if(!(kg>0&&eur>0&&flaeche>0))return null;
+  var m=Math.round(kg/flaeche*10)/10,s=co2Stufe(m);
+  return {kg:kg,eur:eur,von:c.von||"",bis:c.bis||"",kgm2:m,stufe:s,vermieter:s.v,mieter:100-s.v};}
+
 /* ---------- Hauptrechnung ---------- */
 function posList(data,y){
   var J=(data.jahre||{})[y]||{},k=J.kosten||{},base=POS.map(function(p){var o=k[p.k]||{};return {k:p.k,n:p.n,p:p.p,s:o.s||p.s,betrag:+o.betrag||0,such:o.such!=null?o.such:p.such,info:o.info||""};});
@@ -104,6 +115,7 @@ function calc(data,y,opt){
   });
   var FT=F*D,PT=segs.reduce(function(a,s){return a+s.pt;},0),ET=U.length*D;
   if(!PT&&pos.some(function(p){return p.s==="personen"&&p.betrag;}))warn.push("Keine Personentage – Kosten nach Personen können nicht verteilt werden.");
+  var hz=pos.filter(function(p){return p.k==="heizung";})[0],co2=hz&&hz.betrag?co2Haus(data,y,F):null;
   segs.forEach(function(s){
     s.anteile={};s.summe=0;
     pos.forEach(function(p){if(!p.betrag)return;var q=p.s==="personen"?(PT?s.pt/PT:0):p.s==="einheiten"?s.tage/ET:(FT?s.ft/FT:0);
@@ -113,7 +125,8 @@ function calc(data,y,opt){
       var mon=s.monate!=null&&s.monate!==""?+s.monate:Math.round(s.tage/30.4375);
       s.vzMonate=mon;s.vzSoll=r2((+s.vz||0)*mon);
       var ov=((J.vzIst||{})[s.id]);s.vzIst=ov!=null&&ov!==""?+ov:s.vzSoll;
-      s.gesamt=r2(s.summe+s.stromKosten);s.saldo=r2(s.gesamt-s.vzIst);
+      var hq=s.anteile.heizung;if(co2&&hq){var ce=r2(co2.eur*hq.q),ab=r2(co2.eur*hq.q*co2.vermieter/100);s.co2={kg:co2.kg*hq.q,eur:ce,abzug:ab,mieter:r2(ce-ab)};}
+      s.gesamt=r2(s.summe+s.stromKosten-(s.co2?s.co2.abzug:0));s.saldo=r2(s.gesamt-s.vzIst);
       if(!s.strom&&(J.zaehler||{})[s.unit])warn.push(s.name+": Stromzählerstände für "+de(s.von)+"–"+de(s.bis)+" fehlen.");
       /* Vorschlag neue monatliche Vorauszahlung: Kosten auf 12 Monate hochgerechnet, auf 5 € aufgerundet */
       s.vzVorschlag=s.tage?Math.ceil(s.gesamt/s.tage*D/12/5)*5:null;
@@ -126,6 +139,7 @@ function calc(data,y,opt){
   var strom={};["miete","fewo","eigen","leer"].forEach(function(a){strom[a]=segs.filter(function(s){return s.art===a&&s.strom;}).reduce(function(x,s){return x+s.strom.kwh;},0);});
   var flAnteil={};["miete","fewo","eigen","leer"].forEach(function(a){flAnteil[a]=FT?segs.filter(function(s){return s.art===a;}).reduce(function(x,s){return x+s.ft;},0)/FT:0;});
   return {y:y,D:D,units:U,F:F,FT:FT,PT:PT,pos:pos,segs:segs,mieter:segs.filter(function(s){return s.art==="miete";}),
+    co2:co2,co2Fehlt:!!(y>=2026&&hz&&hz.betrag&&!co2&&segs.some(function(s){return s.art==="miete";})),
     gesamt:r2(pos.reduce(function(a,p){return a+p.betrag;},0)),nach:nach,strom:strom,flAnteil:flAnteil,preis:preis,warn:warn,konflikt:segs.konflikt||[]};
 }
 
@@ -301,7 +315,7 @@ function syncEnergie(data,en,jahr){
 function belegFehlt(data,y){var prev=posList(data,y-1),out=[];posList(data,y).forEach(function(p){var o=kostObj(data,y,p.k,false),q=prev.filter(function(x){return x.k===p.k;})[0];
   if(!(p.betrag>0||(q&&q.betrag>0)))return;if(!belegSumme(o).anz)out.push(p);});return out;}
 
-return {BELEG_KW:BELEG_KW,DAUER:DAUER,belegJahr:belegJahr,kostObj:kostObj,belegLinks:belegLinks,belegVerzeichnis:belegVerzeichnis,belegKopien:belegKopien,belegKopie:belegKopie,belegSumme:belegSumme,belegSync:belegSync,belegIndex:belegIndex,belegRest:belegRest,
+return {co2Stufe:co2Stufe,co2Haus:co2Haus,BELEG_KW:BELEG_KW,DAUER:DAUER,belegJahr:belegJahr,kostObj:kostObj,belegLinks:belegLinks,belegVerzeichnis:belegVerzeichnis,belegKopien:belegKopien,belegKopie:belegKopie,belegSumme:belegSumme,belegSync:belegSync,belegIndex:belegIndex,belegRest:belegRest,
   belegVerknuepfen:belegVerknuepfen,belegLoesen:belegLoesen,belegVorschlaege:belegVorschlaege,belegFehlt:belegFehlt,belegTitel:beleg_titel,belegBetrag:beleg_betrag,
   POS:POS,SCHL:SCHL,ART:ART,calc:calc,tarifPreis:tarifPreis,segments:segments,units:units,smoobuPT:smoobuPT,readingAt:readingAt,verbrauch:verbrauch,
   kontoSumme:kontoSumme,kontoZeitraum:kontoZeitraum,fromEnergie:fromEnergie,restAusEnergie:restAusEnergie,wasserAusEnergie:wasserAusEnergie,syncEnergie:syncEnergie,REST_Q:REST_Q,posList:posList,days:days,addD:addD,de:de,iso:iso,yearDays:yearDays,r2:r2};

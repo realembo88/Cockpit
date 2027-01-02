@@ -4,6 +4,10 @@
    pi: So neu müssen die Dienste auf dem Raspberry Pi mindestens sein.
    energie: dasselbe für den Dienst „cockpit-energie“. tun: was von Hand zu erledigen ist. */
 window.VERSIONEN=[
+  {v:"3.13",d:"2027-01-02",t:"CO₂-Kosten in der Nebenkostenabrechnung",neu:[
+    "Haus › Abrechnung › Kosten: CO₂-Menge und CO₂-Kosten der Gasrechnung eintragen, das Cockpit bestimmt die Stufe und zieht den Anteil des Vermieters bei den Mietern ab",
+    "Der Brief weist Ausstoß, Einstufung und Aufteilung in der Anlage aus und nennt den Zeitraum der Gasrechnung",
+    "Hinweis, solange die Angaben für das Jahr fehlen"]},
   {v:"3.12",d:"2026-12-31",t:"Kredite und Reinvermögen",neu:[
     "Finanzen › Vermögen: Kredite mit Restschuld, Zinssatz, Zins und Tilgung im Jahr und Kurve bis zum Ende. Die Restschuld läuft mit jeder gebuchten Rate weiter",
     "Die Finanzübersicht der Bank (CSV) legt Kredite an oder aktualisiert sie. Kundennummer, IBAN und Namen werden nicht übernommen",
